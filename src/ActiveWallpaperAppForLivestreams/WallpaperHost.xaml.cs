@@ -7,27 +7,24 @@ namespace ActiveWallpaperAppForLivestreams;
 
 public partial class WallpaperHost : Window
 {
+    private readonly object _gate = new();
     private bool _webViewReady;
     private bool _disposed;
     private bool _desiredMuted = true;
     private bool _desiredPaused;
     private string? _lastNavigatedUrl;
+    private int _navigationGeneration;
+    private CoreWebView2Environment? _environment;
 
     public WallpaperHost()
     {
         ShowActivated = false;
         InitializeComponent();
         SourceInitialized += OnSourceInitialized;
-        Closed += (_, _) => _ = DisposeWebViewAsync();
     }
-
-    public string? LastNavigatedUrl => _lastNavigatedUrl;
-
-    public event EventHandler? NavigationSettled;
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
-        // Soften activation further once HWND exists.
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
@@ -55,10 +52,18 @@ public partial class WallpaperHost : Window
                 "WebView2");
             System.IO.Directory.CreateDirectory(userData);
 
-            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
-            await WebView.EnsureCoreWebView2Async(env);
+            _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
+            await WebView.EnsureCoreWebView2Async(_environment);
 
-            var settings = WebView.CoreWebView2.Settings;
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(WallpaperHost));
+            }
+
+            var core = WebView.CoreWebView2
+                       ?? throw new InvalidOperationException("WebView2 core missing after init.");
+
+            var settings = core.Settings;
             settings.AreDefaultContextMenusEnabled = false;
             settings.AreDevToolsEnabled = false;
             settings.IsStatusBarEnabled = false;
@@ -68,14 +73,24 @@ public partial class WallpaperHost : Window
             settings.IsPasswordAutosaveEnabled = false;
             settings.IsSwipeNavigationEnabled = false;
             settings.AreHostObjectsAllowed = false;
+            settings.IsWebMessageEnabled = false;
+            settings.IsReputationCheckingRequired = true;
 
-            WebView.CoreWebView2.NavigationCompleted -= OnNavigationCompleted;
-            WebView.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
-            WebView.CoreWebView2.ProcessFailed += (_, args) =>
+            core.NavigationCompleted -= OnNavigationCompleted;
+            core.NavigationCompleted += OnNavigationCompleted;
+            core.NavigationStarting -= OnNavigationStarting;
+            core.NavigationStarting += OnNavigationStarting;
+            core.NewWindowRequested -= OnNewWindowRequested;
+            core.NewWindowRequested += OnNewWindowRequested;
+            core.ProcessFailed += (_, args) =>
                 AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
 
             _webViewReady = true;
-            AppLog.Info("WebView2 initialized.");
+            AppLog.Info("WebView2 initialized (navigation allowlist + new-window blocked).");
+        }
+        catch (ObjectDisposedException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -84,64 +99,143 @@ public partial class WallpaperHost : Window
         }
     }
 
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (_disposed)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(e.Uri))
+        {
+            AppLog.Warn($"Blocked WebView2 navigation to disallowed URI: {e.Uri}");
+            e.Cancel = true;
+        }
+    }
+
+    private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        // Never open popups/external windows from wallpaper WebView.
+        e.Handled = true;
+        AppLog.Warn($"Blocked WebView2 new window: {e.Uri}");
+    }
+
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
+        int generation;
+        bool muted;
+        bool paused;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            generation = _navigationGeneration;
+            muted = _desiredMuted;
+            paused = _desiredPaused;
+        }
+
         if (!e.IsSuccess)
         {
             AppLog.Warn($"WebView2 navigation failed: status={e.WebErrorStatus}");
             return;
         }
 
+        // Ignore completions from superseded navigations.
+        lock (_gate)
+        {
+            if (_disposed || generation != _navigationGeneration)
+            {
+                return;
+            }
+        }
+
         AppLog.Info("WebView2 navigation completed; applying mute/pause preferences.");
         try
         {
-            await SetMutedAsync(_desiredMuted);
-            if (_desiredPaused)
+            await SetMutedAsync(muted);
+            if (paused)
             {
                 await SetPausedAsync(true);
             }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutting down.
         }
         catch (Exception ex)
         {
             AppLog.Error("Failed applying mute/pause after navigation.", ex);
         }
-
-        NavigationSettled?.Invoke(this, EventArgs.Empty);
     }
 
     public async Task NavigateAsync(string url, bool muted, bool paused, bool force = false)
     {
-        await EnsureWebViewAsync();
-        _desiredMuted = muted;
-        _desiredPaused = paused;
-
-        var core = WebView.CoreWebView2
-                   ?? throw new InvalidOperationException("WebView2 core is not initialized.");
-
-        if (!force && string.Equals(_lastNavigatedUrl, url, StringComparison.OrdinalIgnoreCase))
+        if (_disposed)
         {
-            AppLog.Info("Skip navigate — URL unchanged; re-applying mute/pause scripts.");
-            await SetMutedAsync(muted);
-            await SetPausedAsync(paused);
             return;
         }
 
-        AppLog.Info($"Navigating WebView2 to {url}");
-        _lastNavigatedUrl = url;
-        core.Navigate(url);
-    }
+        if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(url))
+        {
+            throw new InvalidOperationException($"Refusing to navigate WebView2 to disallowed URL: {url}");
+        }
 
-    public async Task ReloadAsync()
-    {
         await EnsureWebViewAsync();
-        AppLog.Info("Reloading WebView2.");
-        WebView.CoreWebView2.Reload();
+
+        CoreWebView2 core;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _desiredMuted = muted;
+            _desiredPaused = paused;
+            core = WebView.CoreWebView2
+                   ?? throw new InvalidOperationException("WebView2 core is not initialized.");
+
+            if (!force && string.Equals(_lastNavigatedUrl, url, StringComparison.OrdinalIgnoreCase))
+            {
+                // Fall through outside lock to scripts.
+            }
+            else
+            {
+                _navigationGeneration++;
+                _lastNavigatedUrl = url;
+                AppLog.Info($"Navigating WebView2 to {url}");
+                core.Navigate(url);
+                return;
+            }
+        }
+
+        AppLog.Info("Skip navigate — URL unchanged; re-applying mute/pause scripts.");
+        await SetMutedAsync(muted);
+        await SetPausedAsync(paused);
     }
 
     public async Task SetMutedAsync(bool muted)
     {
-        _desiredMuted = muted;
+        if (_disposed)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _desiredMuted = muted;
+        }
+
         await EnsureWebViewAsync();
+        if (_disposed || WebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
         var js = muted
             ? """
               (function(){
@@ -167,9 +261,22 @@ public partial class WallpaperHost : Window
 
     public async Task SetPausedAsync(bool paused)
     {
-        _desiredPaused = paused;
+        if (_disposed)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _desiredPaused = paused;
+        }
+
         await EnsureWebViewAsync();
-        // Best-effort only — YouTube embed DOM/player APIs vary; mute/reload remain authoritative.
+        if (_disposed || WebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
         var js = paused
             ? """
               (function(){
@@ -195,11 +302,25 @@ public partial class WallpaperHost : Window
 
     public async Task TrySuspendAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         try
         {
             await EnsureWebViewAsync();
+            if (_disposed || WebView.CoreWebView2 is null)
+            {
+                return;
+            }
+
             var ok = await WebView.CoreWebView2.TrySuspendAsync();
             AppLog.Info($"WebView2 TrySuspendAsync => {ok}");
+        }
+        catch (ObjectDisposedException)
+        {
+            // ignore
         }
         catch (Exception ex)
         {
@@ -209,16 +330,38 @@ public partial class WallpaperHost : Window
 
     public async Task ResumeAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         try
         {
             await EnsureWebViewAsync();
+            if (_disposed || WebView.CoreWebView2 is null)
+            {
+                return;
+            }
+
             WebView.CoreWebView2.Resume();
             AppLog.Info("WebView2 resumed.");
-            await SetMutedAsync(_desiredMuted);
-            if (_desiredPaused)
+            bool muted;
+            bool paused;
+            lock (_gate)
+            {
+                muted = _desiredMuted;
+                paused = _desiredPaused;
+            }
+
+            await SetMutedAsync(muted);
+            if (paused)
             {
                 await SetPausedAsync(true);
             }
+        }
+        catch (ObjectDisposedException)
+        {
+            // ignore
         }
         catch (Exception ex)
         {
@@ -226,19 +369,26 @@ public partial class WallpaperHost : Window
         }
     }
 
-    public async Task DisposeWebViewAsync()
+    public Task DisposeWebViewAsync()
     {
-        if (_disposed)
+        lock (_gate)
         {
-            return;
+            if (_disposed)
+            {
+                return Task.CompletedTask;
+            }
+
+            _disposed = true;
+            _navigationGeneration++;
         }
 
-        _disposed = true;
         try
         {
             if (_webViewReady && WebView.CoreWebView2 is not null)
             {
                 WebView.CoreWebView2.NavigationCompleted -= OnNavigationCompleted;
+                WebView.CoreWebView2.NavigationStarting -= OnNavigationStarting;
+                WebView.CoreWebView2.NewWindowRequested -= OnNewWindowRequested;
                 try
                 {
                     WebView.CoreWebView2.Navigate("about:blank");
@@ -250,6 +400,7 @@ public partial class WallpaperHost : Window
             }
 
             WebView.Dispose();
+            _webViewReady = false;
             AppLog.Info("WebView2 disposed.");
         }
         catch (Exception ex)
@@ -257,6 +408,6 @@ public partial class WallpaperHost : Window
             AppLog.Warn($"WebView2 dispose warning: {ex.Message}");
         }
 
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 }

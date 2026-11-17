@@ -7,6 +7,7 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 public sealed class TrayIconService : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
+    private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _muteItem;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _catalogRoot;
@@ -23,37 +24,84 @@ public sealed class TrayIconService : IDisposable
     public TrayIconService()
     {
         _muteItem = new ToolStripMenuItem("Unmute");
-        _muteItem.Click += (_, _) => MuteToggled?.Invoke(this, EventArgs.Empty);
+        _muteItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                MuteToggled?.Invoke(this, EventArgs.Empty);
+            }
+        };
 
         _pauseItem = new ToolStripMenuItem("Pause");
-        _pauseItem.Click += (_, _) => PauseToggled?.Invoke(this, EventArgs.Empty);
+        _pauseItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                PauseToggled?.Invoke(this, EventArgs.Empty);
+            }
+        };
 
         _catalogRoot = new ToolStripMenuItem("Streams");
 
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Set URL…", null, (_, _) => SetUrlRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add("Browse catalog…", null, (_, _) => PickStreamRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add(_catalogRoot);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(_muteItem);
-        menu.Items.Add(_pauseItem);
-        menu.Items.Add("Reload", null, (_, _) => ReloadRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quit", null, (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty));
+        _menu = new ContextMenuStrip();
+        _menu.Items.Add("Set URL…", null, (_, _) =>
+        {
+            if (!_disposed)
+            {
+                SetUrlRequested?.Invoke(this, EventArgs.Empty);
+            }
+        });
+        _menu.Items.Add("Browse catalog…", null, (_, _) =>
+        {
+            if (!_disposed)
+            {
+                PickStreamRequested?.Invoke(this, EventArgs.Empty);
+            }
+        });
+        _menu.Items.Add(_catalogRoot);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(_muteItem);
+        _menu.Items.Add(_pauseItem);
+        _menu.Items.Add("Reload", null, (_, _) =>
+        {
+            if (!_disposed)
+            {
+                ReloadRequested?.Invoke(this, EventArgs.Empty);
+            }
+        });
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add("Quit", null, (_, _) =>
+        {
+            if (!_disposed)
+            {
+                QuitRequested?.Invoke(this, EventArgs.Empty);
+            }
+        });
 
         _notifyIcon = new NotifyIcon
         {
             Text = $"Active Wallpaper {AppVersion.Display}",
             Icon = SystemIcons.Application,
             Visible = true,
-            ContextMenuStrip = menu
+            ContextMenuStrip = _menu
         };
 
-        _notifyIcon.DoubleClick += (_, _) => PickStreamRequested?.Invoke(this, EventArgs.Empty);
+        _notifyIcon.DoubleClick += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                PickStreamRequested?.Invoke(this, EventArgs.Empty);
+            }
+        };
     }
 
     public void RebuildCatalogMenu(IEnumerable<StreamCategory> categories, string? selectedStreamId)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _catalogRoot.DropDownItems.Clear();
 
         foreach (var category in categories.Where(c => c.FamilyFriendly))
@@ -68,6 +116,11 @@ public sealed class TrayIconService : IDisposable
                 };
                 item.Click += (_, _) =>
                 {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
                     if (item.Tag is CatalogStream selected)
                     {
                         CatalogStreamSelected?.Invoke(this, selected);
@@ -88,12 +141,29 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
-    public void UpdateMuteState(bool muted) => _muteItem.Text = muted ? "Unmute" : "Mute";
+    public void UpdateMuteState(bool muted)
+    {
+        if (!_disposed)
+        {
+            _muteItem.Text = muted ? "Unmute" : "Mute";
+        }
+    }
 
-    public void UpdatePauseState(bool paused) => _pauseItem.Text = paused ? "Resume" : "Pause";
+    public void UpdatePauseState(bool paused)
+    {
+        if (!_disposed)
+        {
+            _pauseItem.Text = paused ? "Resume" : "Pause";
+        }
+    }
 
     public void ShowInfo(string title, string text)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         try
         {
             _notifyIcon.BalloonTipTitle = title;
@@ -114,7 +184,24 @@ public sealed class TrayIconService : IDisposable
         }
 
         _disposed = true;
-        _notifyIcon.Visible = false;
-        _notifyIcon.Dispose();
+        try
+        {
+            _notifyIcon.Visible = false;
+            _notifyIcon.ContextMenuStrip = null;
+            _notifyIcon.Dispose();
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            _menu.Dispose();
+        }
+        catch
+        {
+            // ignore
+        }
     }
 }

@@ -7,6 +7,7 @@ namespace ActiveWallpaperAppForLivestreams;
 
 public partial class App : System.Windows.Application
 {
+    private readonly SemaphoreSlim _navLock = new(1, 1);
     private SettingsService? _settingsService;
     private StreamCatalogService? _catalogService;
     private AppSettings _settings = new();
@@ -31,7 +32,6 @@ public partial class App : System.Windows.Application
             _settingsService = new SettingsService();
             _catalogService = new StreamCatalogService();
             _settings = _settingsService.Load();
-            // First-run: force muted default when nothing was persisted yet.
             if (!_settingsService.HadPersistedSettings)
             {
                 _settings.Muted = true;
@@ -45,10 +45,8 @@ public partial class App : System.Windows.Application
                 _settings.SelectedStreamId = matched.Id;
                 _channelIdHint = matched.ChannelId;
             }
-            else if (!string.IsNullOrWhiteSpace(_settings.SelectedStreamId))
+            else
             {
-                // Stale id — clear so catalog checks don't lie.
-                AppLog.Warn($"Saved stream id '{_settings.SelectedStreamId}' not in catalog; keeping LastUrl.");
                 _settings.SelectedStreamId = null;
                 _channelIdHint = null;
             }
@@ -74,49 +72,104 @@ public partial class App : System.Windows.Application
             _tray.UpdateMuteState(_settings.Muted);
             _tray.UpdatePauseState(_settings.Paused);
             _tray.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId);
-            _tray.SetUrlRequested += (_, _) => Dispatcher.Invoke(ShowSetUrlDialog);
-            _tray.PickStreamRequested += (_, _) => Dispatcher.Invoke(ShowCatalogPicker);
-            _tray.CatalogStreamSelected += (_, stream) => Dispatcher.Invoke(() => _ = ApplyCatalogStreamAsync(stream));
-            _tray.MuteToggled += (_, _) => Dispatcher.Invoke(() => _ = ToggleMuteAsync());
-            _tray.PauseToggled += (_, _) => Dispatcher.Invoke(() => _ = TogglePauseAsync());
-            _tray.ReloadRequested += (_, _) => Dispatcher.Invoke(() => _ = ReloadAsync());
-            _tray.QuitRequested += (_, _) => Dispatcher.Invoke(Quit);
+            _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialog);
+            _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPicker);
+            _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
+            _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
+            _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
+            _tray.ReloadRequested += (_, _) => QueueUi(ReloadAsync);
+            _tray.QuitRequested += (_, _) => QueueUi(QuitAsync);
 
             await NavigateCurrentAsync(force: true);
         }
         catch (Exception ex)
         {
             AppLog.Error("Startup failed.", ex);
-            _tray?.ShowInfo(
-                "Active Wallpaper",
-                "Startup failed. Check %AppData%\\ActiveWallpaperAppForLivestreams\\app.log. WebView2 Runtime may be missing.");
+            try
+            {
+                _tray?.ShowInfo(
+                    "Active Wallpaper",
+                    "Startup failed. Check %AppData%\\ActiveWallpaperAppForLivestreams\\app.log. WebView2 Runtime may be missing.");
+            }
+            catch
+            {
+                // ignore
+            }
         }
     }
 
+    private void QueueUi(Func<Task> action)
+    {
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            if (_quitting)
+            {
+                return;
+            }
+
+            try
+            {
+                await action();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("Tray/UI action failed.", ex);
+            }
+        });
+    }
+
+    private void QueueUi(Action action) => QueueUi(() =>
+    {
+        action();
+        return Task.CompletedTask;
+    });
+
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        Dispatcher.Invoke(() => _desktop?.EnsureAttached("display-change"));
+        try
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (_quitting)
+                {
+                    return;
+                }
+
+                _desktop?.EnsureAttached("display-change");
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"DisplaySettingsChanged handler: {ex.Message}");
+        }
     }
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        if (_host is null)
-        {
-            return;
-        }
-
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect)
+            if (_quitting || _host is null)
             {
-                AppLog.Info($"Session {e.Reason}: suspending WebView2.");
-                await _host.TrySuspendAsync();
+                return;
             }
-            else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect)
+
+            try
             {
-                AppLog.Info($"Session {e.Reason}: resuming WebView2.");
-                await _host.ResumeAsync();
-                _desktop?.EnsureAttached("session-unlock");
+                if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect)
+                {
+                    AppLog.Info($"Session {e.Reason}: suspending WebView2.");
+                    await _host.TrySuspendAsync();
+                }
+                else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect)
+                {
+                    AppLog.Info($"Session {e.Reason}: resuming WebView2.");
+                    await _host.ResumeAsync();
+                    _desktop?.EnsureAttached("session-unlock");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("SessionSwitch handler failed.", ex);
             }
         });
     }
@@ -128,28 +181,47 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var url = string.IsNullOrWhiteSpace(_settings.LastUrl)
-            ? StreamCatalogService.DefaultLiveUrl
-            : _settings.LastUrl!;
-
-        if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error))
+        await _navLock.WaitAsync();
+        try
         {
-            AppLog.Warn($"Invalid current URL ({error}); falling back to default Dust Ups Texas live.");
-            var fallback = _catalogService?.GetDefaultStream();
-            url = fallback?.Url ?? StreamCatalogService.DefaultLiveUrl;
-            _settings.LastUrl = url;
-            _settings.SelectedStreamId = fallback?.Id;
-            _channelIdHint = fallback?.ChannelId;
-            _settingsService.Save(_settings);
-            if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out target, out error))
+            if (_host is null || _quitting)
             {
-                AppLog.Error($"Default URL also failed to resolve: {error}");
-                throw new InvalidOperationException(error);
+                return;
             }
-        }
 
-        AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
-        await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force);
+            var url = string.IsNullOrWhiteSpace(_settings.LastUrl)
+                ? StreamCatalogService.DefaultLiveUrl
+                : _settings.LastUrl!;
+
+            if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error))
+            {
+                AppLog.Warn($"Invalid current URL ({error}); falling back to default Dust Ups Texas live.");
+                var fallback = _catalogService?.GetDefaultStream();
+                url = fallback?.Url ?? StreamCatalogService.DefaultLiveUrl;
+                _settings.LastUrl = url;
+                _settings.SelectedStreamId = fallback?.Id;
+                _channelIdHint = fallback?.ChannelId;
+                _settingsService.Save(_settings);
+                if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out target, out error))
+                {
+                    AppLog.Error($"Default URL also failed to resolve: {error}");
+                    return;
+                }
+            }
+
+            if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(target.Url))
+            {
+                AppLog.Error($"Resolved target failed WebView allowlist: {target.Url}");
+                return;
+            }
+
+            AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
+            await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
     }
 
     private void ShowSetUrlDialog()
@@ -161,13 +233,19 @@ public partial class App : System.Windows.Application
 
         var dialog = new SetUrlDialog(_settings.LastUrl)
         {
-            Owner = null,
             ShowActivated = true,
             Topmost = true
         };
 
         if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ConfirmedUrl))
         {
+            return;
+        }
+
+        if (!YouTubeUrlHelper.TryResolve(dialog.ConfirmedUrl, _settings.Muted, null, out _, out var error))
+        {
+            AppLog.Warn($"Set URL rejected: {error}");
+            System.Windows.MessageBox.Show(error, "Active Wallpaper", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -203,20 +281,27 @@ public partial class App : System.Windows.Application
 
     private async Task ApplyCatalogStreamAsync(CatalogStream stream)
     {
-        if (_quitting)
+        if (_quitting || _catalogService is null)
         {
             return;
         }
 
-        _settings.LastUrl = stream.Url;
-        _settings.SelectedStreamId = stream.Id;
-        _channelIdHint = stream.ChannelId;
+        if (!_catalogService.IsFamilyFriendlyStream(stream))
+        {
+            AppLog.Warn($"Rejected non–Family Friendly or unknown catalog stream '{stream.Id}'.");
+            return;
+        }
+
+        var canonical = _catalogService.FindById(stream.Id) ?? stream;
+        _settings.LastUrl = canonical.Url;
+        _settings.SelectedStreamId = canonical.Id;
+        _channelIdHint = canonical.ChannelId;
         _settings.Paused = false;
         _settingsService?.Save(_settings);
-        _tray?.RebuildCatalogMenu(_catalogService!.FamilyFriendlyCategories, stream.Id);
+        _tray?.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, canonical.Id);
         _tray?.UpdatePauseState(false);
         await NavigateCurrentAsync(force: true);
-        _tray?.ShowInfo("Active Wallpaper", $"Now playing: {stream.Name}");
+        _tray?.ShowInfo("Active Wallpaper", $"Now playing: {canonical.Name}");
     }
 
     private async Task ToggleMuteAsync()
@@ -229,8 +314,6 @@ public partial class App : System.Windows.Application
         _settings.Muted = !_settings.Muted;
         _settingsService?.Save(_settings);
         _tray?.UpdateMuteState(_settings.Muted);
-
-        // Rebuild embed URL mute= param (authoritative for official embeds), then DOM script as backup.
         await NavigateCurrentAsync(force: true);
     }
 
@@ -254,11 +337,10 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        // Prefer a full re-resolve so mute query stays correct after long sessions.
         await NavigateCurrentAsync(force: true);
     }
 
-    private async void Quit()
+    private async Task QuitAsync()
     {
         if (_quitting)
         {
@@ -282,9 +364,9 @@ public partial class App : System.Windows.Application
         {
             _settingsService?.Save(_settings);
         }
-        catch
+        catch (Exception ex)
         {
-            // ignore
+            AppLog.Warn($"Settings save on quit: {ex.Message}");
         }
 
         try
@@ -326,6 +408,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _quitting = true;
         try
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
@@ -336,8 +419,35 @@ public partial class App : System.Windows.Application
             // ignore
         }
 
-        _desktop?.Dispose();
-        _tray?.Dispose();
+        try
+        {
+            _desktop?.Dispose();
+            _desktop = null;
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            _tray?.Dispose();
+            _tray = null;
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            _host?.DisposeWebViewAsync().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // ignore
+        }
+
         base.OnExit(e);
     }
 }

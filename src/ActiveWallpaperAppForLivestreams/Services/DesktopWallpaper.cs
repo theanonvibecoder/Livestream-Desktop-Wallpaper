@@ -17,6 +17,7 @@ public sealed class DesktopWallpaper : IDisposable
 
     private readonly Window _window;
     private readonly System.Windows.Threading.DispatcherTimer _healthTimer;
+    private readonly EventHandler _healthTick;
     private IntPtr _hwnd = IntPtr.Zero;
     private IntPtr _workerW = IntPtr.Zero;
     private bool _attached;
@@ -27,19 +28,19 @@ public sealed class DesktopWallpaper : IDisposable
     public DesktopWallpaper(Window window)
     {
         _window = window ?? throw new ArgumentNullException(nameof(window));
+        _healthTick = (_, _) => EnsureAttached("health-check");
         _healthTimer = new System.Windows.Threading.DispatcherTimer
         {
-            // Base interval; EnsureAttached applies backoff before doing real work.
             Interval = TimeSpan.FromSeconds(8)
         };
-        _healthTimer.Tick += (_, _) => EnsureAttached("health-check");
+        _healthTimer.Tick += _healthTick;
     }
 
     public bool IsAttached
     {
         get
         {
-            if (!_attached || _hwnd == IntPtr.Zero || _workerW == IntPtr.Zero)
+            if (_disposed || !_attached || _hwnd == IntPtr.Zero || _workerW == IntPtr.Zero)
             {
                 return false;
             }
@@ -49,13 +50,17 @@ public sealed class DesktopWallpaper : IDisposable
                 return false;
             }
 
-            var parent = GetParent(_hwnd);
-            return parent == _workerW;
+            return GetParent(_hwnd) == _workerW;
         }
     }
 
     public bool Attach()
     {
+        if (_disposed)
+        {
+            return false;
+        }
+
         try
         {
             var helper = new WindowInteropHelper(_window);
@@ -76,7 +81,7 @@ public sealed class DesktopWallpaper : IDisposable
                 _attached = false;
                 PositionOverPrimaryMonitor(attached: false);
                 NoteFailure();
-                _healthTimer.Start();
+                StartHealthTimer();
                 return false;
             }
 
@@ -84,16 +89,18 @@ public sealed class DesktopWallpaper : IDisposable
             {
                 PositionOverPrimaryMonitor(attached: true);
                 NoteSuccess();
-                _healthTimer.Start();
+                StartHealthTimer();
                 return true;
             }
 
             var previous = SetParent(_hwnd, _workerW);
             var error = Marshal.GetLastWin32Error();
-
-            // SetParent returns previous parent; zero can be legitimate (was top-level) OR failure.
-            // Treat as failure only when GetParent does not equal WorkerW afterwards.
             var parent = GetParent(_hwnd);
+            if (_disposed)
+            {
+                return false;
+            }
+
             if (parent != _workerW)
             {
                 AppLog.Error(
@@ -101,7 +108,7 @@ public sealed class DesktopWallpaper : IDisposable
                 _attached = false;
                 PositionOverPrimaryMonitor(attached: false);
                 NoteFailure();
-                _healthTimer.Start();
+                StartHealthTimer();
                 return false;
             }
 
@@ -109,16 +116,29 @@ public sealed class DesktopWallpaper : IDisposable
             PositionOverPrimaryMonitor(attached: true);
             NoteSuccess();
             AppLog.Info($"Attached wallpaper HWND 0x{_hwnd.ToInt64():X} under WorkerW 0x{_workerW.ToInt64():X}.");
-            _healthTimer.Start();
+            StartHealthTimer();
             return true;
         }
         catch (Exception ex)
         {
+            if (_disposed)
+            {
+                return false;
+            }
+
             AppLog.Error("Unexpected failure while attaching wallpaper window.", ex);
             _attached = false;
-            PositionOverPrimaryMonitor(attached: false);
+            try
+            {
+                PositionOverPrimaryMonitor(attached: false);
+            }
+            catch (Exception posEx)
+            {
+                AppLog.Warn($"Position fallback failed: {posEx.Message}");
+            }
+
             NoteFailure();
-            _healthTimer.Start();
+            StartHealthTimer();
             return false;
         }
     }
@@ -132,7 +152,6 @@ public sealed class DesktopWallpaper : IDisposable
 
         if (IsAttached)
         {
-            // Cheap re-assert size in case DPI/monitor mode changed.
             if (reason == "display-change")
             {
                 PositionOverPrimaryMonitor(attached: true);
@@ -153,6 +172,11 @@ public sealed class DesktopWallpaper : IDisposable
 
     public void PositionOverPrimaryMonitor(bool? attached = null)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         var isAttached = attached ?? IsAttached;
         var screen = System.Windows.Forms.Screen.PrimaryScreen
                      ?? System.Windows.Forms.Screen.AllScreens.FirstOrDefault();
@@ -162,7 +186,6 @@ public sealed class DesktopWallpaper : IDisposable
             return;
         }
 
-        // Screen.Bounds are physical pixels — correct for MoveWindow.
         var bounds = screen.Bounds;
         _window.WindowState = WindowState.Normal;
 
@@ -173,14 +196,13 @@ public sealed class DesktopWallpaper : IDisposable
             _hwnd = helper.Handle;
         }
 
-        if (_hwnd == IntPtr.Zero)
+        if (_hwnd == IntPtr.Zero || _disposed)
         {
             return;
         }
 
         if (isAttached)
         {
-            // Child of WorkerW: coordinates are relative to the parent (usually full monitor).
             _window.Left = 0;
             _window.Top = 0;
             _window.Width = bounds.Width;
@@ -205,7 +227,15 @@ public sealed class DesktopWallpaper : IDisposable
         }
 
         _disposed = true;
-        _healthTimer.Stop();
+        try
+        {
+            _healthTimer.Tick -= _healthTick;
+            _healthTimer.Stop();
+        }
+        catch
+        {
+            // ignore
+        }
 
         try
         {
@@ -223,6 +253,19 @@ public sealed class DesktopWallpaper : IDisposable
         _workerW = IntPtr.Zero;
     }
 
+    private void StartHealthTimer()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!_healthTimer.IsEnabled)
+        {
+            _healthTimer.Start();
+        }
+    }
+
     private void NoteSuccess()
     {
         _consecutiveFailures = 0;
@@ -231,8 +274,12 @@ public sealed class DesktopWallpaper : IDisposable
 
     private void NoteFailure()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _consecutiveFailures++;
-        // Back off: 8s, 16s, 32s… capped at 60s so Explorer restart is recovered without busy looping.
         var seconds = Math.Min(60, 8 * Math.Pow(2, Math.Min(_consecutiveFailures - 1, 3)));
         _nextRetryUtc = DateTime.UtcNow.AddSeconds(seconds);
         AppLog.Info($"Next WorkerW attach retry after {_nextRetryUtc:O} ({seconds:0}s backoff).");
@@ -263,7 +310,6 @@ public sealed class DesktopWallpaper : IDisposable
             return false;
         }
 
-        // Spawn / refresh a WorkerW behind the desktop icons.
         _ = SendMessageTimeout(
             progman,
             WmSpawnWorker,
@@ -273,7 +319,6 @@ public sealed class DesktopWallpaper : IDisposable
             1000,
             out _);
 
-        // Some Windows builds respond better to the zero/zero form.
         _ = SendMessageTimeout(
             progman,
             WmSpawnWorker,
@@ -289,7 +334,6 @@ public sealed class DesktopWallpaper : IDisposable
             var shellView = FindWindowEx(topHandle, IntPtr.Zero, "SHELLDLL_DefView", null);
             if (shellView != IntPtr.Zero)
             {
-                // WorkerW immediately after the one hosting the icons is the wallpaper layer.
                 foundWorker = FindWindowEx(IntPtr.Zero, topHandle, "WorkerW", null);
             }
 
@@ -298,7 +342,6 @@ public sealed class DesktopWallpaper : IDisposable
 
         if (foundWorker == IntPtr.Zero || !IsWindow(foundWorker))
         {
-            // Fallback used on some builds: WorkerW child of Progman.
             var progmanWorker = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
             if (progmanWorker != IntPtr.Zero && IsWindow(progmanWorker))
             {

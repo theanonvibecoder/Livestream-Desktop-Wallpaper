@@ -73,7 +73,6 @@ public static partial class YouTubeUrlHelper
 
         if (channelId is not null && (channelLive || !string.IsNullOrWhiteSpace(channelIdHint)))
         {
-            // Official channel-live embed when we have a UC id (catalog hint or /channel/UC… URL).
             target = new EmbedTarget(
                 $"https://www.youtube.com/embed/live_stream?channel={channelId}&{common}",
                 IsOfficialEmbed: true,
@@ -83,7 +82,6 @@ public static partial class YouTubeUrlHelper
 
         if (channelLive)
         {
-            // No UC id: open the channel live page itself (not an iframe-friendly embed).
             target = new EmbedTarget(
                 BuildLivePageUrl(uri, muted),
                 IsOfficialEmbed: false,
@@ -93,6 +91,42 @@ public static partial class YouTubeUrlHelper
 
         error = "Could not find a YouTube video id or channel live target in that URL.";
         return false;
+    }
+
+    /// <summary>
+    /// Allowlist for WebView2 navigations (playback + blank). Rejects file/javascript and unrelated hosts.
+    /// </summary>
+    public static bool IsAllowedWebViewNavigation(string? uriString)
+    {
+        if (string.IsNullOrWhiteSpace(uriString))
+        {
+            return false;
+        }
+
+        if (string.Equals(uriString, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!Uri.TryCreate(uriString, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+        {
+            return false;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        return IsYouTubeHost(host)
+               || host.EndsWith(".googlevideo.com", StringComparison.Ordinal)
+               || host.EndsWith(".ytimg.com", StringComparison.Ordinal)
+               || host.EndsWith(".ggpht.com", StringComparison.Ordinal)
+               || host is "google.com" or "www.google.com"
+               || host.EndsWith(".google.com", StringComparison.Ordinal)
+               || host.EndsWith(".googleapis.com", StringComparison.Ordinal)
+               || host.EndsWith(".gstatic.com", StringComparison.Ordinal);
     }
 
     public static bool TryExtractVideoId(Uri uri, out string videoId)
@@ -113,7 +147,6 @@ public static partial class YouTubeUrlHelper
             return false;
         }
 
-        // /watch?v=VIDEOID
         var fromQuery = GetQueryValue(uri.Query, "v");
         if (IsValidVideoId(fromQuery))
         {
@@ -121,8 +154,6 @@ public static partial class YouTubeUrlHelper
             return true;
         }
 
-        // /embed/VIDEOID, /shorts/VIDEOID, /live/VIDEOID, /v/VIDEOID
-        // Note: /@handle/live is NOT a video id path (second segment is literally "live").
         if (segments.Length >= 2)
         {
             var head = segments[0].ToLowerInvariant();
@@ -160,12 +191,9 @@ public static partial class YouTubeUrlHelper
             return false;
         }
 
-        // /@handle/live, /c/Name/live, /channel/UCxxx/live, /user/Name/live
         if (segments.Length >= 2 &&
-            string.Equals(segments[^1], "live", StringComparison.OrdinalIgnoreCase) &&
-            !IsValidVideoId(segments[^1]))
+            string.Equals(segments[^1], "live", StringComparison.OrdinalIgnoreCase))
         {
-            // Exclude /live/VIDEOID (handled as video). Here last segment is "live".
             return true;
         }
 
@@ -183,6 +211,15 @@ public static partial class YouTubeUrlHelper
         error = string.Empty;
 
         var raw = input.Trim();
+        if (raw.Contains('\0', StringComparison.Ordinal) ||
+            raw.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Unsupported or unsafe URL scheme.";
+            return false;
+        }
+
         if (!raw.Contains("://", StringComparison.Ordinal))
         {
             raw = "https://" + raw;
@@ -201,7 +238,6 @@ public static partial class YouTubeUrlHelper
             return false;
         }
 
-        // Prefer https and drop fragments; keep query/path.
         var builder = new UriBuilder(parsed)
         {
             Scheme = "https",

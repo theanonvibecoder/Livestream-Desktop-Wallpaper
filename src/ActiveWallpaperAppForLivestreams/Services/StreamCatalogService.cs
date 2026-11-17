@@ -18,32 +18,25 @@ public sealed class StreamCatalogService
     };
 
     private readonly StreamCatalogDocument _document;
+    private readonly IReadOnlyList<StreamCategory> _familyFriendlyCategories;
 
     public StreamCatalogService()
     {
-        _document = LoadEmbeddedOrFallback();
+        _document = Sanitize(LoadEmbeddedOrFallback());
+        _familyFriendlyCategories = _document.Categories;
+        AppLog.Info(
+            $"Catalog ready: {_familyFriendlyCategories.Count} Family Friendly categories, " +
+            $"{_familyFriendlyCategories.Sum(c => c.Streams.Count)} streams.");
     }
 
     public StreamCatalogDocument Document => _document;
 
-    public IEnumerable<StreamCategory> FamilyFriendlyCategories =>
-        _document.Categories
-            .Where(c => c.FamilyFriendly)
-            .Select(c => new StreamCategory
-            {
-                Id = c.Id,
-                Name = c.Name,
-                FamilyFriendly = true,
-                Streams = c.Streams
-                    .Where(s => !string.IsNullOrWhiteSpace(s.Id) && !string.IsNullOrWhiteSpace(s.Url))
-                    .ToList()
-            })
-            .Where(c => c.Streams.Count > 0);
+    public IReadOnlyList<StreamCategory> FamilyFriendlyCategories => _familyFriendlyCategories;
 
     public CatalogStream? GetDefaultStream()
     {
         var id = _document.DefaultStreamId;
-        return FindById(id) ?? FindByUrl(DefaultLiveUrl) ?? FamilyFriendlyCategories
+        return FindById(id) ?? FindByUrl(DefaultLiveUrl) ?? _familyFriendlyCategories
             .SelectMany(c => c.Streams)
             .FirstOrDefault();
     }
@@ -55,7 +48,7 @@ public sealed class StreamCatalogService
             return null;
         }
 
-        return FamilyFriendlyCategories
+        return _familyFriendlyCategories
             .SelectMany(c => c.Streams)
             .FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
     }
@@ -67,10 +60,13 @@ public sealed class StreamCatalogService
             return null;
         }
 
-        return FamilyFriendlyCategories
+        return _familyFriendlyCategories
             .SelectMany(c => c.Streams)
             .FirstOrDefault(s => string.Equals(s.Url, url.Trim(), StringComparison.OrdinalIgnoreCase));
     }
+
+    public bool IsFamilyFriendlyStream(CatalogStream? stream) =>
+        stream is not null && FindById(stream.Id) is not null;
 
     public string ResolveStartupUrl(AppSettings settings, out CatalogStream? matched)
     {
@@ -87,12 +83,81 @@ public sealed class StreamCatalogService
 
         if (!string.IsNullOrWhiteSpace(settings.LastUrl))
         {
-            matched = FindByUrl(settings.LastUrl);
-            return settings.LastUrl.Trim();
+            var last = settings.LastUrl.Trim();
+            matched = FindByUrl(last);
+            if (YouTubeUrlHelper.TryResolve(last, muted: true, matched?.ChannelId, out _, out _))
+            {
+                return last;
+            }
+
+            AppLog.Warn($"Persisted LastUrl failed YouTube validation; falling back to catalog default.");
         }
 
         matched = GetDefaultStream();
         return matched?.Url ?? DefaultLiveUrl;
+    }
+
+    private static StreamCatalogDocument Sanitize(StreamCatalogDocument raw)
+    {
+        var categories = new List<StreamCategory>();
+        foreach (var category in raw.Categories)
+        {
+            if (!category.FamilyFriendly)
+            {
+                AppLog.Warn($"Skipping non–Family Friendly catalog category '{category.Id}'.");
+                continue;
+            }
+
+            var streams = new List<CatalogStream>();
+            foreach (var stream in category.Streams)
+            {
+                if (string.IsNullOrWhiteSpace(stream.Id) || string.IsNullOrWhiteSpace(stream.Url))
+                {
+                    AppLog.Warn($"Skipping incomplete catalog stream in '{category.Id}'.");
+                    continue;
+                }
+
+                if (!YouTubeUrlHelper.TryResolve(stream.Url, muted: true, stream.ChannelId, out _, out var error))
+                {
+                    AppLog.Warn($"Skipping catalog stream '{stream.Id}': {error}");
+                    continue;
+                }
+
+                streams.Add(stream);
+            }
+
+            if (streams.Count == 0)
+            {
+                continue;
+            }
+
+            categories.Add(new StreamCategory
+            {
+                Id = string.IsNullOrWhiteSpace(category.Id) ? "category" : category.Id,
+                Name = string.IsNullOrWhiteSpace(category.Name) ? category.Id : category.Name,
+                FamilyFriendly = true,
+                Streams = streams
+            });
+        }
+
+        if (categories.Count == 0)
+        {
+            AppLog.Warn("Catalog sanitized to empty; using built-in fallback.");
+            return CreateFallback();
+        }
+
+        var defaultId = raw.DefaultStreamId;
+        if (categories.SelectMany(c => c.Streams).All(s => !string.Equals(s.Id, defaultId, StringComparison.OrdinalIgnoreCase)))
+        {
+            defaultId = categories[0].Streams[0].Id;
+        }
+
+        return new StreamCatalogDocument
+        {
+            Version = raw.Version <= 0 ? 1 : raw.Version,
+            DefaultStreamId = defaultId,
+            Categories = categories
+        };
     }
 
     private static StreamCatalogDocument LoadEmbeddedOrFallback()
@@ -113,13 +178,12 @@ public sealed class StreamCatalogService
                     var doc = JsonSerializer.Deserialize<StreamCatalogDocument>(json, JsonOptions);
                     if (doc is not null && doc.Categories.Count > 0)
                     {
-                        AppLog.Info($"Loaded stream catalog resource '{resourceName}' with {doc.Categories.Sum(c => c.Streams.Count)} streams.");
+                        AppLog.Info($"Loaded stream catalog resource '{resourceName}'.");
                         return doc;
                     }
                 }
             }
 
-            // Prefer loose file next to the exe during development.
             var loose = Path.Combine(AppContext.BaseDirectory, "Catalog", "stream-catalog.json");
             if (File.Exists(loose))
             {
