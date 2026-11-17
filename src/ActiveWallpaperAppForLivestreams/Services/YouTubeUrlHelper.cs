@@ -1,0 +1,301 @@
+using System.Text.RegularExpressions;
+using ActiveWallpaperAppForLivestreams.Models;
+
+namespace ActiveWallpaperAppForLivestreams.Services;
+
+public static partial class YouTubeUrlHelper
+{
+    private static readonly Regex VideoIdRegex = VideoIdPattern();
+    private static readonly Regex ChannelIdRegex = ChannelIdPattern();
+
+    public readonly record struct EmbedTarget(string Url, bool IsOfficialEmbed, string Kind);
+
+    public static bool TryCreateEmbedUrl(
+        string? input,
+        bool muted,
+        out string embedUrl,
+        out string error,
+        string? channelIdHint = null)
+    {
+        if (TryResolve(input, muted, channelIdHint, out var target, out error))
+        {
+            embedUrl = target.Url;
+            return true;
+        }
+
+        embedUrl = string.Empty;
+        return false;
+    }
+
+    public static bool TryCreateEmbedUrl(
+        CatalogStream stream,
+        bool muted,
+        out string embedUrl,
+        out string error) =>
+        TryCreateEmbedUrl(stream.Url, muted, out embedUrl, out error, stream.ChannelId);
+
+    public static bool TryResolve(
+        string? input,
+        bool muted,
+        string? channelIdHint,
+        out EmbedTarget target,
+        out string error)
+    {
+        target = default;
+        error = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            error = "URL is empty.";
+            return false;
+        }
+
+        if (!TryNormalizeYouTubeUri(input, out var uri, out error))
+        {
+            return false;
+        }
+
+        var mute = muted ? "1" : "0";
+        var common =
+            $"autoplay=1&mute={mute}&controls=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1";
+
+        if (TryExtractVideoId(uri, out var videoId))
+        {
+            target = new EmbedTarget(
+                $"https://www.youtube.com/embed/{videoId}?{common}",
+                IsOfficialEmbed: true,
+                Kind: "video-embed");
+            return true;
+        }
+
+        var channelId = FirstValidChannelId(channelIdHint, ExtractChannelId(uri));
+        var channelLive = LooksLikeChannelLiveOrChannelHome(uri);
+
+        if (channelId is not null && (channelLive || !string.IsNullOrWhiteSpace(channelIdHint)))
+        {
+            // Official channel-live embed when we have a UC id (catalog hint or /channel/UC… URL).
+            target = new EmbedTarget(
+                $"https://www.youtube.com/embed/live_stream?channel={channelId}&{common}",
+                IsOfficialEmbed: true,
+                Kind: "channel-live-embed");
+            return true;
+        }
+
+        if (channelLive)
+        {
+            // No UC id: open the channel live page itself (not an iframe-friendly embed).
+            target = new EmbedTarget(
+                BuildLivePageUrl(uri, muted),
+                IsOfficialEmbed: false,
+                Kind: "channel-live-page");
+            return true;
+        }
+
+        error = "Could not find a YouTube video id or channel live target in that URL.";
+        return false;
+    }
+
+    public static bool TryExtractVideoId(Uri uri, out string videoId)
+    {
+        videoId = string.Empty;
+        var host = uri.Host.ToLowerInvariant();
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (host is "youtu.be" or "www.youtu.be")
+        {
+            var id = segments.FirstOrDefault();
+            if (IsValidVideoId(id))
+            {
+                videoId = id!;
+                return true;
+            }
+
+            return false;
+        }
+
+        // /watch?v=VIDEOID
+        var fromQuery = GetQueryValue(uri.Query, "v");
+        if (IsValidVideoId(fromQuery))
+        {
+            videoId = fromQuery!;
+            return true;
+        }
+
+        // /embed/VIDEOID, /shorts/VIDEOID, /live/VIDEOID, /v/VIDEOID
+        // Note: /@handle/live is NOT a video id path (second segment is literally "live").
+        if (segments.Length >= 2)
+        {
+            var head = segments[0].ToLowerInvariant();
+            if (head is "embed" or "shorts" or "v" or "live")
+            {
+                if (IsValidVideoId(segments[1]))
+                {
+                    videoId = segments[1];
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public static string? ExtractChannelId(Uri uri)
+    {
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length >= 2 &&
+            string.Equals(segments[0], "channel", StringComparison.OrdinalIgnoreCase) &&
+            IsValidChannelId(segments[1]))
+        {
+            return segments[1];
+        }
+
+        return null;
+    }
+
+    public static bool LooksLikeChannelLiveOrChannelHome(Uri uri)
+    {
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+        {
+            return false;
+        }
+
+        // /@handle/live, /c/Name/live, /channel/UCxxx/live, /user/Name/live
+        if (segments.Length >= 2 &&
+            string.Equals(segments[^1], "live", StringComparison.OrdinalIgnoreCase) &&
+            !IsValidVideoId(segments[^1]))
+        {
+            // Exclude /live/VIDEOID (handled as video). Here last segment is "live".
+            return true;
+        }
+
+        if (segments[0].StartsWith('@'))
+        {
+            return true;
+        }
+
+        return segments[0] is "c" or "user" or "channel";
+    }
+
+    private static bool TryNormalizeYouTubeUri(string input, out Uri uri, out string error)
+    {
+        uri = null!;
+        error = string.Empty;
+
+        var raw = input.Trim();
+        if (!raw.Contains("://", StringComparison.Ordinal))
+        {
+            raw = "https://" + raw;
+        }
+
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out var parsed) ||
+            (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+        {
+            error = "Not a valid http(s) URL.";
+            return false;
+        }
+
+        if (!IsYouTubeHost(parsed.Host))
+        {
+            error = "Only YouTube watch/live/embed/shorts/youtu.be/channel URLs are supported in this MVP.";
+            return false;
+        }
+
+        // Prefer https and drop fragments; keep query/path.
+        var builder = new UriBuilder(parsed)
+        {
+            Scheme = "https",
+            Port = -1,
+            Fragment = string.Empty
+        };
+        uri = builder.Uri;
+        return true;
+    }
+
+    private static string BuildLivePageUrl(Uri uri, bool muted)
+    {
+        var builder = new UriBuilder(uri)
+        {
+            Scheme = "https",
+            Port = -1,
+            Fragment = string.Empty
+        };
+
+        var mute = muted ? "1" : "0";
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(uri.Query))
+        {
+            foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var name = part.Split('=')[0];
+                if (name is "autoplay" or "mute")
+                {
+                    continue;
+                }
+
+                parts.Add(part);
+            }
+        }
+
+        parts.Add("autoplay=1");
+        parts.Add($"mute={mute}");
+        builder.Query = string.Join('&', parts);
+        return builder.Uri.ToString();
+    }
+
+    private static string? FirstValidChannelId(params string?[] candidates)
+    {
+        foreach (var c in candidates)
+        {
+            if (IsValidChannelId(c))
+            {
+                return c;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsYouTubeHost(string host)
+    {
+        host = host.ToLowerInvariant();
+        return host is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "music.youtube.com"
+               or "youtu.be" or "www.youtu.be" or "youtube-nocookie.com" or "www.youtube-nocookie.com"
+               || host.EndsWith(".youtube.com", StringComparison.Ordinal);
+    }
+
+    private static string? GetQueryValue(string query, string key)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return null;
+        }
+
+        var trimmed = query.StartsWith('?') ? query[1..] : query;
+        foreach (var part in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            var name = eq >= 0 ? part[..eq] : part;
+            if (!string.Equals(Uri.UnescapeDataString(name), key, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            return eq >= 0 ? Uri.UnescapeDataString(part[(eq + 1)..]) : string.Empty;
+        }
+
+        return null;
+    }
+
+    private static bool IsValidVideoId(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && VideoIdRegex.IsMatch(id);
+
+    private static bool IsValidChannelId(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && ChannelIdRegex.IsMatch(id!);
+
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{11}$", RegexOptions.CultureInvariant)]
+    private static partial Regex VideoIdPattern();
+
+    [GeneratedRegex(@"^UC[\w-]{22}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ChannelIdPattern();
+}

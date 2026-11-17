@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "defaultStreamId": "dustups-texas",
+  "categories": [
+    {
+      "id": "wildlife-habitat-restoration",
+      "name": "Wildlife & Habitat Restoration",
+      "familyFriendly": true,
+      "streams": [
+        {
+          "id": "dustups-texas",
+          "name": "Dust Ups Texas",
+          "url": "https://www.youtube.com/@dustupstexas/live",
+          "channelId": "UCtS1N_L0t-q04aAS642vT-A",
+          "notes": "Shaun Overton / DUSTUPS — West Texas Chihuahuan Desert habitat restoration livestreams. App default."
+        },
+        {
+          "id": "explore-africa",
+          "name": "Explore Africa (wildlife cams)",
+          "url": "https://www.youtube.com/@ExploreAfrica/live",
+          "channelId": "UC3DWrk_z1sH3ix1QNQTFr7w",
+          "notes": "explore.org / Africam African wildlife live cams (waterholes, safari, penguin colony, and related feeds)."
+        },
+        {
+          "id": "explore-live-nature-cams",
+          "name": "Explore Live Nature Cams",
+          "url": "https://www.youtube.com/@ExploreLiveNatureCams/live",
+          "channelId": "UC8NnosPOvXnm0O1u5YnLQiw",
+          "notes": "explore.org nature network — wolves, bears, aquariums, bird nests, and other always-on wildlife cams."
+        },
+        {
+          "id": "international-wolf-center-north",
+          "name": "International Wolf Center (North Cam)",
+          "url": "https://www.youtube.com/watch?v=deRE0lmDDu4",
+          "notes": "Ambassador wolf pack enclosure cam in Ely, Minnesota, streamed via Explore Live Nature Cams."
+        },
+        {
+          "id": "monterey-bay-aquarium-jelly",
+          "name": "Monterey Bay Aquarium — Jelly Cam",
+          "url": "https://www.youtube.com/watch?v=OMlf71t2oV0",
+          "channelId": "UC0Wzfh2IxOlTOAnufFRDnHg",
+          "notes": "Official Monterey Bay Aquarium live jelly (sea nettle) cam; typically daytime Pacific hours."
+        },
+        {
+          "id": "monterey-bay-aquarium-live",
+          "name": "Monterey Bay Aquarium (channel live)",
+          "url": "https://www.youtube.com/@MontereyBayAquarium/live",
+          "channelId": "UC0Wzfh2IxOlTOAnufFRDnHg",
+          "notes": "Whatever the aquarium currently has live on its official channel (jellies, bay cam, etc.)."
+        },
+        {
+          "id": "cornell-lab-bird-cams",
+          "name": "Cornell Lab Bird Cams",
+          "url": "https://www.youtube.com/c/CornellLabBirdCams/live",
+          "channelId": "UC5Lz88Rt3GT75YT2ORAmaMQ",
+          "notes": "Official Cornell Lab nest and feeder cams (hawks, ospreys, feederwatch, and seasonal nests)."
+        }
+      ]
+    }
+  ]
+}

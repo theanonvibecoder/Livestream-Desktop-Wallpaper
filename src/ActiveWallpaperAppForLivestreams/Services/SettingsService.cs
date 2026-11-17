@@ -1,0 +1,111 @@
+using System.IO;
+using System.Text.Json;
+using ActiveWallpaperAppForLivestreams.Models;
+
+namespace ActiveWallpaperAppForLivestreams.Services;
+
+public sealed class SettingsService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip
+    };
+
+    private readonly string _settingsPath;
+    private readonly object _gate = new();
+
+    public SettingsService()
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "ActiveWallpaperAppForLivestreams");
+        Directory.CreateDirectory(folder);
+        _settingsPath = Path.Combine(folder, "settings.json");
+    }
+
+    public string SettingsPath => _settingsPath;
+
+    /// <summary>True when a non-empty settings.json was present at last Load.</summary>
+    public bool HadPersistedSettings { get; private set; }
+
+    public AppSettings Load()
+    {
+        lock (_gate)
+        {
+            HadPersistedSettings = false;
+            try
+            {
+                if (!File.Exists(_settingsPath))
+                {
+                    AppLog.Info($"No settings file at {_settingsPath}; using defaults (muted).");
+                    return new AppSettings { Muted = true };
+                }
+
+                var json = File.ReadAllText(_settingsPath);
+                if (string.IsNullOrWhiteSpace(json))
+                {
+                    AppLog.Warn("Settings file was empty; using defaults.");
+                    return new AppSettings { Muted = true };
+                }
+
+                var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                if (settings is null)
+                {
+                    AppLog.Warn("Settings JSON deserialized to null; using defaults.");
+                    return new AppSettings { Muted = true };
+                }
+
+                HadPersistedSettings = true;
+
+                // Normalize obviously bad values.
+                if (!string.IsNullOrWhiteSpace(settings.LastUrl))
+                {
+                    settings.LastUrl = settings.LastUrl.Trim();
+                }
+
+                AppLog.Info(
+                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, paused={settings.Paused}, stream={settings.SelectedStreamId ?? "-"}).");
+                return settings;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("Failed to load settings; using defaults.", ex);
+                return new AppSettings { Muted = true };
+            }
+        }
+    }
+
+    public void Save(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        lock (_gate)
+        {
+            try
+            {
+                var directory = Path.GetDirectoryName(_settingsPath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                var json = JsonSerializer.Serialize(settings, JsonOptions);
+                var temp = _settingsPath + ".tmp";
+                File.WriteAllText(temp, json);
+
+                // Atomic replace when possible.
+                File.Copy(temp, _settingsPath, overwrite: true);
+                File.Delete(temp);
+                AppLog.Info($"Saved settings to {_settingsPath}.");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("Failed to save settings.", ex);
+            }
+        }
+    }
+}

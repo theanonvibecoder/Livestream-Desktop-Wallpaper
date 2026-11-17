@@ -1,0 +1,37 @@
+namespace ActiveWallpaperAppForLivestreams.Models;
+
+public sealed class StreamCatalogDocument
+{
+    public int Version { get; set; } = 1;
+
+    public string DefaultStreamId { get; set; } = "dustups-texas";
+
+    public List<StreamCategory> Categories { get; set; } = new();
+}
+
+public sealed class StreamCategory
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>MVP only ships Family Friendly categories.</summary>
+    public bool FamilyFriendly { get; set; } = true;
+
+    public List<CatalogStream> Streams { get; set; } = new();
+}
+
+public sealed class CatalogStream
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Canonical watch/live URL shown to the user and persisted.</summary>
+    public string Url { get; set; } = string.Empty;
+
+    /// <summary>Optional UC… id for youtube.com/embed/live_stream?channel=…</summary>
+    public string? ChannelId { get; set; }
+
+    public string? Notes { get; set; }
+}
