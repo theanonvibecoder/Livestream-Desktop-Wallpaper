@@ -201,22 +201,42 @@ public sealed class DesktopWallpaper : IDisposable
             return;
         }
 
+        // MoveWindow uses physical pixels. WPF Left/Top/Width/Height are DIPs — convert via window DPI.
+        var scale = GetDpiScale(_hwnd);
         if (isAttached)
         {
             _window.Left = 0;
             _window.Top = 0;
-            _window.Width = bounds.Width;
-            _window.Height = bounds.Height;
+            _window.Width = bounds.Width / scale;
+            _window.Height = bounds.Height / scale;
             MoveWindow(_hwnd, 0, 0, bounds.Width, bounds.Height, true);
         }
         else
         {
-            _window.Left = bounds.Left;
-            _window.Top = bounds.Top;
-            _window.Width = bounds.Width;
-            _window.Height = bounds.Height;
+            _window.Left = bounds.Left / scale;
+            _window.Top = bounds.Top / scale;
+            _window.Width = bounds.Width / scale;
+            _window.Height = bounds.Height / scale;
             MoveWindow(_hwnd, bounds.Left, bounds.Top, bounds.Width, bounds.Height, true);
         }
+    }
+
+    private static double GetDpiScale(IntPtr hwnd)
+    {
+        try
+        {
+            var dpi = GetDpiForWindow(hwnd);
+            if (dpi > 0)
+            {
+                return dpi / 96.0;
+            }
+        }
+        catch
+        {
+            // Pre-Win10 or API unavailable.
+        }
+
+        return 1.0;
     }
 
     public void Dispose()
@@ -239,9 +259,14 @@ public sealed class DesktopWallpaper : IDisposable
 
         try
         {
-            if (_hwnd != IntPtr.Zero && IsWindow(_hwnd) && _attached)
+            // Always attempt detach if HWND still exists — _attached may be stale if dispose raced mid-Attach.
+            if (_hwnd != IntPtr.Zero && IsWindow(_hwnd))
             {
-                SetParent(_hwnd, IntPtr.Zero);
+                var parent = GetParent(_hwnd);
+                if (parent != IntPtr.Zero)
+                {
+                    SetParent(_hwnd, IntPtr.Zero);
+                }
             }
         }
         catch (Exception ex)
@@ -251,6 +276,7 @@ public sealed class DesktopWallpaper : IDisposable
 
         _attached = false;
         _workerW = IntPtr.Zero;
+        _hwnd = IntPtr.Zero;
     }
 
     private void StartHealthTimer()
@@ -378,6 +404,9 @@ public sealed class DesktopWallpaper : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SendMessageTimeout(

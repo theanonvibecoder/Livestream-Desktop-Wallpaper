@@ -60,9 +60,48 @@ public sealed class StreamCatalogService
             return null;
         }
 
+        var needle = NormalizeUrlKey(url);
         return _familyFriendlyCategories
             .SelectMany(c => c.Streams)
-            .FirstOrDefault(s => string.Equals(s.Url, url.Trim(), StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(s => string.Equals(NormalizeUrlKey(s.Url), needle, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string NormalizeUrlKey(string url)
+    {
+        var trimmed = url.Trim();
+        if (!trimmed.Contains("://", StringComparison.Ordinal))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return trimmed.TrimEnd('/');
+        }
+
+        var builder = new UriBuilder(uri)
+        {
+            Scheme = "https",
+            Port = -1,
+            Fragment = string.Empty
+        };
+        var path = builder.Path.TrimEnd('/');
+        builder.Path = string.IsNullOrEmpty(path) ? "/" : path;
+        // Ignore mute/autoplay query noise when matching catalog entries.
+        if (!string.IsNullOrEmpty(builder.Query))
+        {
+            var keep = builder.Query.TrimStart('?')
+                .Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Where(p =>
+                {
+                    var name = p.Split('=')[0];
+                    return name is not "autoplay" and not "mute" and not "controls" and not "rel"
+                        and not "modestbranding" and not "playsinline" and not "enablejsapi";
+                });
+            builder.Query = string.Join('&', keep);
+        }
+
+        return builder.Uri.ToString().TrimEnd('/');
     }
 
     public bool IsFamilyFriendlyStream(CatalogStream? stream) =>

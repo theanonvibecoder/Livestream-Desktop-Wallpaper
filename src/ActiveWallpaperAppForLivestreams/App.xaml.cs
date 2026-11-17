@@ -95,6 +95,17 @@ public partial class App : System.Windows.Application
             {
                 // ignore
             }
+
+            // Avoid an orphan wallpaper window with no tray/quit path.
+            try
+            {
+                await QuitAsync();
+            }
+            catch (Exception quitEx)
+            {
+                AppLog.Warn($"Startup failure cleanup: {quitEx.Message}");
+                try { Shutdown(); } catch { /* ignore */ }
+            }
         }
     }
 
@@ -360,47 +371,72 @@ public partial class App : System.Windows.Application
             // ignore
         }
 
+        var heldNavLock = false;
         try
         {
-            _settingsService?.Save(_settings);
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn($"Settings save on quit: {ex.Message}");
-        }
-
-        try
-        {
-            _desktop?.Dispose();
-            _desktop = null;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn($"Desktop detach on quit: {ex.Message}");
-        }
-
-        try
-        {
-            if (_host is not null)
+            // Hold the nav lock through teardown so no navigate resumes mid-dispose.
+            heldNavLock = await _navLock.WaitAsync(TimeSpan.FromSeconds(3));
+            if (!heldNavLock)
             {
-                await _host.DisposeWebViewAsync();
-                _host.Close();
-                _host = null;
+                AppLog.Warn("Nav lock not acquired before quit teardown; continuing anyway.");
             }
         }
         catch (Exception ex)
         {
-            AppLog.Warn($"Host close on quit: {ex.Message}");
+            AppLog.Warn($"Nav lock drain on quit: {ex.Message}");
         }
 
         try
         {
-            _tray?.Dispose();
-            _tray = null;
+            try
+            {
+                _settingsService?.Save(_settings);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Settings save on quit: {ex.Message}");
+            }
+
+            try
+            {
+                _desktop?.Dispose();
+                _desktop = null;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Desktop detach on quit: {ex.Message}");
+            }
+
+            try
+            {
+                if (_host is not null)
+                {
+                    await _host.DisposeWebViewAsync();
+                    _host.Close();
+                    _host = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Host close on quit: {ex.Message}");
+            }
+
+            try
+            {
+                _tray?.Dispose();
+                _tray = null;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Tray dispose on quit: {ex.Message}");
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            AppLog.Warn($"Tray dispose on quit: {ex.Message}");
+            if (heldNavLock)
+            {
+                try { _navLock.Release(); } catch { /* ignore */ }
+            }
         }
 
         Shutdown();

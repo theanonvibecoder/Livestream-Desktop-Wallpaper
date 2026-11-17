@@ -123,10 +123,10 @@ public static partial class YouTubeUrlHelper
                || host.EndsWith(".googlevideo.com", StringComparison.Ordinal)
                || host.EndsWith(".ytimg.com", StringComparison.Ordinal)
                || host.EndsWith(".ggpht.com", StringComparison.Ordinal)
-               || host is "google.com" or "www.google.com"
-               || host.EndsWith(".google.com", StringComparison.Ordinal)
                || host.EndsWith(".googleapis.com", StringComparison.Ordinal)
-               || host.EndsWith(".gstatic.com", StringComparison.Ordinal);
+               || host.EndsWith(".gstatic.com", StringComparison.Ordinal)
+               // Consent / accounts redirects sometimes used by YouTube embed playback.
+               || host is "accounts.google.com" or "consent.google.com";
     }
 
     public static bool TryExtractVideoId(Uri uri, out string videoId)

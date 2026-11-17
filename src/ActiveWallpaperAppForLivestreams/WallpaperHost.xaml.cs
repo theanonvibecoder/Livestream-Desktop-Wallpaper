@@ -8,13 +8,14 @@ namespace ActiveWallpaperAppForLivestreams;
 public partial class WallpaperHost : Window
 {
     private readonly object _gate = new();
+    private Task? _initTask;
     private bool _webViewReady;
     private bool _disposed;
     private bool _desiredMuted = true;
     private bool _desiredPaused;
     private string? _lastNavigatedUrl;
     private int _navigationGeneration;
-    private CoreWebView2Environment? _environment;
+    private EventHandler<CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
 
     public WallpaperHost()
     {
@@ -32,18 +33,32 @@ public partial class WallpaperHost : Window
         }
     }
 
-    public async Task EnsureWebViewAsync()
+    public Task EnsureWebViewAsync()
     {
         if (_disposed)
         {
-            throw new ObjectDisposedException(nameof(WallpaperHost));
+            return Task.FromException(new ObjectDisposedException(nameof(WallpaperHost)));
         }
 
-        if (_webViewReady)
+        lock (_gate)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return Task.FromException(new ObjectDisposedException(nameof(WallpaperHost)));
+            }
 
+            if (_webViewReady)
+            {
+                return Task.CompletedTask;
+            }
+
+            _initTask ??= InitializeWebViewCoreAsync();
+            return _initTask;
+        }
+    }
+
+    private async Task InitializeWebViewCoreAsync()
+    {
         try
         {
             var userData = System.IO.Path.Combine(
@@ -52,12 +67,15 @@ public partial class WallpaperHost : Window
                 "WebView2");
             System.IO.Directory.CreateDirectory(userData);
 
-            _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
-            await WebView.EnsureCoreWebView2Async(_environment);
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
+            await WebView.EnsureCoreWebView2Async(environment);
 
-            if (_disposed)
+            lock (_gate)
             {
-                throw new ObjectDisposedException(nameof(WallpaperHost));
+                if (_disposed)
+                {
+                    throw new ObjectDisposedException(nameof(WallpaperHost));
+                }
             }
 
             var core = WebView.CoreWebView2
@@ -82,18 +100,30 @@ public partial class WallpaperHost : Window
             core.NavigationStarting += OnNavigationStarting;
             core.NewWindowRequested -= OnNewWindowRequested;
             core.NewWindowRequested += OnNewWindowRequested;
-            core.ProcessFailed += (_, args) =>
-                AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
 
-            _webViewReady = true;
+            _processFailedHandler = (_, args) =>
+                AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
+            core.ProcessFailed += _processFailedHandler;
+
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    throw new ObjectDisposedException(nameof(WallpaperHost));
+                }
+
+                _webViewReady = true;
+            }
+
             AppLog.Info("WebView2 initialized (navigation allowlist + new-window blocked).");
         }
-        catch (ObjectDisposedException)
+        catch (Exception ex) when (ex is not ObjectDisposedException)
         {
-            throw;
-        }
-        catch (Exception ex)
-        {
+            lock (_gate)
+            {
+                _initTask = null;
+            }
+
             AppLog.Error("WebView2 failed to initialize. Install the Evergreen WebView2 Runtime.", ex);
             throw;
         }
@@ -116,7 +146,6 @@ public partial class WallpaperHost : Window
 
     private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
-        // Never open popups/external windows from wallpaper WebView.
         e.Handled = true;
         AppLog.Warn($"Blocked WebView2 new window: {e.Uri}");
     }
@@ -144,7 +173,6 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        // Ignore completions from superseded navigations.
         lock (_gate)
         {
             if (_disposed || generation != _navigationGeneration)
@@ -181,41 +209,49 @@ public partial class WallpaperHost : Window
 
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(url))
         {
-            throw new InvalidOperationException($"Refusing to navigate WebView2 to disallowed URL: {url}");
+            AppLog.Error($"Refusing to navigate WebView2 to disallowed URL: {url}");
+            return;
         }
 
-        await EnsureWebViewAsync();
+        try
+        {
+            await EnsureWebViewAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
 
-        CoreWebView2 core;
+        var skipNavigate = false;
         lock (_gate)
         {
-            if (_disposed)
+            if (_disposed || WebView.CoreWebView2 is null)
             {
                 return;
             }
 
             _desiredMuted = muted;
             _desiredPaused = paused;
-            core = WebView.CoreWebView2
-                   ?? throw new InvalidOperationException("WebView2 core is not initialized.");
 
             if (!force && string.Equals(_lastNavigatedUrl, url, StringComparison.OrdinalIgnoreCase))
             {
-                // Fall through outside lock to scripts.
+                skipNavigate = true;
             }
             else
             {
                 _navigationGeneration++;
                 _lastNavigatedUrl = url;
                 AppLog.Info($"Navigating WebView2 to {url}");
-                core.Navigate(url);
-                return;
+                WebView.CoreWebView2.Navigate(url);
             }
         }
 
-        AppLog.Info("Skip navigate — URL unchanged; re-applying mute/pause scripts.");
-        await SetMutedAsync(muted);
-        await SetPausedAsync(paused);
+        if (skipNavigate)
+        {
+            AppLog.Info("Skip navigate — URL unchanged; re-applying mute/pause scripts.");
+            await SetMutedAsync(muted);
+            await SetPausedAsync(paused);
+        }
     }
 
     public async Task SetMutedAsync(bool muted)
@@ -230,7 +266,15 @@ public partial class WallpaperHost : Window
             _desiredMuted = muted;
         }
 
-        await EnsureWebViewAsync();
+        try
+        {
+            await EnsureWebViewAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         if (_disposed || WebView.CoreWebView2 is null)
         {
             return;
@@ -255,8 +299,15 @@ public partial class WallpaperHost : Window
                 } catch (e) { return 'error:' + e; }
               })();
               """;
-        var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
-        AppLog.Info($"Mute script result: {result}");
+        try
+        {
+            var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
+            AppLog.Info($"Mute script result: {result}");
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            AppLog.Warn($"Mute script skipped: {ex.Message}");
+        }
     }
 
     public async Task SetPausedAsync(bool paused)
@@ -271,7 +322,15 @@ public partial class WallpaperHost : Window
             _desiredPaused = paused;
         }
 
-        await EnsureWebViewAsync();
+        try
+        {
+            await EnsureWebViewAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         if (_disposed || WebView.CoreWebView2 is null)
         {
             return;
@@ -296,8 +355,15 @@ public partial class WallpaperHost : Window
                 } catch (e) { return 'error:' + e; }
               })();
               """;
-        var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
-        AppLog.Info($"Pause script result (best-effort): {result}");
+        try
+        {
+            var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
+            AppLog.Info($"Pause script result (best-effort): {result}");
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            AppLog.Warn($"Pause script skipped: {ex.Message}");
+        }
     }
 
     public async Task TrySuspendAsync()
@@ -386,12 +452,19 @@ public partial class WallpaperHost : Window
         {
             if (_webViewReady && WebView.CoreWebView2 is not null)
             {
-                WebView.CoreWebView2.NavigationCompleted -= OnNavigationCompleted;
-                WebView.CoreWebView2.NavigationStarting -= OnNavigationStarting;
-                WebView.CoreWebView2.NewWindowRequested -= OnNewWindowRequested;
+                var core = WebView.CoreWebView2;
+                core.NavigationCompleted -= OnNavigationCompleted;
+                core.NavigationStarting -= OnNavigationStarting;
+                core.NewWindowRequested -= OnNewWindowRequested;
+                if (_processFailedHandler is not null)
+                {
+                    core.ProcessFailed -= _processFailedHandler;
+                    _processFailedHandler = null;
+                }
+
                 try
                 {
-                    WebView.CoreWebView2.Navigate("about:blank");
+                    core.Navigate("about:blank");
                 }
                 catch
                 {

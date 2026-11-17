@@ -95,11 +95,19 @@ public sealed class SettingsService
 
                 var json = JsonSerializer.Serialize(settings, JsonOptions);
                 var temp = _settingsPath + ".tmp";
+                var backup = _settingsPath + ".bak";
                 File.WriteAllText(temp, json);
 
-                // Atomic replace when possible.
-                File.Copy(temp, _settingsPath, overwrite: true);
-                File.Delete(temp);
+                if (File.Exists(_settingsPath))
+                {
+                    File.Replace(temp, _settingsPath, backup, ignoreMetadataErrors: true);
+                    try { File.Delete(backup); } catch { /* best-effort */ }
+                }
+                else
+                {
+                    File.Move(temp, _settingsPath);
+                }
+
                 AppLog.Info($"Saved settings to {_settingsPath}.");
             }
             catch (Exception ex)
