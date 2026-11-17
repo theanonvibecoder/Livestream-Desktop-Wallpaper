@@ -16,6 +16,7 @@ public partial class App : System.Windows.Application
     private TrayIconService? _tray;
     private string? _channelIdHint;
     private bool _quitting;
+    private bool _isFirstRun;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -32,7 +33,8 @@ public partial class App : System.Windows.Application
             _settingsService = new SettingsService();
             _catalogService = new StreamCatalogService();
             _settings = _settingsService.Load();
-            if (!_settingsService.HadPersistedSettings)
+            _isFirstRun = !_settingsService.HadPersistedSettings;
+            if (_isFirstRun)
             {
                 _settings.Muted = true;
                 _settings.Paused = false;
@@ -69,9 +71,8 @@ public partial class App : System.Windows.Application
             SystemEvents.SessionSwitch += OnSessionSwitch;
 
             _tray = new TrayIconService();
-            _tray.UpdateMuteState(_settings.Muted);
-            _tray.UpdatePauseState(_settings.Paused);
             _tray.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId);
+            RefreshTrayStatus();
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialog);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPicker);
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
@@ -81,6 +82,16 @@ public partial class App : System.Windows.Application
             _tray.QuitRequested += (_, _) => QueueUi(QuitAsync);
 
             await NavigateCurrentAsync(force: true);
+            _host?.YieldFocusToDesktop();
+            RefreshTrayStatus();
+
+            if (_isFirstRun)
+            {
+                var name = ResolveCurrentStreamName();
+                _tray.ShowInfo(
+                    "Active Wallpaper",
+                    $"Running from the system tray. Playing {name} muted by default. Right-click the tray icon for controls.");
+            }
         }
         catch (Exception ex)
         {
@@ -255,8 +266,8 @@ public partial class App : System.Windows.Application
 
         if (!YouTubeUrlHelper.TryResolve(dialog.ConfirmedUrl, _settings.Muted, null, out _, out var error))
         {
-            AppLog.Warn($"Set URL rejected: {error}");
-            System.Windows.MessageBox.Show(error, "Active Wallpaper", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // Dialog already validated; this is a defensive re-check — keep feedback in-app log only.
+            AppLog.Warn($"Set URL rejected after dialog: {error}");
             return;
         }
 
@@ -267,8 +278,9 @@ public partial class App : System.Windows.Application
         _settings.Paused = false;
         _settingsService?.Save(_settings);
         _tray?.RebuildCatalogMenu(_catalogService!.FamilyFriendlyCategories, _settings.SelectedStreamId);
-        _tray?.UpdatePauseState(false);
+        RefreshTrayStatus();
         _ = NavigateCurrentAsync(force: true);
+        _host?.YieldFocusToDesktop();
     }
 
     private void ShowCatalogPicker()
@@ -310,8 +322,9 @@ public partial class App : System.Windows.Application
         _settings.Paused = false;
         _settingsService?.Save(_settings);
         _tray?.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, canonical.Id);
-        _tray?.UpdatePauseState(false);
+        RefreshTrayStatus();
         await NavigateCurrentAsync(force: true);
+        _host?.YieldFocusToDesktop();
         _tray?.ShowInfo("Active Wallpaper", $"Now playing: {canonical.Name}");
     }
 
@@ -324,8 +337,9 @@ public partial class App : System.Windows.Application
 
         _settings.Muted = !_settings.Muted;
         _settingsService?.Save(_settings);
-        _tray?.UpdateMuteState(_settings.Muted);
+        RefreshTrayStatus();
         await NavigateCurrentAsync(force: true);
+        _host?.YieldFocusToDesktop();
     }
 
     private async Task TogglePauseAsync()
@@ -337,8 +351,28 @@ public partial class App : System.Windows.Application
 
         _settings.Paused = !_settings.Paused;
         _settingsService?.Save(_settings);
-        _tray?.UpdatePauseState(_settings.Paused);
+        RefreshTrayStatus();
         await _host.SetPausedAsync(_settings.Paused);
+    }
+
+    private void RefreshTrayStatus()
+    {
+        _tray?.UpdateStatus(ResolveCurrentStreamName(), _settings.Muted, _settings.Paused);
+    }
+
+    private string ResolveCurrentStreamName()
+    {
+        if (!string.IsNullOrWhiteSpace(_settings.SelectedStreamId))
+        {
+            var named = _catalogService?.FindById(_settings.SelectedStreamId);
+            if (named is not null)
+            {
+                return named.Name;
+            }
+        }
+
+        var byUrl = _catalogService?.FindByUrl(_settings.LastUrl);
+        return byUrl?.Name ?? "Custom YouTube URL";
     }
 
     private async Task ReloadAsync()
@@ -360,6 +394,7 @@ public partial class App : System.Windows.Application
 
         _quitting = true;
         AppLog.Info("Quit requested — tearing down.");
+        _tray?.BeginQuitVisual();
 
         try
         {

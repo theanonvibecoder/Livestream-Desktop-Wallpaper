@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using ActiveWallpaperAppForLivestreams.Services;
 using Microsoft.Web.WebView2.Core;
@@ -30,8 +32,77 @@ public partial class WallpaperHost : Window
         if (hwnd != IntPtr.Zero)
         {
             AppLog.Info($"WallpaperHost HWND ready: 0x{hwnd.ToInt64():X}");
+            AvoidStealingActivation(hwnd);
         }
     }
+
+    /// <summary>Best-effort: clear WPF/WebView focus and nudge activation back to the desktop shell.</summary>
+    public void YieldFocusToDesktop()
+    {
+        try
+        {
+            Keyboard.ClearFocus();
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            var progman = FindWindow("Progman", null);
+            if (progman != IntPtr.Zero)
+            {
+                SetForegroundWindow(progman);
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private static void AvoidStealingActivation(IntPtr hwnd)
+    {
+        try
+        {
+            const int gwlExStyle = -20;
+            const int wsExNoActivate = 0x08000000;
+            const int wsExToolWindow = 0x00000080;
+            var ex = GetWindowLong(hwnd, gwlExStyle);
+            _ = SetWindowLong(hwnd, gwlExStyle, ex | wsExNoActivate | wsExToolWindow);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not apply non-activating styles on host: {ex.Message}");
+        }
+    }
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
+    private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLong")]
+    private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
+    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    private static int GetWindowLong(IntPtr hWnd, int nIndex) =>
+        IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex).ToInt32() : GetWindowLong32(hWnd, nIndex);
+
+    private static int SetWindowLong(IntPtr hWnd, int nIndex, int value) =>
+        IntPtr.Size == 8
+            ? SetWindowLongPtr64(hWnd, nIndex, new IntPtr(value)).ToInt32()
+            : SetWindowLong32(hWnd, nIndex, value);
 
     public Task EnsureWebViewAsync()
     {
@@ -189,6 +260,9 @@ public partial class WallpaperHost : Window
             {
                 await SetPausedAsync(true);
             }
+
+            // Navigation can activate the WebView; yield focus back to the desktop.
+            await Dispatcher.InvokeAsync(YieldFocusToDesktop);
         }
         catch (ObjectDisposedException)
         {

@@ -8,10 +8,14 @@ public sealed class TrayIconService : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
     private readonly ContextMenuStrip _menu;
+    private readonly ToolStripMenuItem _statusItem;
     private readonly ToolStripMenuItem _muteItem;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _catalogRoot;
     private bool _disposed;
+    private bool _muted = true;
+    private bool _paused;
+    private string _statusText = "Ready";
 
     public event EventHandler? SetUrlRequested;
     public event EventHandler? PickStreamRequested;
@@ -23,7 +27,12 @@ public sealed class TrayIconService : IDisposable
 
     public TrayIconService()
     {
-        _muteItem = new ToolStripMenuItem("Unmute");
+        _statusItem = new ToolStripMenuItem("Playing: (starting…)")
+        {
+            Enabled = false
+        };
+
+        _muteItem = new ToolStripMenuItem();
         _muteItem.Click += (_, _) =>
         {
             if (!_disposed)
@@ -32,7 +41,8 @@ public sealed class TrayIconService : IDisposable
             }
         };
 
-        _pauseItem = new ToolStripMenuItem("Pause");
+        _pauseItem = new ToolStripMenuItem();
+        _pauseItem.ToolTipText = "Best-effort only — some YouTube embeds ignore pause.";
         _pauseItem.Click += (_, _) =>
         {
             if (!_disposed)
@@ -41,49 +51,30 @@ public sealed class TrayIconService : IDisposable
             }
         };
 
-        _catalogRoot = new ToolStripMenuItem("Streams");
+        _catalogRoot = new ToolStripMenuItem("Streams (Family Friendly)");
 
         _menu = new ContextMenuStrip();
-        _menu.Items.Add("Set URL…", null, (_, _) =>
-        {
-            if (!_disposed)
-            {
-                SetUrlRequested?.Invoke(this, EventArgs.Empty);
-            }
-        });
-        _menu.Items.Add("Browse catalog…", null, (_, _) =>
-        {
-            if (!_disposed)
-            {
-                PickStreamRequested?.Invoke(this, EventArgs.Empty);
-            }
-        });
+        _menu.Items.Add(_statusItem);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_catalogRoot);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_muteItem);
         _menu.Items.Add(_pauseItem);
-        _menu.Items.Add("Reload", null, (_, _) =>
-        {
-            if (!_disposed)
-            {
-                ReloadRequested?.Invoke(this, EventArgs.Empty);
-            }
-        });
+        _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add("Quit", null, (_, _) =>
-        {
-            if (!_disposed)
-            {
-                QuitRequested?.Invoke(this, EventArgs.Empty);
-            }
-        });
+        _menu.Items.Add(CreateItem("Quit Active Wallpaper", () => QuitRequested?.Invoke(this, EventArgs.Empty)));
+
+        ApplyMutePauseLabels();
 
         _notifyIcon = new NotifyIcon
         {
-            Text = $"Active Wallpaper {AppVersion.Display}",
+            Text = BuildTooltip(),
             Icon = SystemIcons.Application,
             Visible = true,
-            ContextMenuStrip = _menu
+            ContextMenuStrip = _menu,
+            BalloonTipIcon = ToolTipIcon.Info
         };
 
         _notifyIcon.DoubleClick += (_, _) =>
@@ -93,6 +84,57 @@ public sealed class TrayIconService : IDisposable
                 PickStreamRequested?.Invoke(this, EventArgs.Empty);
             }
         };
+
+        try
+        {
+            _menu.AccessibleName = "Active Wallpaper menu";
+            _notifyIcon.Text = BuildTooltip();
+        }
+        catch
+        {
+            // ignore accessibility assignment failures
+        }
+    }
+
+    public void UpdateStatus(string? streamName, bool muted, bool paused)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _muted = muted;
+        _paused = paused;
+        var name = string.IsNullOrWhiteSpace(streamName) ? "Custom URL" : streamName.Trim();
+        _statusText = name;
+        _statusItem.Text = paused ? $"Paused: {name}" : $"Playing: {name}";
+        ApplyMutePauseLabels();
+        _notifyIcon.Text = BuildTooltip();
+    }
+
+    public void UpdateMuteState(bool muted)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _muted = muted;
+        ApplyMutePauseLabels();
+        _notifyIcon.Text = BuildTooltip();
+    }
+
+    public void UpdatePauseState(bool paused)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _paused = paused;
+        _statusItem.Text = paused ? $"Paused: {_statusText}" : $"Playing: {_statusText}";
+        ApplyMutePauseLabels();
+        _notifyIcon.Text = BuildTooltip();
     }
 
     public void RebuildCatalogMenu(IEnumerable<StreamCategory> categories, string? selectedStreamId)
@@ -109,10 +151,12 @@ public sealed class TrayIconService : IDisposable
             var categoryItem = new ToolStripMenuItem(category.Name);
             foreach (var stream in category.Streams)
             {
-                var item = new ToolStripMenuItem(stream.Name)
+                var isSelected = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
+                var item = new ToolStripMenuItem(isSelected ? $"{stream.Name}  ✓" : stream.Name)
                 {
-                    Checked = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase),
-                    Tag = stream
+                    Checked = isSelected,
+                    Tag = stream,
+                    ToolTipText = string.IsNullOrWhiteSpace(stream.Notes) ? stream.Url : stream.Notes
                 };
                 item.Click += (_, _) =>
                 {
@@ -137,23 +181,7 @@ public sealed class TrayIconService : IDisposable
 
         if (_catalogRoot.DropDownItems.Count == 0)
         {
-            _catalogRoot.DropDownItems.Add(new ToolStripMenuItem("(no streams)") { Enabled = false });
-        }
-    }
-
-    public void UpdateMuteState(bool muted)
-    {
-        if (!_disposed)
-        {
-            _muteItem.Text = muted ? "Unmute" : "Mute";
-        }
-    }
-
-    public void UpdatePauseState(bool paused)
-    {
-        if (!_disposed)
-        {
-            _pauseItem.Text = paused ? "Resume" : "Pause";
+            _catalogRoot.DropDownItems.Add(new ToolStripMenuItem("(no Family Friendly streams)") { Enabled = false });
         }
     }
 
@@ -168,11 +196,30 @@ public sealed class TrayIconService : IDisposable
         {
             _notifyIcon.BalloonTipTitle = title;
             _notifyIcon.BalloonTipText = text;
-            _notifyIcon.ShowBalloonTip(3000);
+            _notifyIcon.ShowBalloonTip(4500);
         }
         catch
         {
             // Balloon tips are best-effort.
+        }
+    }
+
+    /// <summary>Hide the tray icon immediately so Quit feels responsive before slow teardown.</summary>
+    public void BeginQuitVisual()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _notifyIcon.Visible = false;
+            _menu.Enabled = false;
+        }
+        catch
+        {
+            // ignore
         }
     }
 
@@ -203,5 +250,37 @@ public sealed class TrayIconService : IDisposable
         {
             // ignore
         }
+    }
+
+    private void ApplyMutePauseLabels()
+    {
+        // Checked = current state; text is the action the user will take.
+        _muteItem.Checked = _muted;
+        _muteItem.Text = _muted ? "Unmute audio" : "Mute audio";
+        _muteItem.ToolTipText = _muted ? "Audio is muted (default)." : "Audio is on.";
+
+        _pauseItem.Checked = _paused;
+        _pauseItem.Text = _paused ? "Resume playback" : "Pause playback";
+    }
+
+    private string BuildTooltip()
+    {
+        var audio = _muted ? "muted" : "sound on";
+        var play = _paused ? "paused" : "playing";
+        var tip = $"Active Wallpaper {AppVersion.Display} — {_statusText} ({play}, {audio})";
+        return tip.Length <= 63 ? tip : tip[..63];
+    }
+
+    private ToolStripMenuItem CreateItem(string text, Action action)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                action();
+            }
+        };
+        return item;
     }
 }
