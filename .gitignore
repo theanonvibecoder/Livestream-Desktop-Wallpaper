@@ -39,3 +39,13 @@ _pkginfo.txt
 *.appxbundle
 *.msix
 *.msixbundle
+
+## Packaging outputs / secrets
+artifacts/
+packaging/.tools/bin/
+packaging/.tools/obj/
+packaging/certs/*.pfx
+packaging/certs/*.pvk
+packaging/certs/*.pwd
+!packaging/certs/.gitkeep
+

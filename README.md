@@ -26,8 +26,48 @@ Or launch the built exe under `src\ActiveWallpaperAppForLivestreams\bin\Debug\ne
 **Requirements**
 
 - Windows 10/11
-- [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) (or a newer SDK that can target `net8.0-windows`)
+- [.NET 8 Desktop runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (or a newer SDK that can target `net8.0-windows`)
 - [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (usually already installed)
+
+## Packages (portable + MSIX sideload)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
+```
+
+| Artifact | Location |
+| --- | --- |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.1-win-x64-portable.zip` |
+| Portable folder | `artifacts\portable\win-x64\` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.1-sideload.msix` |
+
+Details: [`packaging/README.md`](packaging/README.md).
+
+### Sideload the MSIX (Windows 11, local self-signed)
+
+1. Build packages (creates a **self-signed** cert if needed).
+2. Enable **Sideload apps** or **Developer Mode** (Settings → System → For developers).
+3. Install the public cert into **Local Machine\Trusted People** (elevated):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate.ps1
+```
+
+4. Install the package:
+
+```powershell
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.1-sideload.msix
+```
+
+**Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
+
+### Microsoft Store (later — not submitted here)
+
+The MSIX uses desktop-bridge / `runFullTrust` layout suitable for a future Store package. Before Store submission you must reserve the name in Partner Center, replace Identity `Name`/`Publisher` with Store-assigned values, and sign with Store/Partner Center certificates — not the sideload PFX. No Store submission is performed by this repo’s scripts.
+
+### Portable run
+
+Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `ActiveWallpaperAppForLivestreams.exe`. Requires .NET 8 Desktop + WebView2 on the machine.
 
 ## First-run default
 
@@ -46,13 +86,13 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 - Categories → streams (`id`, `name`, `url`, optional `channelId`, optional `notes`)
 - MVP ships only **Family Friendly** content
 - Current category: **Wildlife & Habitat Restoration** (Dust Ups Texas, Explore Africa, Explore Live Nature Cams, International Wolf Center, Monterey Bay Aquarium, Cornell Lab Bird Cams)
-- Tray: **Streams** submenu + **Browse catalog…** picker
-- Selecting a stream persists it; custom **Set URL…** also persists
+- Tray: **Family Friendly streams** submenu + **Browse catalog…** picker
+- Selecting a stream persists it; custom **Set YouTube URL…** also persists
 
 ## Tray menu
 
-- **Set URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
-- **Browse catalog…** / **Streams** — pick a curated Family Friendly stream
+- **Set YouTube URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
+- **Browse catalog…** / **Family Friendly streams** — pick a curated stream
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
 - **Reload**
@@ -72,12 +112,9 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 ```
 ActiveWallpaperAppForLivestreams.sln
 LICENSE / NOTICE / VERSION
+packaging/          # MSIX manifest, cert + build scripts
 src/ActiveWallpaperAppForLivestreams/
   WallpaperHost.xaml(.cs)
-  Services/DesktopWallpaper.cs
-  Services/TrayIconService.cs
-  Services/YouTubeUrlHelper.cs
-  Services/StreamCatalogService.cs
+  Services/...
   Catalog/stream-catalog.json
-  Models/
 ```

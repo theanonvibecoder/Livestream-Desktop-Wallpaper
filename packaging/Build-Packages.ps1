@@ -1,0 +1,109 @@
+# Publishes portable bits and builds a self-signed MSIX for Windows 11 sideload.
+param(
+    [string]$Configuration = "Release",
+    [string]$Runtime = "win-x64",
+    [switch]$SkipMsix
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$proj = Join-Path $root "src\ActiveWallpaperAppForLivestreams\ActiveWallpaperAppForLivestreams.csproj"
+$artifacts = Join-Path $root "artifacts"
+$portableDir = Join-Path $artifacts "portable\win-x64"
+$portableZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.1-win-x64-portable.zip"
+$msixLayout = Join-Path $artifacts "msix-layout"
+$msixPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.1-sideload.msix"
+$certsDir = Join-Path $PSScriptRoot "certs"
+$pfx = Join-Path $certsDir "ActiveWallpaper-Sideload.pfx"
+$cer = Join-Path $certsDir "ActiveWallpaper-Sideload.cer"
+$assetsDir = Join-Path $PSScriptRoot "Assets"
+$toolsProj = Join-Path $PSScriptRoot ".tools\Tools.csproj"
+$pfxPassword = "LocalSideloadOnly!"
+
+function Find-SdkTool([string]$name) {
+    $hit = Get-ChildItem "$env:USERPROFILE\.nuget\packages\microsoft.windows.sdk.buildtools" -Recurse -Filter $name -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+    if (-not $hit) {
+        throw "Could not find $name. Restore packaging/.tools/Tools.csproj first."
+    }
+    return $hit
+}
+
+Write-Host "== Ensure SDK build tools =="
+if (-not (Test-Path $toolsProj)) {
+    throw "Missing $toolsProj"
+}
+dotnet restore $toolsProj | Out-Host
+
+Write-Host "== Ensure package assets =="
+& (Join-Path $PSScriptRoot "New-PackageAssets.ps1")
+
+Write-Host "== Ensure sideload certificate =="
+if (-not (Test-Path $pfx)) {
+    & (Join-Path $PSScriptRoot "New-SideloadCertificate.ps1") -OutDir $certsDir
+}
+
+Write-Host "== Publish portable (framework-dependent win-x64) =="
+New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
+if (Test-Path $portableDir) { Remove-Item $portableDir -Recurse -Force }
+dotnet publish $proj `
+    -c $Configuration `
+    -r $Runtime `
+    --self-contained false `
+    -p:PublishSingleFile=false `
+    -p:DebugType=None `
+    -p:DebugSymbols=false `
+    -o $portableDir | Out-Host
+
+if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
+Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $portableZip -Force
+Write-Host "Portable folder: $portableDir"
+Write-Host "Portable zip:    $portableZip"
+
+if ($SkipMsix) {
+    Write-Host "Skipping MSIX (-SkipMsix)."
+    exit 0
+}
+
+Write-Host "== Stage MSIX layout =="
+if (Test-Path $msixLayout) { Remove-Item $msixLayout -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $msixLayout | Out-Null
+Copy-Item -Path (Join-Path $portableDir "*") -Destination $msixLayout -Recurse -Force
+Copy-Item -Path (Join-Path $PSScriptRoot "Package.appxmanifest") -Destination (Join-Path $msixLayout "AppxManifest.xml") -Force
+$layoutAssets = Join-Path $msixLayout "Assets"
+New-Item -ItemType Directory -Force -Path $layoutAssets | Out-Null
+Copy-Item -Path (Join-Path $assetsDir "*") -Destination $layoutAssets -Force
+# Manifest paths use backslashes; ensure expected filenames exist.
+$required = @(
+    "StoreLogo.png",
+    "Square44x44Logo.png",
+    "Square150x150Logo.png",
+    "Wide310x150Logo.png",
+    "SplashScreen.png"
+)
+foreach ($name in $required) {
+    $p = Join-Path $layoutAssets $name
+    if (-not (Test-Path $p)) {
+        throw "Missing package asset in layout: $p"
+    }
+}
+
+$makeappx = Find-SdkTool "makeappx.exe"
+$signtool = Find-SdkTool "signtool.exe"
+
+Write-Host "== Pack MSIX =="
+if (Test-Path $msixPath) { Remove-Item $msixPath -Force }
+& $makeappx pack /d $msixLayout /p $msixPath /o | Out-Host
+if ($LASTEXITCODE -ne 0) { throw "makeappx failed with exit $LASTEXITCODE" }
+
+Write-Host "== Sign MSIX (self-signed) =="
+& $signtool sign /fd SHA256 /a /f $pfx /p $pfxPassword /v $msixPath | Out-Host
+if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit $LASTEXITCODE" }
+
+Write-Host ""
+Write-Host "Done."
+Write-Host "  MSIX:     $msixPath"
+Write-Host "  CER:      $cer"
+Write-Host "  Portable: $portableZip"
+Write-Host "Sideload: install CER into Local Machine\Trusted People, enable sideloading, then Add-AppxPackage the MSIX."
