@@ -15,7 +15,7 @@ public sealed class TrayIconService : IDisposable
     private bool _disposed;
     private bool _muted = true;
     private bool _paused;
-    private string _statusText = "Ready";
+    private string _statusText = "Starting…";
 
     public event EventHandler? SetUrlRequested;
     public event EventHandler? PickStreamRequested;
@@ -27,12 +27,12 @@ public sealed class TrayIconService : IDisposable
 
     public TrayIconService()
     {
-        _statusItem = new ToolStripMenuItem("Playing: (starting…)")
+        _statusItem = new ToolStripMenuItem("Playing: Starting…")
         {
             Enabled = false
         };
 
-        _muteItem = new ToolStripMenuItem();
+        _muteItem = new ToolStripMenuItem { CheckOnClick = false };
         _muteItem.Click += (_, _) =>
         {
             if (!_disposed)
@@ -41,8 +41,7 @@ public sealed class TrayIconService : IDisposable
             }
         };
 
-        _pauseItem = new ToolStripMenuItem();
-        _pauseItem.ToolTipText = "Best-effort only — some YouTube embeds ignore pause.";
+        _pauseItem = new ToolStripMenuItem { CheckOnClick = false };
         _pauseItem.Click += (_, _) =>
         {
             if (!_disposed)
@@ -51,9 +50,13 @@ public sealed class TrayIconService : IDisposable
             }
         };
 
-        _catalogRoot = new ToolStripMenuItem("Streams (Family Friendly)");
+        _catalogRoot = new ToolStripMenuItem("Family Friendly streams");
 
-        _menu = new ContextMenuStrip();
+        _menu = new ContextMenuStrip
+        {
+            ShowCheckMargin = true,
+            ShowImageMargin = false
+        };
         _menu.Items.Add(_statusItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
@@ -105,7 +108,7 @@ public sealed class TrayIconService : IDisposable
 
         _muted = muted;
         _paused = paused;
-        var name = string.IsNullOrWhiteSpace(streamName) ? "Custom URL" : streamName.Trim();
+        var name = string.IsNullOrWhiteSpace(streamName) ? "Custom YouTube URL" : streamName.Trim();
         _statusText = name;
         _statusItem.Text = paused ? $"Paused: {name}" : $"Playing: {name}";
         ApplyMutePauseLabels();
@@ -152,7 +155,7 @@ public sealed class TrayIconService : IDisposable
             foreach (var stream in category.Streams)
             {
                 var isSelected = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
-                var item = new ToolStripMenuItem(isSelected ? $"{stream.Name}  ✓" : stream.Name)
+                var item = new ToolStripMenuItem(isSelected ? $"{stream.Name}  (current)" : stream.Name)
                 {
                     Checked = isSelected,
                     Tag = stream,
@@ -194,9 +197,11 @@ public sealed class TrayIconService : IDisposable
 
         try
         {
+            // Balloon tips truncate; keep copy short.
+            var tip = text.Length <= 240 ? text : text[..237] + "…";
             _notifyIcon.BalloonTipTitle = title;
-            _notifyIcon.BalloonTipText = text;
-            _notifyIcon.ShowBalloonTip(4500);
+            _notifyIcon.BalloonTipText = tip;
+            _notifyIcon.ShowBalloonTip(5000);
         }
         catch
         {
@@ -204,7 +209,6 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
-    /// <summary>Hide the tray icon immediately so Quit feels responsive before slow teardown.</summary>
     public void BeginQuitVisual()
     {
         if (_disposed)
@@ -254,13 +258,13 @@ public sealed class TrayIconService : IDisposable
 
     private void ApplyMutePauseLabels()
     {
-        // Checked = current state; text is the action the user will take.
         _muteItem.Checked = _muted;
         _muteItem.Text = _muted ? "Unmute audio" : "Mute audio";
-        _muteItem.ToolTipText = _muted ? "Audio is muted (default)." : "Audio is on.";
+        _muteItem.ToolTipText = _muted ? "Audio is muted." : "Audio is on.";
 
         _pauseItem.Checked = _paused;
         _pauseItem.Text = _paused ? "Resume playback" : "Pause playback";
+        _pauseItem.ToolTipText = "Best-effort only — some YouTube embeds ignore pause.";
     }
 
     private string BuildTooltip()

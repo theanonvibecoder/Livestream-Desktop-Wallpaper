@@ -7,6 +7,9 @@ namespace ActiveWallpaperAppForLivestreams;
 
 public partial class CatalogPickerDialog : Window
 {
+    private const string SelectPrompt = "Select a stream to see details.";
+    private const string EmptyCatalogMessage = "No Family Friendly streams are available in the catalog.";
+
     public CatalogStream? SelectedStream { get; private set; }
 
     public CatalogPickerDialog(IEnumerable<StreamCategory> categories, string? selectedStreamId = null)
@@ -43,11 +46,25 @@ public partial class CatalogPickerDialog : Window
 
         if (!any)
         {
-            NotesText.Text = "No Family Friendly streams are available in the catalog.";
+            CatalogTree.Items.Add(new TreeViewItem
+            {
+                Header = EmptyCatalogMessage,
+                IsEnabled = false,
+                Focusable = false
+            });
+            NotesText.Text = EmptyCatalogMessage;
             OkButton.IsEnabled = false;
         }
+        else
+        {
+            NotesText.Text = SelectPrompt;
+        }
 
-        Loaded += (_, _) => CatalogTree.Focus();
+        Loaded += (_, _) =>
+        {
+            Activate();
+            CatalogTree.Focus();
+        };
     }
 
     private void CatalogTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
@@ -63,12 +80,16 @@ public partial class CatalogPickerDialog : Window
         else
         {
             SelectedStream = null;
-            NotesText.Text = CatalogTree.Items.Count == 0
-                ? "No Family Friendly streams are available in the catalog."
-                : "Select a stream under a category.";
+            NotesText.Text = CatalogTree.Items.Count == 0 || IsEmptyPlaceholder()
+                ? EmptyCatalogMessage
+                : SelectPrompt;
             OkButton.IsEnabled = false;
         }
     }
+
+    private bool IsEmptyPlaceholder() =>
+        CatalogTree.Items.Count == 1
+        && CatalogTree.Items[0] is TreeViewItem { IsEnabled: false };
 
     private void CatalogTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {

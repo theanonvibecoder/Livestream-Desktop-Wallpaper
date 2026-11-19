@@ -3,14 +3,17 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Choose a livestream"
         Width="640"
-        Height="440"
+        Height="460"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResizeWithGrip"
-        MinWidth="480"
-        MinHeight="340"
-        Background="#F7F7F7"
+        MinWidth="500"
+        MinHeight="360"
+        ShowInTaskbar="True"
+        ShowActivated="True"
+        Topmost="False"
+        Style="{StaticResource DialogWindow}"
         AutomationProperties.Name="Choose a livestream dialog">
-  <Grid Margin="16">
+  <Grid Margin="20">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -22,34 +25,39 @@
     <TextBlock Text="Family Friendly catalog"
                FontSize="16"
                FontWeight="SemiBold"
-               Margin="0,0,0,4"/>
+               Margin="0,0,0,6"/>
 
     <TextBlock Grid.Row="1"
-               Text="Pick a Wildlife &amp; Habitat Restoration stream. Double-click a stream or press Enter to use it."
-               TextWrapping="Wrap"
-               Foreground="#555"
-               Margin="0,0,0,8"/>
+               Style="{StaticResource DialogSecondaryText}"
+               Text="Choose a Wildlife &amp; Habitat Restoration stream. Select a stream, then press Enter, double-click, or choose Use stream."
+               Margin="0,0,0,12"/>
 
-    <TreeView x:Name="CatalogTree"
-              Grid.Row="2"
-              AutomationProperties.Name="Stream catalog"
-              SelectedItemChanged="CatalogTree_SelectedItemChanged"
-              MouseDoubleClick="CatalogTree_MouseDoubleClick"
-              KeyDown="CatalogTree_KeyDown"/>
+    <Border Grid.Row="2"
+            BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
+            BorderThickness="1"
+            Padding="0">
+      <TreeView x:Name="CatalogTree"
+                BorderThickness="0"
+                Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                AutomationProperties.Name="Stream catalog"
+                SelectedItemChanged="CatalogTree_SelectedItemChanged"
+                MouseDoubleClick="CatalogTree_MouseDoubleClick"
+                KeyDown="CatalogTree_KeyDown"/>
+    </Border>
 
     <TextBlock x:Name="NotesText"
                Grid.Row="3"
-               TextWrapping="Wrap"
-               MinHeight="48"
-               Margin="0,8,0,8"
-               Foreground="#444"
+               Style="{StaticResource DialogSecondaryText}"
+               MinHeight="52"
+               Margin="0,12,0,12"
+               Text="Select a stream to see details."
                AutomationProperties.Name="Stream details"/>
 
     <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button Content="_Cancel" Width="100" Margin="0,0,8,0" IsCancel="True" Click="Cancel_Click"
-              AutomationProperties.Name="Cancel"/>
-      <Button x:Name="OkButton" Content="_Use stream" Width="120" IsDefault="True" IsEnabled="False"
-              Click="Ok_Click" AutomationProperties.Name="Use stream"/>
+      <Button Content="_Cancel" Style="{StaticResource DialogButton}" Margin="0"
+              IsCancel="True" Click="Cancel_Click" AutomationProperties.Name="Cancel"/>
+      <Button x:Name="OkButton" Content="_Use stream" Style="{StaticResource DialogButton}"
+              IsDefault="True" IsEnabled="False" Click="Ok_Click" AutomationProperties.Name="Use stream"/>
     </StackPanel>
   </Grid>
 </Window>

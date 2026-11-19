@@ -12,8 +12,10 @@ public partial class SetUrlDialog : Window
     {
         InitializeComponent();
         UrlBox.Text = initialUrl ?? string.Empty;
+        UpdateOkEnabled();
         Loaded += (_, _) =>
         {
+            Activate();
             UrlBox.Focus();
             UrlBox.SelectAll();
         };
@@ -22,12 +24,25 @@ public partial class SetUrlDialog : Window
     private void UrlBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         ErrorText.Text = string.Empty;
+        UpdateOkEnabled();
+    }
+
+    private void UpdateOkEnabled()
+    {
+        OkButton.IsEnabled = !string.IsNullOrWhiteSpace(UrlBox.Text);
     }
 
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
         var raw = UrlBox.Text?.Trim() ?? string.Empty;
-        if (!YouTubeUrlHelper.TryResolve(raw, muted: true, channelIdHint: null, out var target, out var error))
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            ErrorText.Text = "Enter a YouTube URL first.";
+            UrlBox.Focus();
+            return;
+        }
+
+        if (!YouTubeUrlHelper.TryResolve(raw, muted: true, channelIdHint: null, out _, out var error))
         {
             ErrorText.Text = ToFriendlyError(error);
             UrlBox.Focus();

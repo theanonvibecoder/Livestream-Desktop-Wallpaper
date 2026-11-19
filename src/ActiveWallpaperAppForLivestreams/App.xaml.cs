@@ -88,9 +88,12 @@ public partial class App : System.Windows.Application
             if (_isFirstRun)
             {
                 var name = ResolveCurrentStreamName();
+                var attachHint = attached
+                    ? string.Empty
+                    : " If the video covers icons, use Quit from the tray and relaunch after Explorer settles.";
                 _tray.ShowInfo(
                     "Active Wallpaper",
-                    $"Running from the system tray. Playing {name} muted by default. Right-click the tray icon for controls.");
+                    $"Running from the tray. Playing {name} (muted). Right-click the tray icon for controls.{attachHint}");
             }
         }
         catch (Exception ex)
@@ -255,12 +258,12 @@ public partial class App : System.Windows.Application
 
         var dialog = new SetUrlDialog(_settings.LastUrl)
         {
-            ShowActivated = true,
-            Topmost = true
+            ShowActivated = true
         };
 
         if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ConfirmedUrl))
         {
+            _host?.YieldFocusToDesktop();
             return;
         }
 
@@ -292,13 +295,16 @@ public partial class App : System.Windows.Application
 
         var dialog = new CatalogPickerDialog(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId)
         {
-            ShowActivated = true,
-            Topmost = true
+            ShowActivated = true
         };
 
         if (dialog.ShowDialog() == true && dialog.SelectedStream is not null)
         {
             _ = ApplyCatalogStreamAsync(dialog.SelectedStream);
+        }
+        else
+        {
+            _host?.YieldFocusToDesktop();
         }
     }
 
