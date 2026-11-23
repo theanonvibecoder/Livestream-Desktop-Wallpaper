@@ -510,8 +510,9 @@ public partial class WallpaperHost : Window
             {
                 await Task.Delay(delayMs);
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                AppLog.Warn($"Delayed player command skipped: {ex.Message}");
                 return;
             }
 
@@ -528,10 +529,18 @@ public partial class WallpaperHost : Window
                 paused = _desiredPaused;
             }
 
-            await SetMutedAsync(muted);
-            if (paused)
+            try
             {
-                await SetPausedAsync(true);
+                await SetMutedAsync(muted);
+                if (paused)
+                {
+                    await SetPausedAsync(true);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppLog.Warn($"Delayed player command skipped: {ex.Message}");
+                return;
             }
         }
     }
@@ -582,6 +591,16 @@ public partial class WallpaperHost : Window
         if (_disposed || WebView.CoreWebView2 is null)
         {
             return;
+        }
+
+        try
+        {
+            // Mutes the WebView process output even when the player ignores script commands.
+            WebView.CoreWebView2.IsMuted = muted;
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+        {
+            AppLog.Warn($"WebView IsMuted skipped: {ex.Message}");
         }
 
         // Official embeds often create <video> late. YouTube ignores commands until a listening handshake.

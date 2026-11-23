@@ -16,6 +16,7 @@ public sealed class DesktopWallpaper : IDisposable
     private const int WsExToolWindow = 0x00000080;
     private const int WsExTransparent = 0x00000020;
     private const int WsExLayered = 0x00080000;
+    private const uint LwaAlpha = 0x00000002;
 
     private readonly Window _window;
     private readonly System.Windows.Threading.DispatcherTimer _healthTimer;
@@ -163,6 +164,12 @@ public sealed class DesktopWallpaper : IDisposable
             return;
         }
 
+        // WPF can drop WS_EX_* between attach attempts. Re-apply click-through while we are top-level.
+        if (_hwnd != IntPtr.Zero && IsWindow(_hwnd))
+        {
+            ApplyClickThrough(_hwnd, enabled: true);
+        }
+
         if (DateTime.UtcNow < _nextRetryUtc)
         {
             return;
@@ -238,6 +245,11 @@ public sealed class DesktopWallpaper : IDisposable
                     hwnd,
                     GwlExStyle,
                     ex | WsExLayered | WsExTransparent | WsExNoActivate | WsExToolWindow);
+                // Layered windows stay invisible until an alpha is set. 255 = opaque, TRANSPARENT = click-through.
+                if (!SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha))
+                {
+                    AppLog.Warn($"SetLayeredWindowAttributes failed: {Marshal.GetLastPInvokeError()}");
+                }
             }
             else
             {
@@ -394,7 +406,7 @@ public sealed class DesktopWallpaper : IDisposable
             out _);
 
         IntPtr foundWorker = IntPtr.Zero;
-        EnumWindows((topHandle, _) =>
+        EnumWindowsProc callback = (topHandle, _) =>
         {
             var shellView = FindWindowEx(topHandle, IntPtr.Zero, "SHELLDLL_DefView", null);
             if (shellView != IntPtr.Zero)
@@ -403,7 +415,8 @@ public sealed class DesktopWallpaper : IDisposable
             }
 
             return true;
-        }, IntPtr.Zero);
+        };
+        EnumWindows(callback, IntPtr.Zero);
 
         if (foundWorker == IntPtr.Zero || !IsWindow(foundWorker))
         {
@@ -437,6 +450,9 @@ public sealed class DesktopWallpaper : IDisposable
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern IntPtr GetParent(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool MoveWindow(IntPtr hWnd, int x, int y, int nWidth, int nHeight, bool bRepaint);

@@ -56,9 +56,10 @@ public static partial class YouTubeUrlHelper
         }
 
         var mute = muted ? "1" : "0";
-        // origin lets the embed accept IFrame API postMessage from this WebView document.
+        // Do not set origin= here. This WebView loads the embed as the top-level document,
+        // and a mismatched origin makes YouTube refuse playback.
         var common =
-            $"autoplay=1&mute={mute}&controls=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=https%3A%2F%2Fwww.youtube.com";
+            $"autoplay=1&mute={mute}&controls=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1";
 
         if (TryExtractVideoId(uri, out var videoId))
         {
