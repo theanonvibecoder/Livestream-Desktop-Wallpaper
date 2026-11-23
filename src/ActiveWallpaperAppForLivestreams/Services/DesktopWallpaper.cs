@@ -164,8 +164,9 @@ public sealed class DesktopWallpaper : IDisposable
             return;
         }
 
-        // WPF can drop WS_EX_* between attach attempts. Re-apply click-through while we are top-level.
-        if (_hwnd != IntPtr.Zero && IsWindow(_hwnd))
+        // WPF can drop WS_EX_* between attach attempts. Only while we chose the top-level fallback —
+        // a momentary parent loss should retry WorkerW, not flip the window to layered.
+        if (!_attached && _hwnd != IntPtr.Zero && IsWindow(_hwnd))
         {
             ApplyClickThrough(_hwnd, enabled: true);
         }
@@ -387,6 +388,24 @@ public sealed class DesktopWallpaper : IDisposable
             return false;
         }
 
+        if (TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: false))
+        {
+            return true;
+        }
+
+        // Spawning WorkerW on every retry flickers the desktop and can stack extra WorkerW windows.
+        SpawnWorkerW(progman);
+        if (TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: true))
+        {
+            return true;
+        }
+
+        detail = "WorkerW sibling after SHELLDLL_DefView not found";
+        return false;
+    }
+
+    private static void SpawnWorkerW(IntPtr progman)
+    {
         _ = SendMessageTimeout(
             progman,
             WmSpawnWorker,
@@ -404,6 +423,12 @@ public sealed class DesktopWallpaper : IDisposable
             SmtoNormal,
             1000,
             out _);
+    }
+
+    private static bool TryFindWallpaperWorker(IntPtr progman, out IntPtr workerW, out string detail, bool allowProgmanChild)
+    {
+        workerW = IntPtr.Zero;
+        detail = "missing";
 
         IntPtr foundWorker = IntPtr.Zero;
         EnumWindowsProc callback = (topHandle, _) =>
@@ -418,23 +443,27 @@ public sealed class DesktopWallpaper : IDisposable
         };
         EnumWindows(callback, IntPtr.Zero);
 
-        if (foundWorker == IntPtr.Zero || !IsWindow(foundWorker))
+        if (foundWorker != IntPtr.Zero && IsWindow(foundWorker))
         {
-            var progmanWorker = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
-            if (progmanWorker != IntPtr.Zero && IsWindow(progmanWorker))
-            {
-                workerW = progmanWorker;
-                detail = "ok-progman-child";
-                return true;
-            }
+            workerW = foundWorker;
+            detail = "ok";
+            return true;
+        }
 
-            detail = "WorkerW sibling after SHELLDLL_DefView not found";
+        if (!allowProgmanChild)
+        {
             return false;
         }
 
-        workerW = foundWorker;
-        detail = "ok";
-        return true;
+        var progmanWorker = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
+        if (progmanWorker != IntPtr.Zero && IsWindow(progmanWorker))
+        {
+            workerW = progmanWorker;
+            detail = "ok-progman-child";
+            return true;
+        }
+
+        return false;
     }
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -490,11 +519,11 @@ public sealed class DesktopWallpaper : IDisposable
 
     private static int GetWindowLong(IntPtr hWnd, int nIndex) =>
         IntPtr.Size == 8
-            ? GetWindowLongPtr64(hWnd, nIndex).ToInt32()
+            ? unchecked((int)GetWindowLongPtr64(hWnd, nIndex).ToInt64())
             : GetWindowLong32(hWnd, nIndex);
 
     private static int SetWindowLong(IntPtr hWnd, int nIndex, int value) =>
         IntPtr.Size == 8
-            ? SetWindowLongPtr64(hWnd, nIndex, new IntPtr(value)).ToInt32()
+            ? unchecked((int)SetWindowLongPtr64(hWnd, nIndex, new IntPtr(value)).ToInt64())
             : SetWindowLong32(hWnd, nIndex, value);
 }

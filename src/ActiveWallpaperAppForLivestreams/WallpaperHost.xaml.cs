@@ -106,11 +106,13 @@ public partial class WallpaperHost : Window
     private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
     private static int GetWindowLong(IntPtr hWnd, int nIndex) =>
-        IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex).ToInt32() : GetWindowLong32(hWnd, nIndex);
+        IntPtr.Size == 8
+            ? unchecked((int)GetWindowLongPtr64(hWnd, nIndex).ToInt64())
+            : GetWindowLong32(hWnd, nIndex);
 
     private static int SetWindowLong(IntPtr hWnd, int nIndex, int value) =>
         IntPtr.Size == 8
-            ? SetWindowLongPtr64(hWnd, nIndex, new IntPtr(value)).ToInt32()
+            ? unchecked((int)SetWindowLongPtr64(hWnd, nIndex, new IntPtr(value)).ToInt64())
             : SetWindowLong32(hWnd, nIndex, value);
 
     public Task EnsureWebViewAsync()
@@ -184,6 +186,7 @@ public partial class WallpaperHost : Window
             _processFailedHandler = OnWebViewProcessFailed;
             core.ProcessFailed += _processFailedHandler;
 
+            bool muted;
             lock (_gate)
             {
                 if (_disposed)
@@ -192,8 +195,10 @@ public partial class WallpaperHost : Window
                 }
 
                 _webViewReady = true;
+                muted = _desiredMuted;
             }
 
+            ApplyOutputMute(muted);
             AppLog.Info("WebView2 initialized (navigation allowlist + new-window blocked).");
         }
         catch (Exception ex) when (ex is not ObjectDisposedException)
@@ -488,6 +493,7 @@ public partial class WallpaperHost : Window
                     _consecutiveNavFailures = 0;
                 }
 
+                ApplyOutputMute(muted);
                 AppLog.Info($"Navigating WebView2 to {url}");
                 WebView.CoreWebView2.Navigate(url);
             }
@@ -567,6 +573,24 @@ public partial class WallpaperHost : Window
           })();
           """;
 
+    /// <summary>Mutes WebView audio output even when the YouTube player ignores script commands.</summary>
+    private void ApplyOutputMute(bool muted)
+    {
+        try
+        {
+            if (_disposed || WebView.CoreWebView2 is null)
+            {
+                return;
+            }
+
+            WebView.CoreWebView2.IsMuted = muted;
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+        {
+            AppLog.Warn($"WebView IsMuted skipped: {ex.Message}");
+        }
+    }
+
     public async Task SetMutedAsync(bool muted)
     {
         if (_disposed)
@@ -593,15 +617,7 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        try
-        {
-            // Mutes the WebView process output even when the player ignores script commands.
-            WebView.CoreWebView2.IsMuted = muted;
-        }
-        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
-        {
-            AppLog.Warn($"WebView IsMuted skipped: {ex.Message}");
-        }
+        ApplyOutputMute(muted);
 
         // Official embeds often create <video> late. YouTube ignores commands until a listening handshake.
         var js = muted
