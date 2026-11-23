@@ -17,6 +17,11 @@ public class RecoveryPolicyTests
         Assert.True(DesktopWallpaper.ShouldSpawnWorkerW(first, first.AddMinutes(2)));
         Assert.True(DesktopWallpaper.ShouldSpawnWorkerW(first.AddMinutes(5), first));
         Assert.Equal(TimeSpan.FromMinutes(2), DesktopWallpaper.WorkerSpawnMinimumInterval);
+
+        var shellA = new IntPtr(0x1000);
+        var shellB = new IntPtr(0x2000);
+        Assert.False(DesktopWallpaper.ShouldSpawnWorkerW(first, first.AddSeconds(30), shellA, shellA));
+        Assert.True(DesktopWallpaper.ShouldSpawnWorkerW(first, first.AddSeconds(30), shellA, shellB));
     }
 
     [Fact]

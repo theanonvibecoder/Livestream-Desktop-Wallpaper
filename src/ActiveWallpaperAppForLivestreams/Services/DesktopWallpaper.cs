@@ -28,14 +28,41 @@ public sealed class DesktopWallpaper : IDisposable
     private int _consecutiveFailures;
     private DateTime _nextRetryUtc = DateTime.MinValue;
     private static DateTime _lastWorkerSpawnUtc = DateTime.MinValue;
+    private static IntPtr _lastSpawnedProgman = IntPtr.Zero;
+    private static int _passClicks;
+    private static int _subclassUnavailable;
+    private static readonly object SubclassGate = new();
+    private static readonly HashSet<IntPtr> SubclassedChildren = new();
+    private static readonly EnumChildProc EnumChild = OnEnumChild;
+    private static readonly SubclassProc ChildClickProc = OnChildClickThrough;
+    private static readonly UIntPtr ChildSubclassId = new(0x41575031);
+    private const uint WmNcHitTest = 0x0084;
+    private const uint WmNcDestroy = 0x0082;
+    private const int HtTransparent = -1;
+
+    private HwndSource? _hitTestSource;
+    private HwndSourceHook? _hitTestHook;
 
     /// <summary>
     /// 0x052C flickers the desktop and can stack WorkerW windows. Retry the search often, the spawn rarely.
     /// </summary>
     internal static readonly TimeSpan WorkerSpawnMinimumInterval = TimeSpan.FromMinutes(2);
 
-    internal static bool ShouldSpawnWorkerW(DateTime lastSpawnUtc, DateTime nowUtc)
+    internal static bool ShouldSpawnWorkerW(DateTime lastSpawnUtc, DateTime nowUtc) =>
+        ShouldSpawnWorkerW(lastSpawnUtc, nowUtc, IntPtr.Zero, IntPtr.Zero);
+
+    internal static bool ShouldSpawnWorkerW(
+        DateTime lastSpawnUtc,
+        DateTime nowUtc,
+        IntPtr lastProgman,
+        IntPtr progman)
     {
+        // Explorer restart replaces Progman. A new shell needs one spawn even inside the throttle window.
+        if (progman != IntPtr.Zero && progman != lastProgman)
+        {
+            return true;
+        }
+
         var elapsed = nowUtc - lastSpawnUtc;
         return elapsed < TimeSpan.Zero || elapsed >= WorkerSpawnMinimumInterval;
     }
@@ -187,9 +214,14 @@ public sealed class DesktopWallpaper : IDisposable
         {
             var ex = GetWindowLong(_hwnd, GwlExStyle);
             const int needed = WsExTransparent | WsExLayered;
-            if ((ex & needed) != needed)
+            if ((ex & needed) != needed || Volatile.Read(ref _passClicks) == 0)
             {
                 ApplyClickThrough(_hwnd, enabled: true);
+            }
+            else
+            {
+                // WebView2 creates child HWNDs after the outer window is already click-through.
+                RefreshChildClickThrough(_hwnd);
             }
         }
 
@@ -289,8 +321,10 @@ public sealed class DesktopWallpaper : IDisposable
         }
     }
 
-    private static void ApplyClickThrough(IntPtr hwnd, bool enabled)
+    private void ApplyClickThrough(IntPtr hwnd, bool enabled)
     {
+        Volatile.Write(ref _passClicks, enabled ? 1 : 0);
+        EnsureHitTestHook();
         try
         {
             var ex = GetWindowLong(hwnd, GwlExStyle);
@@ -305,6 +339,10 @@ public sealed class DesktopWallpaper : IDisposable
                 {
                     AppLog.Warn($"SetLayeredWindowAttributes failed: {Marshal.GetLastPInvokeError()}");
                 }
+
+                // The WebView2 child eats clicks even when the outer window is transparent.
+                // HTTRANSPARENT does not require WS_EX_LAYERED, which would blank the video.
+                RefreshChildClickThrough(hwnd);
             }
             else
             {
@@ -318,6 +356,172 @@ public sealed class DesktopWallpaper : IDisposable
         catch (Exception ex)
         {
             AppLog.Warn($"Could not apply click-through styles: {ex.Message}");
+        }
+    }
+
+    private void EnsureHitTestHook()
+    {
+        if (_hitTestHook is not null || _hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var source = HwndSource.FromHwnd(_hwnd);
+        if (source is null)
+        {
+            return;
+        }
+
+        _hitTestHook = OnTopLevelHitTest;
+        _hitTestSource = source;
+        source.AddHook(_hitTestHook);
+    }
+
+    private static IntPtr OnTopLevelHitTest(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if ((uint)msg == WmNcHitTest && Volatile.Read(ref _passClicks) != 0)
+        {
+            handled = true;
+            return new IntPtr(HtTransparent);
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private static void RefreshChildClickThrough(IntPtr root)
+    {
+        if (Volatile.Read(ref _subclassUnavailable) != 0 || root == IntPtr.Zero || !IsWindow(root))
+        {
+            return;
+        }
+
+        EnumChildWindows(root, EnumChild, IntPtr.Zero);
+    }
+
+    private static bool OnEnumChild(IntPtr child, IntPtr lParam)
+    {
+        InstallChildSubclass(child);
+        return true;
+    }
+
+    private static void InstallChildSubclass(IntPtr child)
+    {
+        if (Volatile.Read(ref _subclassUnavailable) != 0 || child == IntPtr.Zero || !IsWindow(child))
+        {
+            return;
+        }
+
+        lock (SubclassGate)
+        {
+            if (!SubclassedChildren.Add(child))
+            {
+                return;
+            }
+        }
+
+        try
+        {
+            if (!SetWindowSubclass(child, ChildClickProc, ChildSubclassId, UIntPtr.Zero))
+            {
+                lock (SubclassGate)
+                {
+                    SubclassedChildren.Remove(child);
+                }
+            }
+        }
+        catch (EntryPointNotFoundException)
+        {
+            Volatile.Write(ref _subclassUnavailable, 1);
+            lock (SubclassGate)
+            {
+                SubclassedChildren.Remove(child);
+            }
+
+            AppLog.Warn("comctl32 SetWindowSubclass is unavailable; only the outer window is click-through.");
+        }
+        catch (Exception ex)
+        {
+            lock (SubclassGate)
+            {
+                SubclassedChildren.Remove(child);
+            }
+
+            AppLog.Warn($"Child click-through subclass failed: {ex.Message}");
+        }
+    }
+
+    private static IntPtr OnChildClickThrough(
+        IntPtr hWnd,
+        uint msg,
+        IntPtr wParam,
+        IntPtr lParam,
+        UIntPtr id,
+        UIntPtr data)
+    {
+        if (msg == WmNcDestroy)
+        {
+            try
+            {
+                RemoveWindowSubclass(hWnd, ChildClickProc, id);
+            }
+            catch
+            {
+                // The window is going away.
+            }
+
+            lock (SubclassGate)
+            {
+                SubclassedChildren.Remove(hWnd);
+            }
+        }
+        else if (msg == WmNcHitTest && Volatile.Read(ref _passClicks) != 0)
+        {
+            return new IntPtr(HtTransparent);
+        }
+
+        return DefSubclassProc(hWnd, msg, wParam, lParam);
+    }
+
+    private void RemoveClickThroughHooks()
+    {
+        Volatile.Write(ref _passClicks, 0);
+        if (_hitTestSource is not null && _hitTestHook is not null)
+        {
+            try
+            {
+                _hitTestSource.RemoveHook(_hitTestHook);
+            }
+            catch
+            {
+                // ignore
+            }
+
+            _hitTestHook = null;
+            _hitTestSource = null;
+        }
+
+        IntPtr[] children;
+        lock (SubclassGate)
+        {
+            children = SubclassedChildren.ToArray();
+            SubclassedChildren.Clear();
+        }
+
+        foreach (var child in children)
+        {
+            if (!IsWindow(child))
+            {
+                continue;
+            }
+
+            try
+            {
+                RemoveWindowSubclass(child, ChildClickProc, ChildSubclassId);
+            }
+            catch
+            {
+                // ignore
+            }
         }
     }
 
@@ -347,6 +551,15 @@ public sealed class DesktopWallpaper : IDisposable
         }
 
         _disposed = true;
+        try
+        {
+            RemoveClickThroughHooks();
+        }
+        catch
+        {
+            // ignore
+        }
+
         try
         {
             _healthTimer.Tick -= _healthTick;
@@ -449,10 +662,11 @@ public sealed class DesktopWallpaper : IDisposable
 
         // Spawning WorkerW on every retry flickers the desktop and can stack extra WorkerW windows.
         var now = DateTime.UtcNow;
-        if (ShouldSpawnWorkerW(_lastWorkerSpawnUtc, now))
+        if (ShouldSpawnWorkerW(_lastWorkerSpawnUtc, now, _lastSpawnedProgman, progman))
         {
             SpawnWorkerW(progman);
             _lastWorkerSpawnUtc = now;
+            _lastSpawnedProgman = progman;
         }
 
         if (TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: true))
@@ -548,6 +762,16 @@ public sealed class DesktopWallpaper : IDisposable
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+    private delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
+
+    private delegate IntPtr SubclassProc(
+        IntPtr hWnd,
+        uint uMsg,
+        IntPtr wParam,
+        IntPtr lParam,
+        UIntPtr uIdSubclass,
+        UIntPtr dwRefData);
+
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
 
@@ -584,6 +808,22 @@ public sealed class DesktopWallpaper : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr hwndParent, EnumChildProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool SetWindowSubclass(
+        IntPtr hWnd,
+        SubclassProc pfnSubclass,
+        UIntPtr uIdSubclass,
+        UIntPtr dwRefData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
     private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
