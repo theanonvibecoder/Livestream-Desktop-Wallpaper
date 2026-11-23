@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using ActiveWallpaperAppForLivestreams.Models;
+using Microsoft.Win32;
 
 namespace ActiveWallpaperAppForLivestreams.Services;
 
@@ -12,6 +13,9 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _muteItem;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _catalogRoot;
+    private readonly SynchronizationContext? _ui;
+    private Icon? _ownedIcon;
+    private int _iconSlot;
     private bool _disposed;
     private bool _muted = true;
     private bool _paused;
@@ -71,14 +75,16 @@ public sealed class TrayIconService : IDisposable
 
         ApplyMutePauseLabels();
 
+        _ui = SynchronizationContext.Current;
         _notifyIcon = new NotifyIcon
         {
             Text = BuildTooltip(),
-            Icon = SystemIcons.Application,
             Visible = true,
             ContextMenuStrip = _menu,
             BalloonTipIcon = ToolTipIcon.Info
         };
+        ApplyLeafIcon();
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         _notifyIcon.DoubleClick += (_, _) =>
         {
@@ -238,9 +244,21 @@ public sealed class TrayIconService : IDisposable
         _disposed = true;
         try
         {
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
             _notifyIcon.Visible = false;
             _notifyIcon.ContextMenuStrip = null;
+            _notifyIcon.Icon = null;
             _notifyIcon.Dispose();
+            _ownedIcon?.Dispose();
+            _ownedIcon = null;
         }
         catch
         {
@@ -266,6 +284,49 @@ public sealed class TrayIconService : IDisposable
         _pauseItem.Checked = _paused;
         _pauseItem.Text = _paused ? "Resume playback" : "Pause playback";
         _pauseItem.ToolTipText = "Best-effort only — some YouTube embeds ignore pause.";
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_ui is null)
+        {
+            ApplyLeafIcon();
+            return;
+        }
+
+        _ui.Post(_ =>
+        {
+            if (!_disposed)
+            {
+                ApplyLeafIcon();
+            }
+        }, null);
+    }
+
+    private void ApplyLeafIcon()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var slot = LeafTrayIcon.CurrentTraySlotPixels();
+        if (slot == _iconSlot && _ownedIcon is not null)
+        {
+            return;
+        }
+
+        var next = LeafTrayIcon.Create(slot);
+        var previous = _ownedIcon;
+        _ownedIcon = next;
+        _iconSlot = slot;
+        _notifyIcon.Icon = next;
+        previous?.Dispose();
     }
 
     /// <summary>ToolStrip mnemonics treat a single ampersand as an access key and hide it.</summary>
