@@ -31,6 +31,8 @@ public partial class WallpaperHost : Window
 
     /// <summary>0 = none, 1 = reload in place, 2 = recreate the control. Never downgraded.</summary>
     private int _pendingRecovery;
+    private int _playerEpoch;
+    private readonly SemaphoreSlim _playerApply = new(1, 1);
 
     /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
@@ -236,6 +238,10 @@ public partial class WallpaperHost : Window
         core.BasicAuthenticationRequested += OnBasicAuthenticationRequested;
         core.ClientCertificateRequested -= OnClientCertificateRequested;
         core.ClientCertificateRequested += OnClientCertificateRequested;
+        core.LaunchingExternalUriScheme -= OnLaunchingExternalUriScheme;
+        core.LaunchingExternalUriScheme += OnLaunchingExternalUriScheme;
+        core.SaveAsUIShowing -= OnSaveAsUIShowing;
+        core.SaveAsUIShowing += OnSaveAsUIShowing;
 
         _processFailedHandler ??= OnWebViewProcessFailed;
         core.ProcessFailed -= _processFailedHandler;
@@ -252,6 +258,8 @@ public partial class WallpaperHost : Window
         core.DownloadStarting -= OnDownloadStarting;
         core.BasicAuthenticationRequested -= OnBasicAuthenticationRequested;
         core.ClientCertificateRequested -= OnClientCertificateRequested;
+        core.LaunchingExternalUriScheme -= OnLaunchingExternalUriScheme;
+        core.SaveAsUIShowing -= OnSaveAsUIShowing;
         if (_processFailedHandler is not null)
         {
             core.ProcessFailed -= _processFailedHandler;
@@ -299,6 +307,26 @@ public partial class WallpaperHost : Window
         e.Cancel = true;
         AppLog.Warn("Cancelled a WebView2 client-certificate prompt.");
     }
+
+    private static void OnLaunchingExternalUriScheme(object? sender, CoreWebView2LaunchingExternalUriSchemeEventArgs e)
+    {
+        // The default prompt asks to open another app. Nothing behind the desktop can answer it.
+        e.Cancel = true;
+        AppLog.Warn("Cancelled an external app launch from WebView2.");
+    }
+
+    private static void OnSaveAsUIShowing(object? sender, CoreWebView2SaveAsUIShowingEventArgs e)
+    {
+        e.Cancel = true;
+        e.SuppressDefaultDialog = true;
+        AppLog.Warn("Cancelled a WebView2 save dialog.");
+    }
+
+    /// <summary>
+    /// Mute and pause sampled before an await must not be applied once a newer command has been recorded.
+    /// </summary>
+    internal static bool PlayerCommandIsCurrent(int sampledEpoch, int currentEpoch) =>
+        sampledEpoch == currentEpoch;
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
@@ -588,8 +616,6 @@ public partial class WallpaperHost : Window
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         int generation;
-        bool muted;
-        bool paused;
         lock (_gate)
         {
             if (_disposed)
@@ -598,8 +624,6 @@ public partial class WallpaperHost : Window
             }
 
             generation = _navigationGeneration;
-            muted = _desiredMuted;
-            paused = _desiredPaused;
         }
 
         if (!e.IsSuccess)
@@ -645,23 +669,7 @@ public partial class WallpaperHost : Window
         AppLog.Info("WebView2 navigation completed; applying mute/pause preferences.");
         try
         {
-            await SetMutedAsync(muted);
-            lock (_gate)
-            {
-                if (_disposed || generation != _navigationGeneration)
-                {
-                    return;
-                }
-
-                muted = _desiredMuted;
-                paused = _desiredPaused;
-            }
-
-            if (paused)
-            {
-                await SetPausedAsync(true);
-            }
-
+            await ApplyPlayerCommandsAsync();
             lock (_gate)
             {
                 if (_disposed || generation != _navigationGeneration)
@@ -721,6 +729,8 @@ public partial class WallpaperHost : Window
 
             _desiredMuted = muted;
             _desiredPaused = paused;
+            // Invalidate any mute/pause script already in flight so it cannot finish last.
+            _playerEpoch++;
 
             if (!force && string.Equals(_lastNavigatedUrl, url, StringComparison.OrdinalIgnoreCase))
             {
@@ -747,8 +757,7 @@ public partial class WallpaperHost : Window
         if (skipNavigate)
         {
             AppLog.Info("Skip navigate — URL unchanged; re-applying mute/pause scripts.");
-            await SetMutedAsync(muted);
-            await SetPausedAsync(paused);
+            await ApplyPlayerCommandsAsync();
         }
     }
 
@@ -767,26 +776,17 @@ public partial class WallpaperHost : Window
                 return;
             }
 
-            bool muted;
-            bool paused;
             lock (_gate)
             {
                 if (_disposed || generation != _navigationGeneration)
                 {
                     return;
                 }
-
-                muted = _desiredMuted;
-                paused = _desiredPaused;
             }
 
             try
             {
-                await SetMutedAsync(muted);
-                if (paused)
-                {
-                    await SetPausedAsync(true);
-                }
+                await ApplyPlayerCommandsAsync();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -796,27 +796,44 @@ public partial class WallpaperHost : Window
         }
     }
 
-    private static string BuildPlayerCommandScript(string func, string videoJs) =>
-        $$"""
+    /// <summary>
+    /// One script carries both mute and pause so an older half cannot land after the newer half.
+    /// </summary>
+    internal static string BuildPlayerStateScript(bool muted, bool paused)
+    {
+        var muteFunc = muted ? "mute" : "unMute";
+        var pauseFunc = paused ? "pauseVideo" : "playVideo";
+        var videoMute = muted ? "el.muted = true; el.volume = 0;" : "el.muted = false;";
+        var videoTransport = paused
+            ? "try { el.pause(); } catch (_) {}"
+            : "try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (_) {}";
+        return $$"""
           (function(){
             try {
-              {{videoJs}}
+              document.querySelectorAll('video').forEach(function(el) {
+                {{videoMute}}
+                {{videoTransport}}
+              });
               var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
-              var msg = JSON.stringify({event:'command', func:'{{func}}', args:[]});
+              var muteMsg = JSON.stringify({event:'command', func:'{{muteFunc}}', args:[]});
+              var pauseMsg = JSON.stringify({event:'command', func:'{{pauseFunc}}', args:[]});
               function send(win) {
                 try { win.postMessage(listen, 'https://www.youtube.com'); } catch (_) {}
-                try { win.postMessage(msg, 'https://www.youtube.com'); } catch (_) {}
+                try { win.postMessage(muteMsg, 'https://www.youtube.com'); } catch (_) {}
+                try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(listen, '*'); } catch (_) {}
-                try { win.postMessage(msg, '*'); } catch (_) {}
+                try { win.postMessage(muteMsg, '*'); } catch (_) {}
+                try { win.postMessage(pauseMsg, '*'); } catch (_) {}
               }
               send(window);
               document.querySelectorAll('iframe').forEach(function(f) {
                 if (f.contentWindow) send(f.contentWindow);
               });
-              return '{{func}}';
+              return '{{muteFunc}}+{{pauseFunc}}';
             } catch (e) { return 'error:' + e; }
           })();
           """;
+    }
 
     /// <summary>Mutes WebView audio output even when the YouTube player ignores script commands.</summary>
     private void ApplyOutputMute(bool muted)
@@ -845,65 +862,16 @@ public partial class WallpaperHost : Window
 
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _desiredMuted = muted;
+            _playerEpoch++;
         }
 
-        try
-        {
-            await EnsureWebViewAsync();
-        }
-        catch (ObjectDisposedException)
-        {
-            return;
-        }
-
-        bool applyMuted;
-        lock (_gate)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            // A newer toggle may have landed while WebView init was in flight.
-            applyMuted = _desiredMuted;
-        }
-
-        if (WebView.CoreWebView2 is null)
-        {
-            return;
-        }
-
-        ApplyOutputMute(applyMuted);
-
-        var js = applyMuted
-            ? BuildPlayerCommandScript(
-                "mute",
-                "document.querySelectorAll('video').forEach(el => { el.muted = true; el.volume = 0; });")
-            : BuildPlayerCommandScript(
-                "unMute",
-                "document.querySelectorAll('video').forEach(el => { el.muted = false; });");
-        try
-        {
-            var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
-            Debug.WriteLine($"Mute script result: {result}");
-        }
-        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
-        {
-            AppLog.Warn($"Mute script skipped: {ex.Message}");
-        }
-
-        lock (_gate)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            applyMuted = _desiredMuted;
-        }
-
-        ApplyOutputMute(applyMuted);
+        await ApplyPlayerCommandsAsync();
     }
 
     public async Task SetPausedAsync(bool paused)
@@ -915,7 +883,27 @@ public partial class WallpaperHost : Window
 
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _desiredPaused = paused;
+            _playerEpoch++;
+        }
+
+        await ApplyPlayerCommandsAsync();
+    }
+
+    /// <summary>
+    /// Apply the newest mute and pause together. Overlapping calls share one queue and drop a sample
+    /// that a newer toggle replaced while a script was awaiting.
+    /// </summary>
+    private async Task ApplyPlayerCommandsAsync()
+    {
+        if (_disposed)
+        {
+            return;
         }
 
         try
@@ -927,69 +915,70 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        bool applyPaused;
-        lock (_gate)
+        await _playerApply.WaitAsync();
+        try
         {
-            if (_disposed)
+            for (var attempt = 0; attempt < 8 && !_disposed; attempt++)
             {
+                if (WebView.CoreWebView2 is null)
+                {
+                    return;
+                }
+
+                int epoch;
+                bool muted;
+                bool paused;
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    epoch = _playerEpoch;
+                    muted = _desiredMuted;
+                    paused = _desiredPaused;
+                }
+
+                ApplyOutputMute(muted);
+                try
+                {
+                    var result = await WebView.CoreWebView2.ExecuteScriptAsync(BuildPlayerStateScript(muted, paused));
+                    Debug.WriteLine($"Player command result: {result}");
+                }
+                catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+                {
+                    AppLog.Warn($"Player command skipped: {ex.Message}");
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    if (!PlayerCommandIsCurrent(epoch, _playerEpoch))
+                    {
+                        continue;
+                    }
+
+                    muted = _desiredMuted;
+                }
+
+                ApplyOutputMute(muted);
                 return;
             }
 
-            applyPaused = _desiredPaused;
-        }
-
-        if (WebView.CoreWebView2 is null)
-        {
-            return;
-        }
-
-        var js = applyPaused
-            ? BuildPlayerCommandScript(
-                "pauseVideo",
-                "document.querySelectorAll('video').forEach(el => { try { el.pause(); } catch(_){} });")
-            : BuildPlayerCommandScript(
-                "playVideo",
-                "document.querySelectorAll('video').forEach(el => { try { el.play(); } catch(_){} });");
-        try
-        {
-            var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
-            Debug.WriteLine($"Pause script result (best-effort): {result}");
-        }
-        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
-        {
-            AppLog.Warn($"Pause script skipped: {ex.Message}");
-        }
-
-        bool latestPaused;
-        lock (_gate)
-        {
-            if (_disposed)
+            if (!_disposed)
             {
-                return;
+                AppLog.Warn("Player mute/pause kept changing; stopped after 8 attempts.");
             }
-
-            latestPaused = _desiredPaused;
         }
-
-        if (latestPaused == applyPaused || WebView.CoreWebView2 is null)
+        finally
         {
-            return;
-        }
-
-        var correction = latestPaused
-            ? BuildPlayerCommandScript(
-                "pauseVideo",
-                "document.querySelectorAll('video').forEach(el => { try { el.pause(); } catch(_){} });")
-            : BuildPlayerCommandScript(
-                "playVideo",
-                "document.querySelectorAll('video').forEach(el => { try { el.play(); } catch(_){} });");
-        try
-        {
-            await WebView.CoreWebView2.ExecuteScriptAsync(correction);
-        }
-        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
-        {
-            AppLog.Warn($"Pause correction skipped: {ex.Message}");
+            _playerApply.Release();
         }
     }
 
@@ -1038,19 +1027,7 @@ public partial class WallpaperHost : Window
 
             WebView.CoreWebView2.Resume();
             AppLog.Info("WebView2 resumed.");
-            bool muted;
-            bool paused;
-            lock (_gate)
-            {
-                muted = _desiredMuted;
-                paused = _desiredPaused;
-            }
-
-            await SetMutedAsync(muted);
-            if (paused)
-            {
-                await SetPausedAsync(true);
-            }
+            await ApplyPlayerCommandsAsync();
         }
         catch (ObjectDisposedException)
         {
