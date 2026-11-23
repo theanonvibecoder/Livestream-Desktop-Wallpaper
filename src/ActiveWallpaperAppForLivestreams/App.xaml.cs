@@ -21,6 +21,7 @@ public partial class App : System.Windows.Application
     private string? _channelIdHint;
     private bool _quitting;
     private bool _isFirstRun;
+    private int _webViewRecoveryQueued;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -98,7 +99,26 @@ public partial class App : System.Windows.Application
             {
                 ShowActivated = false
             };
-            _host.WebViewNeedsReload += (_, _) => QueueUi(RecoverWebViewAndReloadAsync);
+            _host.WebViewNeedsReload += (_, _) =>
+            {
+                // Coalesce burst ProcessFailed signals into one recreate+reload.
+                if (Interlocked.Exchange(ref _webViewRecoveryQueued, 1) != 0)
+                {
+                    return;
+                }
+
+                QueueUi(async () =>
+                {
+                    try
+                    {
+                        await RecoverWebViewAndReloadAsync();
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _webViewRecoveryQueued, 0);
+                    }
+                });
+            };
             _host.Show();
 
             _desktop = new DesktopWallpaper(_host);
@@ -130,7 +150,7 @@ public partial class App : System.Windows.Application
                 var name = ResolveCurrentStreamName();
                 var attachHint = attached
                     ? string.Empty
-                    : " If the video covers icons, use Quit from the tray and relaunch after Explorer settles.";
+                    : " Desktop icons stay clickable if attach fell back to a top-level window; use tray Quit if the desktop looks wrong.";
                 _tray.ShowInfo(
                     "Active Wallpaper",
                     $"Running from the tray. Playing {name} (muted). Right-click the tray icon for controls.{attachHint}");
@@ -218,8 +238,14 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            await _navLock.WaitAsync();
             try
             {
+                if (_quitting || _host is null)
+                {
+                    return;
+                }
+
                 if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect)
                 {
                     AppLog.Info($"Session {e.Reason}: suspending WebView2.");
@@ -235,6 +261,10 @@ public partial class App : System.Windows.Application
             catch (Exception ex)
             {
                 AppLog.Error("SessionSwitch handler failed.", ex);
+            }
+            finally
+            {
+                _navLock.Release();
             }
         });
     }

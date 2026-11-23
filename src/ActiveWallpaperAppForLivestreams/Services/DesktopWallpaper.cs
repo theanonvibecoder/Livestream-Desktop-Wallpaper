@@ -95,8 +95,9 @@ public sealed class DesktopWallpaper : IDisposable
                 return true;
             }
 
+            Marshal.SetLastPInvokeError(0);
             var previous = SetParent(_hwnd, _workerW);
-            var error = Marshal.GetLastWin32Error();
+            var error = Marshal.GetLastPInvokeError();
             var parent = GetParent(_hwnd);
             if (_disposed)
             {
@@ -240,10 +241,11 @@ public sealed class DesktopWallpaper : IDisposable
             }
             else
             {
+                // Drop both transparent and layered — layered left behind can confuse WorkerW compositing.
                 _ = SetWindowLong(
                     hwnd,
                     GwlExStyle,
-                    (ex | WsExNoActivate | WsExToolWindow) & ~WsExTransparent);
+                    (ex | WsExNoActivate | WsExToolWindow) & ~(WsExTransparent | WsExLayered));
             }
         }
         catch (Exception ex)

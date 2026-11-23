@@ -473,12 +473,18 @@ public partial class WallpaperHost : Window
             return;
         }
 
+        // Official embeds put the player in a cross-origin iframe — parent querySelectorAll('video')
+        // usually finds nothing. YouTube IFrame API expects a JSON string on the iframe.
         var js = muted
             ? """
               (function(){
                 try {
                   document.querySelectorAll('video').forEach(el => { el.muted = true; el.volume = 0; });
-                  try { window.postMessage({event:'command', func:'mute', args:[]}, '*'); } catch (_) {}
+                  var msg = JSON.stringify({event:'command', func:'mute', args:[]});
+                  document.querySelectorAll('iframe').forEach(function(f){
+                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
+                  });
+                  try { window.postMessage(msg, '*'); } catch (_) {}
                   return 'muted';
                 } catch (e) { return 'error:' + e; }
               })();
@@ -487,7 +493,11 @@ public partial class WallpaperHost : Window
               (function(){
                 try {
                   document.querySelectorAll('video').forEach(el => { el.muted = false; });
-                  try { window.postMessage({event:'command', func:'unMute', args:[]}, '*'); } catch (_) {}
+                  var msg = JSON.stringify({event:'command', func:'unMute', args:[]});
+                  document.querySelectorAll('iframe').forEach(function(f){
+                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
+                  });
+                  try { window.postMessage(msg, '*'); } catch (_) {}
                   return 'unmuted';
                 } catch (e) { return 'error:' + e; }
               })();
@@ -534,7 +544,11 @@ public partial class WallpaperHost : Window
               (function(){
                 try {
                   document.querySelectorAll('video').forEach(el => { try { el.pause(); } catch(_){} });
-                  try { window.postMessage({event:'command', func:'pauseVideo', args:[]}, '*'); } catch (_) {}
+                  var msg = JSON.stringify({event:'command', func:'pauseVideo', args:[]});
+                  document.querySelectorAll('iframe').forEach(function(f){
+                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
+                  });
+                  try { window.postMessage(msg, '*'); } catch (_) {}
                   return 'paused';
                 } catch (e) { return 'error:' + e; }
               })();
@@ -543,7 +557,11 @@ public partial class WallpaperHost : Window
               (function(){
                 try {
                   document.querySelectorAll('video').forEach(el => { try { el.play(); } catch(_){} });
-                  try { window.postMessage({event:'command', func:'playVideo', args:[]}, '*'); } catch (_) {}
+                  var msg = JSON.stringify({event:'command', func:'playVideo', args:[]});
+                  document.querySelectorAll('iframe').forEach(function(f){
+                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
+                  });
+                  try { window.postMessage(msg, '*'); } catch (_) {}
                   return 'resumed';
                 } catch (e) { return 'error:' + e; }
               })();
