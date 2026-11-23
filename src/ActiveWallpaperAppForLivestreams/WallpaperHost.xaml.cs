@@ -612,15 +612,26 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        if (_disposed || WebView.CoreWebView2 is null)
+        bool applyMuted;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            // A newer toggle may have landed while WebView init was in flight.
+            applyMuted = _desiredMuted;
+        }
+
+        if (WebView.CoreWebView2 is null)
         {
             return;
         }
 
-        ApplyOutputMute(muted);
+        ApplyOutputMute(applyMuted);
 
-        // Official embeds often create <video> late. YouTube ignores commands until a listening handshake.
-        var js = muted
+        var js = applyMuted
             ? BuildPlayerCommandScript(
                 "mute",
                 "document.querySelectorAll('video').forEach(el => { el.muted = true; el.volume = 0; });")
@@ -636,6 +647,18 @@ public partial class WallpaperHost : Window
         {
             AppLog.Warn($"Mute script skipped: {ex.Message}");
         }
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            applyMuted = _desiredMuted;
+        }
+
+        ApplyOutputMute(applyMuted);
     }
 
     public async Task SetPausedAsync(bool paused)
@@ -659,12 +682,23 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        if (_disposed || WebView.CoreWebView2 is null)
+        bool applyPaused;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            applyPaused = _desiredPaused;
+        }
+
+        if (WebView.CoreWebView2 is null)
         {
             return;
         }
 
-        var js = paused
+        var js = applyPaused
             ? BuildPlayerCommandScript(
                 "pauseVideo",
                 "document.querySelectorAll('video').forEach(el => { try { el.pause(); } catch(_){} });")
@@ -679,6 +713,38 @@ public partial class WallpaperHost : Window
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
         {
             AppLog.Warn($"Pause script skipped: {ex.Message}");
+        }
+
+        bool latestPaused;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            latestPaused = _desiredPaused;
+        }
+
+        if (latestPaused == applyPaused || WebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        var correction = latestPaused
+            ? BuildPlayerCommandScript(
+                "pauseVideo",
+                "document.querySelectorAll('video').forEach(el => { try { el.pause(); } catch(_){} });")
+            : BuildPlayerCommandScript(
+                "playVideo",
+                "document.querySelectorAll('video').forEach(el => { try { el.play(); } catch(_){} });");
+        try
+        {
+            await WebView.CoreWebView2.ExecuteScriptAsync(correction);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            AppLog.Warn($"Pause correction skipped: {ex.Message}");
         }
     }
 

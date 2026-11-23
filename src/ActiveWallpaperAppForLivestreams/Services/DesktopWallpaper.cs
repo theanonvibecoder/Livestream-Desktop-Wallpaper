@@ -164,11 +164,15 @@ public sealed class DesktopWallpaper : IDisposable
             return;
         }
 
-        // WPF can drop WS_EX_* between attach attempts. Only while we chose the top-level fallback —
-        // a momentary parent loss should retry WorkerW, not flip the window to layered.
+        // WPF can drop WS_EX_* between attach attempts. Only while the top-level fallback is chosen,
+        // and only when the transparent bit is actually missing (avoid restyle every health tick).
         if (!_attached && _hwnd != IntPtr.Zero && IsWindow(_hwnd))
         {
-            ApplyClickThrough(_hwnd, enabled: true);
+            var ex = GetWindowLong(_hwnd, GwlExStyle);
+            if ((ex & WsExTransparent) == 0)
+            {
+                ApplyClickThrough(_hwnd, enabled: true);
+            }
         }
 
         if (DateTime.UtcNow < _nextRetryUtc)
@@ -434,9 +438,16 @@ public sealed class DesktopWallpaper : IDisposable
         EnumWindowsProc callback = (topHandle, _) =>
         {
             var shellView = FindWindowEx(topHandle, IntPtr.Zero, "SHELLDLL_DefView", null);
-            if (shellView != IntPtr.Zero)
+            if (shellView == IntPtr.Zero)
             {
-                foundWorker = FindWindowEx(IntPtr.Zero, topHandle, "WorkerW", null);
+                return true;
+            }
+
+            var next = FindWindowEx(IntPtr.Zero, topHandle, "WorkerW", null);
+            if (next != IntPtr.Zero)
+            {
+                foundWorker = next;
+                return false;
             }
 
             return true;
@@ -455,9 +466,22 @@ public sealed class DesktopWallpaper : IDisposable
             return false;
         }
 
-        var progmanWorker = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
-        if (progmanWorker != IntPtr.Zero && IsWindow(progmanWorker))
+        // Skip a WorkerW that hosts the icons. Parenting there covers the desktop.
+        var progmanWorker = IntPtr.Zero;
+        while (true)
         {
+            progmanWorker = FindWindowEx(progman, progmanWorker, "WorkerW", null);
+            if (progmanWorker == IntPtr.Zero || !IsWindow(progmanWorker))
+            {
+                break;
+            }
+
+            var iconHost = FindWindowEx(progmanWorker, IntPtr.Zero, "SHELLDLL_DefView", null);
+            if (iconHost != IntPtr.Zero)
+            {
+                continue;
+            }
+
             workerW = progmanWorker;
             detail = "ok-progman-child";
             return true;
