@@ -296,6 +296,11 @@ public sealed class DesktopWallpaper : IDisposable
     {
         _consecutiveFailures = 0;
         _nextRetryUtc = DateTime.MinValue;
+        // Healthy attach: check less often to cut idle Win32 chatter.
+        if (!_disposed)
+        {
+            _healthTimer.Interval = TimeSpan.FromSeconds(30);
+        }
     }
 
     private void NoteFailure()
@@ -306,6 +311,7 @@ public sealed class DesktopWallpaper : IDisposable
         }
 
         _consecutiveFailures++;
+        _healthTimer.Interval = TimeSpan.FromSeconds(8);
         var seconds = Math.Min(60, 8 * Math.Pow(2, Math.Min(_consecutiveFailures - 1, 3)));
         _nextRetryUtc = DateTime.UtcNow.AddSeconds(seconds);
         AppLog.Info($"Next WorkerW attach retry after {_nextRetryUtc:O} ({seconds:0}s backoff).");

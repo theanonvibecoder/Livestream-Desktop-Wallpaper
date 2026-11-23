@@ -147,7 +147,7 @@ public sealed class TrayIconService : IDisposable
             return;
         }
 
-        _catalogRoot.DropDownItems.Clear();
+        DisposeDropDownItems(_catalogRoot);
 
         foreach (var category in categories.Where(c => c.FamilyFriendly))
         {
@@ -286,5 +286,20 @@ public sealed class TrayIconService : IDisposable
             }
         };
         return item;
+    }
+
+    private static void DisposeDropDownItems(ToolStripMenuItem root)
+    {
+        while (root.DropDownItems.Count > 0)
+        {
+            var item = root.DropDownItems[0];
+            root.DropDownItems.RemoveAt(0);
+            if (item is ToolStripMenuItem nested)
+            {
+                DisposeDropDownItems(nested);
+            }
+
+            item.Dispose();
+        }
     }
 }

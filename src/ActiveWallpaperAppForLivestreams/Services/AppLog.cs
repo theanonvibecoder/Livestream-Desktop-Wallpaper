@@ -5,8 +5,10 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 
 public static class AppLog
 {
+    private const long MaxLogBytes = 2 * 1024 * 1024;
     private static readonly object Gate = new();
     private static readonly string LogPath;
+    private static int _writesSinceSizeCheck;
 
     static AppLog()
     {
@@ -36,11 +38,41 @@ public static class AppLog
             try
             {
                 File.AppendAllText(LogPath, line + Environment.NewLine);
+                _writesSinceSizeCheck++;
+                if (_writesSinceSizeCheck >= 32)
+                {
+                    _writesSinceSizeCheck = 0;
+                    RotateIfNeeded_NoLock();
+                }
             }
             catch
             {
                 // Avoid throwing from logging.
             }
+        }
+    }
+
+    private static void RotateIfNeeded_NoLock()
+    {
+        try
+        {
+            var info = new FileInfo(LogPath);
+            if (!info.Exists || info.Length < MaxLogBytes)
+            {
+                return;
+            }
+
+            var archive = LogPath + ".1";
+            if (File.Exists(archive))
+            {
+                File.Delete(archive);
+            }
+
+            File.Move(LogPath, archive);
+        }
+        catch
+        {
+            // Rotation is best-effort.
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System.Threading;
+using System.Windows;
 using ActiveWallpaperAppForLivestreams.Models;
 using ActiveWallpaperAppForLivestreams.Services;
 using Microsoft.Win32;
@@ -7,7 +8,10 @@ namespace ActiveWallpaperAppForLivestreams;
 
 public partial class App : System.Windows.Application
 {
+    private const string SingleInstanceMutexName = @"Local\ActiveWallpaperAppForLivestreams-SingleInstance";
+
     private readonly SemaphoreSlim _navLock = new(1, 1);
+    private Mutex? _instanceMutex;
     private SettingsService? _settingsService;
     private StreamCatalogService? _catalogService;
     private AppSettings _settings = new();
@@ -30,6 +34,29 @@ public partial class App : System.Windows.Application
 
         try
         {
+            _instanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
+            if (!createdNew)
+            {
+                AppLog.Warn("Another instance is already running; exiting this launch.");
+                try
+                {
+                    System.Windows.MessageBox.Show(
+                        "Active Wallpaper is already running.\nUse the tray icon to control it, or Quit first.",
+                        "Active Wallpaper",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                catch
+                {
+                    // ignore
+                }
+
+                _instanceMutex.Dispose();
+                _instanceMutex = null;
+                Shutdown();
+                return;
+            }
+
             _settingsService = new SettingsService();
             _catalogService = new StreamCatalogService();
             _settings = _settingsService.Load();
@@ -59,6 +86,7 @@ public partial class App : System.Windows.Application
             {
                 ShowActivated = false
             };
+            _host.WebViewNeedsReload += (_, _) => QueueUi(ReloadAsync);
             _host.Show();
 
             _desktop = new DesktopWallpaper(_host);
@@ -73,7 +101,7 @@ public partial class App : System.Windows.Application
             _tray = new TrayIconService();
             _tray.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId);
             RefreshTrayStatus();
-            _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialog);
+            _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPicker);
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
@@ -151,22 +179,22 @@ public partial class App : System.Windows.Application
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        try
+        _ = Dispatcher.InvokeAsync(() =>
         {
-            Dispatcher.Invoke(() =>
+            if (_quitting)
             {
-                if (_quitting)
-                {
-                    return;
-                }
+                return;
+            }
 
+            try
+            {
                 _desktop?.EnsureAttached("display-change");
-            });
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn($"DisplaySettingsChanged handler: {ex.Message}");
-        }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"DisplaySettingsChanged handler: {ex.Message}");
+            }
+        });
     }
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
@@ -249,7 +277,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void ShowSetUrlDialog()
+    private async Task ShowSetUrlDialogAsync()
     {
         if (_quitting)
         {
@@ -271,6 +299,7 @@ public partial class App : System.Windows.Application
         {
             // Dialog already validated; this is a defensive re-check — keep feedback in-app log only.
             AppLog.Warn($"Set URL rejected after dialog: {error}");
+            _host?.YieldFocusToDesktop();
             return;
         }
 
@@ -282,7 +311,7 @@ public partial class App : System.Windows.Application
         _settingsService?.Save(_settings);
         _tray?.RebuildCatalogMenu(_catalogService!.FamilyFriendlyCategories, _settings.SelectedStreamId);
         RefreshTrayStatus();
-        _ = NavigateCurrentAsync(force: true);
+        await NavigateCurrentAsync(force: true);
         _host?.YieldFocusToDesktop();
     }
 
@@ -336,16 +365,17 @@ public partial class App : System.Windows.Application
 
     private async Task ToggleMuteAsync()
     {
-        if (_quitting)
+        if (_quitting || _host is null)
         {
             return;
         }
 
+        // Prefer in-page mute scripts over a full WebView reload (keeps the livestream warm).
         _settings.Muted = !_settings.Muted;
         _settingsService?.Save(_settings);
         RefreshTrayStatus();
-        await NavigateCurrentAsync(force: true);
-        _host?.YieldFocusToDesktop();
+        await _host.SetMutedAsync(_settings.Muted);
+        _host.YieldFocusToDesktop();
     }
 
     private async Task TogglePauseAsync()
@@ -519,6 +549,20 @@ public partial class App : System.Windows.Application
         try
         {
             _host?.DisposeWebViewAsync().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            if (_instanceMutex is not null)
+            {
+                try { _instanceMutex.ReleaseMutex(); } catch { /* ignore */ }
+                _instanceMutex.Dispose();
+                _instanceMutex = null;
+            }
         }
         catch
         {

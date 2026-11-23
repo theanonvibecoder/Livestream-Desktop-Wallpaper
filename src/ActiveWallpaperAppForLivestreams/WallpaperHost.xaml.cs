@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -18,6 +19,10 @@ public partial class WallpaperHost : Window
     private string? _lastNavigatedUrl;
     private int _navigationGeneration;
     private EventHandler<CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
+    private int _processFailureCount;
+
+    /// <summary>Raised on the UI thread after a WebView2 process failure when recovery was attempted.</summary>
+    public event EventHandler? WebViewNeedsReload;
 
     public WallpaperHost()
     {
@@ -172,8 +177,7 @@ public partial class WallpaperHost : Window
             core.NewWindowRequested -= OnNewWindowRequested;
             core.NewWindowRequested += OnNewWindowRequested;
 
-            _processFailedHandler = (_, args) =>
-                AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
+            _processFailedHandler = OnWebViewProcessFailed;
             core.ProcessFailed += _processFailedHandler;
 
             lock (_gate)
@@ -219,6 +223,106 @@ public partial class WallpaperHost : Window
     {
         e.Handled = true;
         AppLog.Warn($"Blocked WebView2 new window: {e.Uri}");
+    }
+
+    private void OnWebViewProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs args)
+    {
+        AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _processFailureCount++;
+            if (_processFailureCount > 3)
+            {
+                AppLog.Error("WebView2 process failed repeatedly; giving up automatic recovery.");
+                return;
+            }
+
+            AppLog.Warn("Attempting WebView2 recovery after process failure.");
+            try
+            {
+                await RecreateWebViewControlAsync();
+                WebViewNeedsReload?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("WebView2 recovery failed.", ex);
+            }
+        });
+    }
+
+    private async Task RecreateWebViewControlAsync()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _webViewReady = false;
+            _initTask = null;
+            _lastNavigatedUrl = null;
+            _navigationGeneration++;
+        }
+
+        try
+        {
+            if (WebView.CoreWebView2 is not null)
+            {
+                var core = WebView.CoreWebView2;
+                core.NavigationCompleted -= OnNavigationCompleted;
+                core.NavigationStarting -= OnNavigationStarting;
+                core.NewWindowRequested -= OnNewWindowRequested;
+                if (_processFailedHandler is not null)
+                {
+                    core.ProcessFailed -= _processFailedHandler;
+                }
+            }
+        }
+        catch
+        {
+            // Core may already be dead.
+        }
+
+        var parent = WebView.Parent as System.Windows.Controls.Panel
+                     ?? throw new InvalidOperationException("WebView2 parent panel missing.");
+        var index = parent.Children.IndexOf(WebView);
+        parent.Children.Remove(WebView);
+        try
+        {
+            WebView.Dispose();
+        }
+        catch
+        {
+            // ignore
+        }
+
+        WebView = new Microsoft.Web.WebView2.Wpf.WebView2
+        {
+            DefaultBackgroundColor = System.Drawing.Color.Black,
+            Focusable = false
+        };
+        System.Windows.Automation.AutomationProperties.SetName(WebView, "Wallpaper video surface");
+        if (index >= 0)
+        {
+            parent.Children.Insert(index, WebView);
+        }
+        else
+        {
+            parent.Children.Add(WebView);
+        }
+
+        await EnsureWebViewAsync();
     }
 
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
@@ -315,6 +419,7 @@ public partial class WallpaperHost : Window
             {
                 _navigationGeneration++;
                 _lastNavigatedUrl = url;
+                _processFailureCount = 0;
                 AppLog.Info($"Navigating WebView2 to {url}");
                 WebView.CoreWebView2.Navigate(url);
             }
@@ -376,7 +481,7 @@ public partial class WallpaperHost : Window
         try
         {
             var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
-            AppLog.Info($"Mute script result: {result}");
+            Debug.WriteLine($"Mute script result: {result}");
         }
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
         {
@@ -432,7 +537,7 @@ public partial class WallpaperHost : Window
         try
         {
             var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
-            AppLog.Info($"Pause script result (best-effort): {result}");
+            Debug.WriteLine($"Pause script result (best-effort): {result}");
         }
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
         {
