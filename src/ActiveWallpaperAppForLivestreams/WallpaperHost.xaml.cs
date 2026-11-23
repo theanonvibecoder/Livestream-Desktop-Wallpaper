@@ -186,16 +186,10 @@ public partial class WallpaperHost : Window
             settings.AreHostObjectsAllowed = false;
             settings.IsWebMessageEnabled = false;
             settings.IsReputationCheckingRequired = true;
+            // Default script dialogs are modal. This window sits behind the desktop, so nobody can dismiss them.
+            settings.AreDefaultScriptDialogsEnabled = false;
 
-            core.NavigationCompleted -= OnNavigationCompleted;
-            core.NavigationCompleted += OnNavigationCompleted;
-            core.NavigationStarting -= OnNavigationStarting;
-            core.NavigationStarting += OnNavigationStarting;
-            core.NewWindowRequested -= OnNewWindowRequested;
-            core.NewWindowRequested += OnNewWindowRequested;
-
-            _processFailedHandler = OnWebViewProcessFailed;
-            core.ProcessFailed += _processFailedHandler;
+            AttachCoreGuards(core);
 
             bool muted;
             lock (_gate)
@@ -210,7 +204,7 @@ public partial class WallpaperHost : Window
             }
 
             ApplyOutputMute(muted);
-            AppLog.Info("WebView2 initialized (navigation allowlist + new-window blocked).");
+            AppLog.Info("WebView2 initialized (navigation allowlist, prompts denied, new windows blocked).");
         }
         catch (Exception ex) when (ex is not ObjectDisposedException)
         {
@@ -222,6 +216,88 @@ public partial class WallpaperHost : Window
             AppLog.Error("WebView2 failed to initialize. Install the Evergreen WebView2 Runtime.", ex);
             throw;
         }
+    }
+
+    private void AttachCoreGuards(CoreWebView2 core)
+    {
+        core.NavigationCompleted -= OnNavigationCompleted;
+        core.NavigationCompleted += OnNavigationCompleted;
+        core.NavigationStarting -= OnNavigationStarting;
+        core.NavigationStarting += OnNavigationStarting;
+        core.NewWindowRequested -= OnNewWindowRequested;
+        core.NewWindowRequested += OnNewWindowRequested;
+        core.PermissionRequested -= OnPermissionRequested;
+        core.PermissionRequested += OnPermissionRequested;
+        core.ScriptDialogOpening -= OnScriptDialogOpening;
+        core.ScriptDialogOpening += OnScriptDialogOpening;
+        core.DownloadStarting -= OnDownloadStarting;
+        core.DownloadStarting += OnDownloadStarting;
+        core.BasicAuthenticationRequested -= OnBasicAuthenticationRequested;
+        core.BasicAuthenticationRequested += OnBasicAuthenticationRequested;
+        core.ClientCertificateRequested -= OnClientCertificateRequested;
+        core.ClientCertificateRequested += OnClientCertificateRequested;
+
+        _processFailedHandler ??= OnWebViewProcessFailed;
+        core.ProcessFailed -= _processFailedHandler;
+        core.ProcessFailed += _processFailedHandler;
+    }
+
+    private void DetachCoreGuards(CoreWebView2 core)
+    {
+        core.NavigationCompleted -= OnNavigationCompleted;
+        core.NavigationStarting -= OnNavigationStarting;
+        core.NewWindowRequested -= OnNewWindowRequested;
+        core.PermissionRequested -= OnPermissionRequested;
+        core.ScriptDialogOpening -= OnScriptDialogOpening;
+        core.DownloadStarting -= OnDownloadStarting;
+        core.BasicAuthenticationRequested -= OnBasicAuthenticationRequested;
+        core.ClientCertificateRequested -= OnClientCertificateRequested;
+        if (_processFailedHandler is not null)
+        {
+            core.ProcessFailed -= _processFailedHandler;
+        }
+    }
+
+    /// <summary>
+    /// Alert must be acknowledged or the script stays blocked. Beforeunload must be accepted or a
+    /// stream change never leaves the page. Confirm and prompt are cancelled.
+    /// </summary>
+    internal static bool ShouldAcceptScriptDialog(CoreWebView2ScriptDialogKind kind) =>
+        kind is CoreWebView2ScriptDialogKind.Alert or CoreWebView2ScriptDialogKind.Beforeunload;
+
+    private static void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    {
+        // Default is "prompt". The prompt is parented to a window the user cannot click.
+        e.State = CoreWebView2PermissionState.Deny;
+        AppLog.Info($"Denied WebView2 permission {e.PermissionKind}.");
+    }
+
+    private static void OnScriptDialogOpening(object? sender, CoreWebView2ScriptDialogOpeningEventArgs e)
+    {
+        AppLog.Info($"Suppressed WebView2 script dialog {e.Kind}.");
+        if (ShouldAcceptScriptDialog(e.Kind))
+        {
+            e.Accept();
+        }
+    }
+
+    private static void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+    {
+        e.Cancel = true;
+        e.Handled = true;
+        AppLog.Warn("Cancelled a WebView2 download.");
+    }
+
+    private static void OnBasicAuthenticationRequested(object? sender, CoreWebView2BasicAuthenticationRequestedEventArgs e)
+    {
+        e.Cancel = true;
+        AppLog.Warn("Cancelled a WebView2 authentication prompt.");
+    }
+
+    private static void OnClientCertificateRequested(object? sender, CoreWebView2ClientCertificateRequestedEventArgs e)
+    {
+        e.Cancel = true;
+        AppLog.Warn("Cancelled a WebView2 client-certificate prompt.");
     }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
@@ -325,14 +401,7 @@ public partial class WallpaperHost : Window
         {
             if (WebView.CoreWebView2 is not null)
             {
-                var core = WebView.CoreWebView2;
-                core.NavigationCompleted -= OnNavigationCompleted;
-                core.NavigationStarting -= OnNavigationStarting;
-                core.NewWindowRequested -= OnNewWindowRequested;
-                if (_processFailedHandler is not null)
-                {
-                    core.ProcessFailed -= _processFailedHandler;
-                }
+                DetachCoreGuards(WebView.CoreWebView2);
             }
         }
         catch
@@ -1015,14 +1084,8 @@ public partial class WallpaperHost : Window
             if (_webViewReady && WebView.CoreWebView2 is not null)
             {
                 var core = WebView.CoreWebView2;
-                core.NavigationCompleted -= OnNavigationCompleted;
-                core.NavigationStarting -= OnNavigationStarting;
-                core.NewWindowRequested -= OnNewWindowRequested;
-                if (_processFailedHandler is not null)
-                {
-                    core.ProcessFailed -= _processFailedHandler;
-                    _processFailedHandler = null;
-                }
+                DetachCoreGuards(core);
+                _processFailedHandler = null;
 
                 try
                 {
