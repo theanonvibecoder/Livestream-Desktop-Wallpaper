@@ -32,11 +32,27 @@ public sealed class SettingsService
     /// <summary>True when a non-empty settings.json was present at last Load.</summary>
     public bool HadPersistedSettings { get; private set; }
 
+    /// <summary>True when the last Load found a file it could not use and moved it aside.</summary>
+    public bool HadUnreadableSettings { get; private set; }
+
+    /// <summary>Test hook: load and save a specific file.</summary>
+    internal SettingsService(string settingsPath)
+    {
+        var directory = Path.GetDirectoryName(settingsPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        _settingsPath = settingsPath;
+    }
+
     public AppSettings Load()
     {
         lock (_gate)
         {
             HadPersistedSettings = false;
+            HadUnreadableSettings = false;
             try
             {
                 if (!File.Exists(_settingsPath))
@@ -49,6 +65,7 @@ public sealed class SettingsService
                 if (string.IsNullOrWhiteSpace(json))
                 {
                     AppLog.Warn("Settings file was empty; using defaults.");
+                    PreserveUnreadableSettings();
                     return new AppSettings { Muted = true };
                 }
 
@@ -56,6 +73,7 @@ public sealed class SettingsService
                 if (settings is null)
                 {
                     AppLog.Warn("Settings JSON deserialized to null; using defaults.");
+                    PreserveUnreadableSettings();
                     return new AppSettings { Muted = true };
                 }
 
@@ -74,8 +92,37 @@ public sealed class SettingsService
             catch (Exception ex)
             {
                 AppLog.Error("Failed to load settings; using defaults.", ex);
+                PreserveUnreadableSettings();
                 return new AppSettings { Muted = true };
             }
+        }
+    }
+
+    /// <summary>
+    /// Move a file we could not parse to settings.json.bad so the next Save cannot erase the only copy.
+    /// </summary>
+    private void PreserveUnreadableSettings()
+    {
+        try
+        {
+            if (!File.Exists(_settingsPath))
+            {
+                return;
+            }
+
+            var badPath = _settingsPath + ".bad";
+            if (File.Exists(badPath))
+            {
+                File.Delete(badPath);
+            }
+
+            File.Move(_settingsPath, badPath);
+            HadUnreadableSettings = true;
+            AppLog.Warn($"Moved unreadable settings to {badPath}.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not preserve unreadable settings: {ex.Message}");
         }
     }
 

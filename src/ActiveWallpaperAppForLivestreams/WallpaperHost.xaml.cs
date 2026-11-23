@@ -21,6 +21,13 @@ public partial class WallpaperHost : Window
     private EventHandler<CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
     private int _processFailureCount;
     private int _consecutiveNavFailures;
+    private CancellationTokenSource? _failureResetCts;
+
+    /// <summary>
+    /// A playback crash often happens after NavigationCompleted. Clearing the cap on that completion
+    /// lets a crash loop reload forever. Wait until playback has stayed up.
+    /// </summary>
+    internal static readonly TimeSpan ProcessFailureStabilityWindow = TimeSpan.FromSeconds(45);
 
     /// <summary>0 = none, 1 = reload in place, 2 = recreate the control. Never downgraded.</summary>
     private int _pendingRecovery;
@@ -35,6 +42,7 @@ public partial class WallpaperHost : Window
     {
         ShowActivated = false;
         InitializeComponent();
+        ConfigureWebViewCreation(WebView);
         SourceInitialized += OnSourceInitialized;
     }
 
@@ -146,10 +154,7 @@ public partial class WallpaperHost : Window
     {
         try
         {
-            var userData = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ActiveWallpaperAppForLivestreams",
-                "WebView2");
+            var userData = WebViewUserDataFolder();
             System.IO.Directory.CreateDirectory(userData);
 
             var environment = await CoreWebView2Environment.CreateAsync(
@@ -263,10 +268,21 @@ public partial class WallpaperHost : Window
                 return;
             }
 
-            _processFailureCount++;
-            if (_processFailureCount > 3)
+            // A crash means playback was not stable. Do this before taking the cap lock so a
+            // timer that already passed the delay still observes the cancel inside the lock.
+            CancelProcessFailureReset();
+            lock (_gate)
             {
-                AppLog.Error("WebView2 process failed repeatedly; giving up automatic recovery.");
+                _processFailureCount++;
+                if (_processFailureCount > 3)
+                {
+                    AppLog.Error("WebView2 process failed repeatedly; giving up automatic recovery.");
+                    return;
+                }
+            }
+
+            if (_disposed)
+            {
                 return;
             }
 
@@ -352,6 +368,7 @@ public partial class WallpaperHost : Window
             DefaultBackgroundColor = System.Drawing.Color.Black,
             Focusable = false
         };
+        ConfigureWebViewCreation(WebView);
         System.Windows.Automation.AutomationProperties.SetName(WebView, "Wallpaper video surface");
         if (index >= 0)
         {
@@ -379,12 +396,33 @@ public partial class WallpaperHost : Window
     /// Muted autoplay still needs an explicit policy, and Chromium's occlusion tracker
     /// treats a WorkerW child as covered and throttles or pauses the video.
     /// </summary>
+    internal static string WebViewUserDataFolder() =>
+        System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ActiveWallpaperAppForLivestreams",
+            "WebView2");
+
     internal static CoreWebView2EnvironmentOptions CreateWebViewEnvironmentOptions() =>
         new()
         {
             AdditionalBrowserArguments =
                 "--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion"
         };
+
+    /// <summary>
+    /// Implicit init (setting Source) ignores a later Ensure environment. Stamp the same
+    /// user-data folder and browser arguments before the control is shown or reparented.
+    /// </summary>
+    internal static void ConfigureWebViewCreation(Microsoft.Web.WebView2.Wpf.WebView2 webView)
+    {
+        var userData = WebViewUserDataFolder();
+        System.IO.Directory.CreateDirectory(userData);
+        webView.CreationProperties = new Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
+        {
+            UserDataFolder = userData,
+            AdditionalBrowserArguments = CreateWebViewEnvironmentOptions().AdditionalBrowserArguments
+        };
+    }
 
     /// <summary>
     /// The browser process exiting leaves the control unusable. Renderer exits can reload on the same control.
@@ -413,6 +451,61 @@ public partial class WallpaperHost : Window
             }
         }
         while (Interlocked.CompareExchange(ref _pendingRecovery, level, current) != current);
+    }
+
+    private void ScheduleProcessFailureBudgetReset(int generation)
+    {
+        CancelProcessFailureReset();
+        var cts = new CancellationTokenSource();
+        _failureResetCts = cts;
+        _ = ClearProcessFailuresWhenStableAsync(generation, cts.Token);
+    }
+
+    private void CancelProcessFailureReset()
+    {
+        var cts = _failureResetCts;
+        _failureResetCts = null;
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // already cancelled
+        }
+
+        cts.Dispose();
+    }
+
+    private async Task ClearProcessFailuresWhenStableAsync(int generation, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(ProcessFailureStabilityWindow, token);
+            lock (_gate)
+            {
+                if (_disposed || token.IsCancellationRequested || generation != _navigationGeneration)
+                {
+                    return;
+                }
+
+                if (_processFailureCount > 0)
+                {
+                    AppLog.Info("WebView2 stayed up; clearing the process-failure cap.");
+                }
+
+                _processFailureCount = 0;
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // Cancelled, or the CTS was disposed when a newer navigation replaced it.
+        }
     }
 
     /// <summary>Takes the coalesced recovery request. A recreate is never downgraded to a reload.</summary>
@@ -477,9 +570,9 @@ public partial class WallpaperHost : Window
             }
 
             _consecutiveNavFailures = 0;
-            _processFailureCount = 0;
         }
 
+        ScheduleProcessFailureBudgetReset(generation);
         AppLog.Info("WebView2 navigation completed; applying mute/pause preferences.");
         try
         {
@@ -914,6 +1007,8 @@ public partial class WallpaperHost : Window
             WebViewNeedsReload = null;
             NavigationFailedNeedsRetry = null;
         }
+
+        CancelProcessFailureReset();
 
         try
         {

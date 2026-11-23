@@ -78,7 +78,8 @@ public partial class App : System.Windows.Application
             _settingsService = new SettingsService();
             _catalogService = new StreamCatalogService();
             _settings = _settingsService.Load();
-            _isFirstRun = !_settingsService.HadPersistedSettings;
+            // A corrupt file is not a first launch. The unreadable copy was moved to settings.json.bad.
+            _isFirstRun = !_settingsService.HadPersistedSettings && !_settingsService.HadUnreadableSettings;
             if (_isFirstRun)
             {
                 _settings.Muted = true;

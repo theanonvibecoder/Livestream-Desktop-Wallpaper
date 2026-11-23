@@ -27,6 +27,18 @@ public sealed class DesktopWallpaper : IDisposable
     private bool _disposed;
     private int _consecutiveFailures;
     private DateTime _nextRetryUtc = DateTime.MinValue;
+    private static DateTime _lastWorkerSpawnUtc = DateTime.MinValue;
+
+    /// <summary>
+    /// 0x052C flickers the desktop and can stack WorkerW windows. Retry the search often, the spawn rarely.
+    /// </summary>
+    internal static readonly TimeSpan WorkerSpawnMinimumInterval = TimeSpan.FromMinutes(2);
+
+    internal static bool ShouldSpawnWorkerW(DateTime lastSpawnUtc, DateTime nowUtc)
+    {
+        var elapsed = nowUtc - lastSpawnUtc;
+        return elapsed < TimeSpan.Zero || elapsed >= WorkerSpawnMinimumInterval;
+    }
 
     public DesktopWallpaper(Window window)
     {
@@ -436,7 +448,13 @@ public sealed class DesktopWallpaper : IDisposable
         }
 
         // Spawning WorkerW on every retry flickers the desktop and can stack extra WorkerW windows.
-        SpawnWorkerW(progman);
+        var now = DateTime.UtcNow;
+        if (ShouldSpawnWorkerW(_lastWorkerSpawnUtc, now))
+        {
+            SpawnWorkerW(progman);
+            _lastWorkerSpawnUtc = now;
+        }
+
         if (TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: true))
         {
             return true;
