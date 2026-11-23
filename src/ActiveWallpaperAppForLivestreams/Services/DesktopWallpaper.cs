@@ -164,12 +164,13 @@ public sealed class DesktopWallpaper : IDisposable
             return;
         }
 
-        // WPF can drop WS_EX_* between attach attempts. Only while the top-level fallback is chosen,
-        // and only when the transparent bit is actually missing (avoid restyle every health tick).
+        // WPF can drop WS_EX_* between attach attempts. Only while the top-level fallback is chosen.
+        // TRANSPARENT does nothing unless LAYERED is also set, so require both bits.
         if (!_attached && _hwnd != IntPtr.Zero && IsWindow(_hwnd))
         {
             var ex = GetWindowLong(_hwnd, GwlExStyle);
-            if ((ex & WsExTransparent) == 0)
+            const int needed = WsExTransparent | WsExLayered;
+            if ((ex & needed) != needed)
             {
                 ApplyClickThrough(_hwnd, enabled: true);
             }
@@ -217,15 +218,24 @@ public sealed class DesktopWallpaper : IDisposable
         }
 
         // MoveWindow uses physical pixels. WPF Left/Top/Width/Height are DIPs — convert via window DPI.
+        // When parented to WorkerW, coordinates are relative to the virtual desktop, not the primary origin.
         var scale = GetDpiScale(_hwnd);
+        var virtualScreen = System.Windows.Forms.SystemInformation.VirtualScreen;
         if (isAttached)
         {
-            _window.Left = 0;
-            _window.Top = 0;
+            var x = bounds.Left - virtualScreen.Left;
+            var y = bounds.Top - virtualScreen.Top;
+            _window.Left = x / scale;
+            _window.Top = y / scale;
             _window.Width = bounds.Width / scale;
             _window.Height = bounds.Height / scale;
             ApplyClickThrough(_hwnd, enabled: false);
-            MoveWindow(_hwnd, 0, 0, bounds.Width, bounds.Height, true);
+            MoveWindow(_hwnd, x, y, bounds.Width, bounds.Height, true);
+            if (x != 0 || y != 0)
+            {
+                AppLog.Info(
+                    $"Wallpaper placed on primary at virtual offset ({x},{y}), size {bounds.Width}x{bounds.Height}.");
+            }
         }
         else
         {
