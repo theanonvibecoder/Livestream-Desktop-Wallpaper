@@ -8,7 +8,8 @@ using Xunit;
 namespace ActiveWallpaperAppForLivestreams.Tests;
 
 /// <summary>
-/// Loads the catalog's default livestream in a real WebView2, off-screen, with the app's browser arguments.
+/// Plays a real YouTube embed in an off-screen WebView2, using the same shell and browser arguments as the app.
+/// Prefers the Explore nature channel's current broadcast, which /embed/live_stream does not play.
 /// </summary>
 public class LivestreamPlaybackTests
 {
@@ -29,7 +30,7 @@ public class LivestreamPlaybackTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         await done.Task.WaitAsync(timeout.Token);
     }
 
@@ -106,14 +107,36 @@ public class LivestreamPlaybackTests
             core.Settings.AreDefaultScriptDialogsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.IsMuted = true;
+            WallpaperHost.InstallPlayerShell(core);
             await core.AddScriptToExecuteOnDocumentCreatedAsync(WallpaperHost.BuildPlayerKeepAliveScript());
+            var frames = new List<CoreWebView2Frame>();
+            void OnFrame(object? sender, CoreWebView2FrameCreatedEventArgs e)
+            {
+                lock (frames)
+                {
+                    frames.Add(e.Frame);
+                }
+            }
+
+            core.FrameCreated += OnFrame;
+            core.FrameNavigationStarting += WallpaperHost.OnFrameNavigationStarting;
+
+            // Channel live_stream embeds stay unavailable while a broadcast is up. Prefer that broadcast.
+            var liveId = await YouTubeUrlHelper.TryGetActiveLiveVideoIdAsync("UC8NnosPOvXnm0O1u5YnLQiw");
+            var source = liveId is null
+                ? "https://www.youtube.com/watch?v=deRE0lmDDu4"
+                : "https://www.youtube.com/watch?v=" + liveId;
+            Assert.True(
+                YouTubeUrlHelper.TryResolve(source, muted: true, channelIdHint: null, out target, out error, paused: false),
+                error);
+            Assert.True(YouTubeUrlHelper.ShouldUsePlayerShell(target.Url), target.Url);
 
             var navigated = new TaskCompletionSource<CoreWebView2NavigationCompletedEventArgs>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             void OnCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e) =>
                 navigated.TrySetResult(e);
             core.NavigationCompleted += OnCompleted;
-            core.Navigate(target.Url);
+            core.Navigate(YouTubeUrlHelper.PlayerShellNavigationUrl(target.Url));
 
             CoreWebView2NavigationCompletedEventArgs completed;
             using (var navigationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(40)))
@@ -125,12 +148,17 @@ public class LivestreamPlaybackTests
             Assert.True(
                 completed.IsSuccess,
                 $"Navigation failed: {completed.WebErrorStatus} url={core.Source}");
-            Assert.Contains("youtube.com", core.Source, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("wallpaper.invalid", core.Source, StringComparison.OrdinalIgnoreCase);
 
-            var probe = await WaitForPlayerAsync(core, TimeSpan.FromSeconds(25));
+            var probe = await WaitForFramePlaybackAsync(frames, TimeSpan.FromSeconds(25));
+            core.FrameCreated -= OnFrame;
+            core.FrameNavigationStarting -= WallpaperHost.OnFrameNavigationStarting;
+            Assert.DoesNotContain("Error 153", probe.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("configuration error", probe.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("This video is unavailable", probe.Text, StringComparison.OrdinalIgnoreCase);
             Assert.True(
-                probe.Videos > 0 || probe.Player,
-                $"YouTube loaded but no player appeared. title={probe.Title} href={probe.Href} text={probe.Text}");
+                probe.ReadyState >= 2 || probe.CurrentTime > 0 || probe.VideoWidth > 0,
+                $"YouTube embed did not start playback. source={source} title={probe.Title} href={probe.Href} text={probe.Text} media={probe}");
             Assert.True(core.IsMuted);
 
             var command = await core.ExecuteScriptAsync(WallpaperHost.BuildPlayerStateScript(muted: true, paused: false));
@@ -159,27 +187,68 @@ public class LivestreamPlaybackTests
         }
     }
 
-    private static async Task<PlayerProbe> WaitForPlayerAsync(CoreWebView2 core, TimeSpan budget)
+    private static async Task<PlayerProbe> WaitForFramePlaybackAsync(List<CoreWebView2Frame> frames, TimeSpan budget)
     {
         const string script =
             """
             (function(){
-              var videos = document.getElementsByTagName('video').length;
-              var player = !!(document.getElementById('movie_player') || document.querySelector('.html5-video-player, #player'));
-              var text = document.body ? (document.body.innerText || '').slice(0, 180) : '';
-              return { videos: videos, player: player, title: document.title || '', href: location.href || '', text: text };
+              var videos = Array.prototype.slice.call(document.querySelectorAll('video'));
+              var best = null;
+              videos.forEach(function(el){
+                if (!best || el.readyState > best.readyState || el.videoWidth > best.videoWidth) best = el;
+              });
+              var player = document.getElementById('movie_player') || document.querySelector('.html5-video-player, #player');
+              var text = document.body ? (document.body.innerText || '').slice(0, 240) : '';
+              return {
+                videos: videos.length,
+                player: !!player,
+                title: document.title || '',
+                href: location.href || '',
+                text: text,
+                referrer: document.referrer || '',
+                readyState: best ? best.readyState : 0,
+                currentTime: best && Number.isFinite(best.currentTime) ? best.currentTime : 0,
+                videoWidth: best ? best.videoWidth : 0,
+                paused: best ? !!best.paused : true
+              };
             })()
             """;
 
         var deadline = DateTime.UtcNow + budget;
-        PlayerProbe last = new();
+        PlayerProbe last = new() { Text = "no YouTube frame" };
         while (DateTime.UtcNow < deadline)
         {
-            var raw = await core.ExecuteScriptAsync(script);
-            last = JsonSerializer.Deserialize<PlayerProbe>(raw, JsonOptions) ?? new PlayerProbe();
-            if (last.Videos > 0 || last.Player)
+            CoreWebView2Frame[] snapshot;
+            lock (frames)
             {
-                return last;
+                snapshot = frames.ToArray();
+            }
+
+            foreach (var frame in snapshot)
+            {
+                string raw;
+                try
+                {
+                    raw = await frame.ExecuteScriptAsync(script);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or COMException or ArgumentException)
+                {
+                    continue;
+                }
+
+                var probe = JsonSerializer.Deserialize<PlayerProbe>(raw, JsonOptions);
+                if (probe is null)
+                {
+                    continue;
+                }
+
+                last = probe;
+                if (!probe.Text.Contains("Error 153", StringComparison.OrdinalIgnoreCase)
+                    && !probe.Text.Contains("configuration error", StringComparison.OrdinalIgnoreCase)
+                    && (probe.ReadyState >= 2 || probe.CurrentTime > 0 || probe.VideoWidth > 0))
+                {
+                    return probe;
+                }
             }
 
             await Task.Delay(500);
@@ -200,6 +269,14 @@ public class LivestreamPlaybackTests
         public string Title { get; set; } = string.Empty;
         public string Href { get; set; } = string.Empty;
         public string Text { get; set; } = string.Empty;
+        public string Referrer { get; set; } = string.Empty;
+        public int ReadyState { get; set; }
+        public double CurrentTime { get; set; }
+        public int VideoWidth { get; set; }
+        public bool Paused { get; set; }
+
+        public override string ToString() =>
+            $"videos={Videos} player={Player} ready={ReadyState} t={CurrentTime:0.###} w={VideoWidth} paused={Paused} referrer={Referrer}";
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

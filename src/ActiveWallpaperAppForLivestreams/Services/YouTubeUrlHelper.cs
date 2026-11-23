@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text.RegularExpressions;
 using ActiveWallpaperAppForLivestreams.Models;
 
@@ -7,6 +8,7 @@ public static partial class YouTubeUrlHelper
 {
     private static readonly Regex VideoIdRegex = VideoIdPattern();
     private static readonly Regex ChannelIdRegex = ChannelIdPattern();
+    private static readonly HttpClient LiveLookup = CreateLiveLookup();
 
     public readonly record struct EmbedTarget(string Url, bool IsOfficialEmbed, string Kind);
 
@@ -59,10 +61,11 @@ public static partial class YouTubeUrlHelper
         var mute = muted ? "1" : "0";
         // A saved pause must not autoplay. The in-page pause script is best-effort and often loses to autoplay=1.
         var autoplay = paused ? "0" : "1";
-        // Do not set origin= here. This WebView loads the embed as the top-level document,
-        // and a mismatched origin makes YouTube refuse playback.
+        // origin must be the virtual-host page that iframes this embed. enablejsapi rejects a mismatch,
+        // and a top-level embed has no parent origin, which is why the shell exists.
+        var origin = Uri.EscapeDataString(PlayerShellOrigin);
         var common =
-            $"autoplay={autoplay}&mute={mute}&controls=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1";
+            $"autoplay={autoplay}&mute={mute}&controls=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin={origin}";
 
         if (TryExtractVideoId(uri, out var videoId))
         {
@@ -151,6 +154,145 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
+    /// Virtual host whose page iframes YouTube. .invalid is reserved and never a real site.
+    /// </summary>
+    internal const string PlayerShellHost = "wallpaper.invalid";
+
+    internal const string PlayerShellOrigin = "https://wallpaper.invalid";
+
+    /// <summary>Official embeds must load inside the shell. A full YouTube page stays top-level.</summary>
+    internal static bool ShouldUsePlayerShell(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (uri.Scheme != Uri.UriSchemeHttps || !IsYouTubeHost(uri.Host))
+        {
+            return false;
+        }
+
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length >= 1
+               && string.Equals(segments[0], "embed", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string PlayerShellNavigationUrl(string embedUrl) =>
+        $"{PlayerShellOrigin}/player.html?src={Uri.EscapeDataString(embedUrl)}";
+
+    /// <summary>
+    /// Lets the shell frame an embed when YouTube's frame-ancestors header would otherwise refuse it.
+    /// </summary>
+    internal static string? EmbedFrameAncestor(string? uriString)
+    {
+        return ShouldUsePlayerShell(uriString) ? PlayerShellOrigin : null;
+    }
+
+    /// <summary>
+    /// /embed/live_stream?channel= stays on "This video is unavailable" even while the channel is live.
+    /// The channel /live page names the broadcast that actually plays.
+    /// </summary>
+    internal static async Task<string?> TryGetActiveLiveVideoIdAsync(
+        string? channelId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsValidChannelId(channelId))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            var html = await LiveLookup.GetStringAsync(
+                "https://www.youtube.com/channel/" + channelId + "/live",
+                timeout.Token);
+            return ReadActiveLiveVideoId(html);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A channel /live document is the active broadcast only when its canonical URL is that video
+    /// and the player response says the video is live.
+    /// </summary>
+    internal static string? ReadActiveLiveVideoId(string? html)
+    {
+        if (string.IsNullOrEmpty(html))
+        {
+            return null;
+        }
+
+        const string canonicalMarker = "rel=\"canonical\" href=\"https://www.youtube.com/watch?v=";
+        var canonicalAt = html.IndexOf(canonicalMarker, StringComparison.Ordinal);
+        if (canonicalAt < 0)
+        {
+            return null;
+        }
+
+        var idStart = canonicalAt + canonicalMarker.Length;
+        if (idStart + 11 > html.Length)
+        {
+            return null;
+        }
+
+        var id = html.Substring(idStart, 11);
+        if (!IsPlayableVideoId(id))
+        {
+            return null;
+        }
+
+        var next = idStart + 11 < html.Length ? html[idStart + 11] : '"';
+        if (next is not ('"' or '&' or '?'))
+        {
+            return null;
+        }
+
+        var videoMarker = "\"videoId\":\"" + id + "\"";
+        var videoAt = html.IndexOf(videoMarker, StringComparison.Ordinal);
+        if (videoAt < 0)
+        {
+            return null;
+        }
+
+        var windowLength = Math.Min(html.Length - videoAt, 80_000);
+        var window = html.Substring(videoAt, windowLength);
+        if (!window.Contains("\"isLiveContent\":true", StringComparison.Ordinal)
+            && !window.Contains("\"isLive\":true", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return id;
+    }
+
+    internal static string? ExtractEmbedChannelId(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        return FirstValidChannelId(GetQueryValue(uri.Query, "channel"), ExtractChannelId(uri));
+    }
+
+    private static HttpClient CreateLiveLookup()
+    {
+        var client = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+        return client;
+    }
+
+    /// <summary>
     /// Allowlist for WebView2 navigations (playback + blank). Rejects file/javascript and unrelated hosts.
     /// </summary>
     public static bool IsAllowedWebViewNavigation(string? uriString)
@@ -173,6 +315,11 @@ public static partial class YouTubeUrlHelper
         if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
         {
             return false;
+        }
+
+        if (IsPlayerShellNavigation(uri))
+        {
+            return true;
         }
 
         var host = uri.Host.ToLowerInvariant();
@@ -401,6 +548,11 @@ public static partial class YouTubeUrlHelper
         var channel = GetQueryValue(query, "channel");
         return IsValidChannelId(channel) ? "?channel=" + channel : string.Empty;
     }
+
+    private static bool IsPlayerShellNavigation(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps
+        && string.Equals(uri.Host, PlayerShellHost, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(uri.AbsolutePath, "/player.html", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsYouTubeHost(string host)
     {

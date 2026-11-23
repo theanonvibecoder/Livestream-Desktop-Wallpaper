@@ -356,6 +356,28 @@ public partial class App : System.Windows.Application
             }
         }
 
+        if (string.Equals(target.Kind, "channel-live-embed", StringComparison.Ordinal))
+        {
+            var channelId = YouTubeUrlHelper.ExtractEmbedChannelId(target.Url) ?? _channelIdHint;
+            var liveVideoId = await YouTubeUrlHelper.TryGetActiveLiveVideoIdAsync(channelId);
+            if (liveVideoId is not null
+                && YouTubeUrlHelper.TryResolve(
+                    "https://www.youtube.com/watch?v=" + liveVideoId,
+                    _settings.Muted,
+                    channelIdHint: null,
+                    out var liveTarget,
+                    out _,
+                    _settings.Paused))
+            {
+                AppLog.Info($"Channel {channelId} is live as video {liveVideoId}.");
+                target = liveTarget;
+            }
+            else
+            {
+                AppLog.Info($"No active broadcast found for channel {channelId}; using the live embed.");
+            }
+        }
+
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(target.Url))
         {
             AppLog.Error($"Resolved target failed WebView allowlist: {target.Url}");

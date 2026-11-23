@@ -198,6 +198,7 @@ public partial class WallpaperHost : Window
             // YouTube rebuilds the <video> element without a navigation and reapplies mute= / autoplay= from the URL.
             await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildPlayerKeepAliveScript());
 
+            InstallPlayerShell(core);
             AttachCoreGuards(core);
 
             bool muted;
@@ -249,6 +250,8 @@ public partial class WallpaperHost : Window
         core.LaunchingExternalUriScheme += OnLaunchingExternalUriScheme;
         core.SaveAsUIShowing -= OnSaveAsUIShowing;
         core.SaveAsUIShowing += OnSaveAsUIShowing;
+        core.FrameNavigationStarting -= OnFrameNavigationStarting;
+        core.FrameNavigationStarting += OnFrameNavigationStarting;
 
         _processFailedHandler ??= OnWebViewProcessFailed;
         core.ProcessFailed -= _processFailedHandler;
@@ -267,6 +270,7 @@ public partial class WallpaperHost : Window
         core.ClientCertificateRequested -= OnClientCertificateRequested;
         core.LaunchingExternalUriScheme -= OnLaunchingExternalUriScheme;
         core.SaveAsUIShowing -= OnSaveAsUIShowing;
+        core.FrameNavigationStarting -= OnFrameNavigationStarting;
         if (_processFailedHandler is not null)
         {
             core.ProcessFailed -= _processFailedHandler;
@@ -334,6 +338,77 @@ public partial class WallpaperHost : Window
     /// </summary>
     internal static bool PlayerCommandIsCurrent(int sampledEpoch, int currentEpoch) =>
         sampledEpoch == currentEpoch;
+
+    /// <summary>
+    /// YouTube error 153 means the embed was requested with an empty Referer. A virtual-host page
+    /// iframes the embed, so the browser sends that page as the Referer. Injecting the header from
+    /// WebResourceRequested does not stick.
+    /// </summary>
+    internal static void InstallPlayerShell(CoreWebView2 core)
+    {
+        var directory = PlayerShellDirectory();
+        System.IO.Directory.CreateDirectory(directory);
+        var path = System.IO.Path.Combine(directory, "player.html");
+        if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path) != PlayerShellDocument)
+        {
+            System.IO.File.WriteAllText(path, PlayerShellDocument);
+        }
+
+        core.SetVirtualHostNameToFolderMapping(
+            YouTubeUrlHelper.PlayerShellHost,
+            directory,
+            CoreWebView2HostResourceAccessKind.Deny);
+    }
+
+    internal static string PlayerShellDirectory() =>
+        System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ActiveWallpaperAppForLivestreams",
+            "PlayerShell");
+
+    internal const string PlayerShellDocument =
+        """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta name="referrer" content="strict-origin-when-cross-origin">
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>
+        </head>
+        <body>
+        <iframe id="yt" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <script>
+        (function(){
+          var src = new URLSearchParams(location.search).get('src') || '';
+          var url;
+          try { url = new URL(src); } catch (e) { return; }
+          var host = url.hostname.toLowerCase();
+          var youtube = host === 'www.youtube.com' || host === 'youtube.com'
+            || host === 'www.youtube-nocookie.com' || host === 'youtube-nocookie.com'
+            || host.endsWith('.youtube.com') || host.endsWith('.youtube-nocookie.com');
+          if (url.protocol !== 'https:' || !youtube || url.pathname.indexOf('/embed/') !== 0) return;
+          document.getElementById('yt').src = url.toString();
+        })();
+        </script>
+        </body>
+        </html>
+        """;
+
+    internal static void OnFrameNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(e.Uri))
+        {
+            AppLog.Warn($"Blocked WebView2 frame navigation to disallowed URI: {e.Uri}");
+            e.Cancel = true;
+            return;
+        }
+
+        var ancestor = YouTubeUrlHelper.EmbedFrameAncestor(e.Uri);
+        if (ancestor is not null)
+        {
+            e.AdditionalAllowedFrameAncestors = ancestor;
+        }
+    }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
@@ -717,6 +792,16 @@ public partial class WallpaperHost : Window
             return;
         }
 
+        // Opening /embed/ as the top document sends no Referer and YouTube returns error 153.
+        var destination = YouTubeUrlHelper.ShouldUsePlayerShell(url)
+            ? YouTubeUrlHelper.PlayerShellNavigationUrl(url)
+            : url;
+        if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(destination))
+        {
+            AppLog.Error($"Refusing to navigate WebView2 to disallowed URL: {destination}");
+            return;
+        }
+
         try
         {
             await EnsureWebViewAsync();
@@ -766,8 +851,8 @@ public partial class WallpaperHost : Window
                 }
 
                 ApplyOutputMute(muted);
-                AppLog.Info($"Navigating WebView2 to {url}");
-                WebView.CoreWebView2.Navigate(url);
+                AppLog.Info($"Navigating WebView2 to {destination}");
+                WebView.CoreWebView2.Navigate(destination);
             }
         }
 

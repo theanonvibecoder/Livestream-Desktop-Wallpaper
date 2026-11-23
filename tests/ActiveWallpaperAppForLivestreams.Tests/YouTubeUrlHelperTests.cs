@@ -19,7 +19,8 @@ public class YouTubeUrlHelperTests
         Assert.Contains("mute=1", target.Url, StringComparison.Ordinal);
         Assert.Contains("autoplay=1", target.Url, StringComparison.Ordinal);
         Assert.Contains("enablejsapi=1", target.Url, StringComparison.Ordinal);
-        Assert.DoesNotContain("origin=", target.Url, StringComparison.Ordinal);
+        Assert.Contains("origin=https%3A%2F%2Fwallpaper.invalid", target.Url, StringComparison.Ordinal);
+        Assert.True(YouTubeUrlHelper.ShouldUsePlayerShell(target.Url));
     }
 
     [Fact]
@@ -106,6 +107,8 @@ public class YouTubeUrlHelperTests
         Assert.Equal("channel-live-page", target.Kind);
         Assert.Contains("@dustupstexas/live", target.Url, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("mute=1", target.Url, StringComparison.Ordinal);
+        Assert.False(YouTubeUrlHelper.ShouldUsePlayerShell(target.Url));
+        Assert.DoesNotContain("origin=", target.Url, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -137,6 +140,34 @@ public class YouTubeUrlHelperTests
     public void IsAllowedWebViewNavigation_RespectsAllowlist(string uri, bool expected)
     {
         Assert.Equal(expected, YouTubeUrlHelper.IsAllowedWebViewNavigation(uri));
+    }
+
+    [Fact]
+    public void ReadActiveLiveVideoId_RequiresCanonicalWatchAndLiveFlag()
+    {
+        const string id = "ngoZMdZ_jeA";
+        var live = $"<link rel=\"canonical\" href=\"https://www.youtube.com/watch?v={id}\"><script>{{\"videoId\":\"{id}\",\"isLiveContent\":true}}</script>";
+        Assert.Equal(id, YouTubeUrlHelper.ReadActiveLiveVideoId(live));
+
+        var offline = "<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCtS1N_L0t-q04aAS642vT-A\">";
+        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(offline));
+
+        var vod = $"<link rel=\"canonical\" href=\"https://www.youtube.com/watch?v={id}\">{{\"videoId\":\"{id}\",\"isLiveContent\":false}}";
+        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(vod));
+        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(null));
+    }
+
+    [Fact]
+    public void PlayerShell_HostsOnlyTheEmbedPage()
+    {
+        const string embed = "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&mute=1";
+        var shell = YouTubeUrlHelper.PlayerShellNavigationUrl(embed);
+        Assert.StartsWith("https://wallpaper.invalid/player.html?src=", shell, StringComparison.Ordinal);
+        Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(shell));
+        Assert.False(YouTubeUrlHelper.IsAllowedWebViewNavigation("https://wallpaper.invalid/secret.html"));
+        Assert.False(YouTubeUrlHelper.IsAllowedWebViewNavigation("http://wallpaper.invalid/player.html"));
+        Assert.Equal("https://wallpaper.invalid", YouTubeUrlHelper.EmbedFrameAncestor(embed));
+        Assert.Null(YouTubeUrlHelper.EmbedFrameAncestor("https://www.youtube.com/@dustupstexas/live"));
     }
 
     [Theory]
