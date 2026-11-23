@@ -70,7 +70,28 @@ public static partial class YouTubeUrlHelper
             return true;
         }
 
-        var channelId = FirstValidChannelId(channelIdHint, ExtractChannelId(uri));
+        var channelId = FirstValidChannelId(
+            channelIdHint,
+            ExtractChannelId(uri),
+            GetQueryValue(uri.Query, "channel"));
+
+        // "live_stream" is 11 characters, so it matches the video-id pattern, but it is a reserved embed path.
+        // Treating it as a video drops ?channel= and plays the wrong target.
+        if (IsLiveStreamEmbedPath(uri))
+        {
+            if (channelId is null)
+            {
+                error = "Channel live embed needs a channel id.";
+                return false;
+            }
+
+            target = new EmbedTarget(
+                $"https://www.youtube.com/embed/live_stream?channel={channelId}&{common}",
+                IsOfficialEmbed: true,
+                Kind: "channel-live-embed");
+            return true;
+        }
+
         var channelLive = LooksLikeChannelLiveOrChannelHome(uri);
 
         if (channelId is not null && (channelLive || !string.IsNullOrWhiteSpace(channelIdHint)))
@@ -140,7 +161,7 @@ public static partial class YouTubeUrlHelper
         if (host is "youtu.be" or "www.youtu.be")
         {
             var id = segments.FirstOrDefault();
-            if (IsValidVideoId(id))
+            if (IsPlayableVideoId(id))
             {
                 videoId = id!;
                 return true;
@@ -150,7 +171,7 @@ public static partial class YouTubeUrlHelper
         }
 
         var fromQuery = GetQueryValue(uri.Query, "v");
-        if (IsValidVideoId(fromQuery))
+        if (IsPlayableVideoId(fromQuery))
         {
             videoId = fromQuery!;
             return true;
@@ -161,7 +182,7 @@ public static partial class YouTubeUrlHelper
             var head = segments[0].ToLowerInvariant();
             if (head is "embed" or "shorts" or "v" or "live")
             {
-                if (IsValidVideoId(segments[1]))
+                if (IsPlayableVideoId(segments[1]))
                 {
                     videoId = segments[1];
                     return true;
@@ -327,6 +348,24 @@ public static partial class YouTubeUrlHelper
 
     private static bool IsValidVideoId(string? id) =>
         !string.IsNullOrWhiteSpace(id) && VideoIdRegex.IsMatch(id);
+
+    /// <summary>
+    /// Video ids are 11 characters, and so are the reserved embed tokens "live_stream" and "videoseries".
+    /// </summary>
+    private static bool IsPlayableVideoId(string? id) =>
+        IsValidVideoId(id) && !IsReservedEmbedToken(id);
+
+    private static bool IsReservedEmbedToken(string? id) =>
+        string.Equals(id, "live_stream", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(id, "videoseries", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLiveStreamEmbedPath(Uri uri)
+    {
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length >= 2
+               && string.Equals(segments[0], "embed", StringComparison.OrdinalIgnoreCase)
+               && string.Equals(segments[1], "live_stream", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool IsValidChannelId(string? id) =>
         !string.IsNullOrWhiteSpace(id) && ChannelIdRegex.IsMatch(id!);

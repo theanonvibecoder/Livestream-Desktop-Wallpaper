@@ -36,6 +36,41 @@ public class YouTubeUrlHelperTests
     }
 
     [Fact]
+    public void TryResolve_LiveStreamEmbed_KeepsChannelQuery()
+    {
+        const string channelId = "UCtS1N_L0t-q04aAS642vT-A";
+        var input = $"https://www.youtube.com/embed/live_stream?channel={channelId}";
+
+        Assert.True(YouTubeUrlHelper.TryResolve(input, muted: true, channelIdHint: null, out var target, out var error), error);
+        Assert.Equal("channel-live-embed", target.Kind);
+        Assert.Contains($"channel={channelId}", target.Url, StringComparison.Ordinal);
+        Assert.Contains("/embed/live_stream?", target.Url, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryResolve_LiveStreamEmbedWithoutChannel_Fails()
+    {
+        Assert.False(YouTubeUrlHelper.TryResolve(
+            "https://www.youtube.com/embed/live_stream",
+            muted: true,
+            channelIdHint: null,
+            out _,
+            out var error));
+        Assert.Contains("channel", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TryExtractVideoId_RejectsReservedEmbedTokens()
+    {
+        Assert.False(YouTubeUrlHelper.TryExtractVideoId(
+            new Uri("https://www.youtube.com/embed/live_stream?channel=UCtS1N_L0t-q04aAS642vT-A"),
+            out _));
+        Assert.False(YouTubeUrlHelper.TryExtractVideoId(
+            new Uri("https://www.youtube.com/embed/videoseries?list=PLabcdefghijklmnop"),
+            out _));
+    }
+
+    [Fact]
     public void TryResolve_HandleLiveWithoutChannelId_FallsBackToLivePage()
     {
         var input = "https://www.youtube.com/@dustupstexas/live";

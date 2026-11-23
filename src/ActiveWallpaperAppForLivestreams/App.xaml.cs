@@ -108,7 +108,7 @@ public partial class App : System.Windows.Application
             };
             _host.WebViewNeedsReload += (_, _) =>
             {
-                // Coalesce burst ProcessFailed signals into one recreate+reload.
+                // The host already coalesced severity. This only serializes the work.
                 if (Interlocked.Exchange(ref _webViewRecoveryQueued, 1) != 0)
                 {
                     return;
@@ -118,7 +118,10 @@ public partial class App : System.Windows.Application
                 {
                     try
                     {
-                        await RecoverWebViewAndReloadAsync();
+                        while (!_quitting && _host is not null && _host.TryConsumeRecoveryRequest(out var recreate))
+                        {
+                            await RecoverWebViewAndReloadAsync(recreate);
+                        }
                     }
                     finally
                     {
@@ -352,7 +355,7 @@ public partial class App : System.Windows.Application
         await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force, resetFailureBudget);
     }
 
-    private async Task RecoverWebViewAndReloadAsync()
+    private async Task RecoverWebViewAndReloadAsync(bool recreateControl)
     {
         if (_quitting || _host is null)
         {
@@ -367,9 +370,18 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            AppLog.Warn("Recovering WebView2 under nav lock, then reloading stream.");
-            await _host.RecoverAfterProcessFailureAsync();
-            await NavigateCurrentUnderLockAsync(force: true);
+            if (recreateControl)
+            {
+                AppLog.Warn("Recreating WebView2 after browser process exit, then reloading stream.");
+                await _host.RecoverAfterProcessFailureAsync();
+            }
+            else
+            {
+                AppLog.Warn("Reloading stream after renderer exit without recreating WebView2.");
+            }
+
+            // Keep the process-failure streak so a crash loop can hit the give-up cap.
+            await NavigateCurrentUnderLockAsync(force: true, resetFailureBudget: false);
         }
         finally
         {

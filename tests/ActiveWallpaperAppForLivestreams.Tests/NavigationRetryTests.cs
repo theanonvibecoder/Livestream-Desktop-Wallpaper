@@ -21,15 +21,35 @@ public class NavigationRetryTests
 
     [Theory]
     [InlineData(CoreWebView2ProcessFailedKind.BrowserProcessExited, true)]
-    [InlineData(CoreWebView2ProcessFailedKind.RenderProcessExited, true)]
-    [InlineData(CoreWebView2ProcessFailedKind.FrameRenderProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.RenderProcessExited, false)]
+    [InlineData(CoreWebView2ProcessFailedKind.FrameRenderProcessExited, false)]
     [InlineData(CoreWebView2ProcessFailedKind.GpuProcessExited, false)]
     [InlineData(CoreWebView2ProcessFailedKind.UtilityProcessExited, false)]
     [InlineData(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive, false)]
-    public void ShouldRecreateAfterProcessFailure_OnlyFatalKinds(
+    public void ShouldRecreateAfterProcessFailure_OnlyBrowserExit(
         CoreWebView2ProcessFailedKind kind,
         bool expected)
     {
         Assert.Equal(expected, WallpaperHost.ShouldRecreateAfterProcessFailure(kind));
+    }
+
+    [Theory]
+    [InlineData(CoreWebView2ProcessFailedKind.RenderProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.FrameRenderProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.BrowserProcessExited, false)]
+    [InlineData(CoreWebView2ProcessFailedKind.GpuProcessExited, false)]
+    public void ShouldReloadAfterProcessFailure_RendererOnly(
+        CoreWebView2ProcessFailedKind kind,
+        bool expected)
+    {
+        Assert.Equal(expected, WallpaperHost.ShouldReloadAfterProcessFailure(kind));
+    }
+
+    [Fact]
+    public void CreateWebViewEnvironmentOptions_KeepsWallpaperPlayingBehindDesktop()
+    {
+        var args = WallpaperHost.CreateWebViewEnvironmentOptions().AdditionalBrowserArguments;
+        Assert.Contains("--autoplay-policy=no-user-gesture-required", args, StringComparison.Ordinal);
+        Assert.Contains("--disable-features=CalculateNativeWinOcclusion", args, StringComparison.Ordinal);
     }
 }

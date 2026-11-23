@@ -454,7 +454,7 @@ public sealed class DesktopWallpaper : IDisposable
             new IntPtr(0xD),
             new IntPtr(0x1),
             SmtoNormal,
-            1000,
+            300,
             out _);
 
         _ = SendMessageTimeout(
@@ -463,7 +463,7 @@ public sealed class DesktopWallpaper : IDisposable
             IntPtr.Zero,
             IntPtr.Zero,
             SmtoNormal,
-            1000,
+            300,
             out _);
     }
 

@@ -22,6 +22,9 @@ public partial class WallpaperHost : Window
     private int _processFailureCount;
     private int _consecutiveNavFailures;
 
+    /// <summary>0 = none, 1 = reload in place, 2 = recreate the control. Never downgraded.</summary>
+    private int _pendingRecovery;
+
     /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
 
@@ -149,7 +152,10 @@ public partial class WallpaperHost : Window
                 "WebView2");
             System.IO.Directory.CreateDirectory(userData);
 
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
+            var environment = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: null,
+                userDataFolder: userData,
+                options: CreateWebViewEnvironmentOptions());
             await WebView.EnsureCoreWebView2Async(environment);
 
             lock (_gate)
@@ -241,14 +247,14 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        if (!ShouldRecreateAfterProcessFailure(args.ProcessFailedKind))
+        var kind = args.ProcessFailedKind;
+        if (!ShouldRecoverAfterProcessFailure(kind))
         {
-            AppLog.Info(
-                $"WebView2 process event left to the runtime: {args.ProcessFailedKind}");
+            AppLog.Info($"WebView2 process event left to the runtime: {kind}");
             return;
         }
 
-        AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
+        AppLog.Error($"WebView2 process failed: {kind}");
 
         _ = Dispatcher.InvokeAsync(() =>
         {
@@ -264,6 +270,9 @@ public partial class WallpaperHost : Window
                 return;
             }
 
+            // Record only when this failure will actually be recovered, so a give-up cannot
+            // leave a stale recreate request for the next signal.
+            NotePendingRecovery(kind);
             AppLog.Warn("Signaling App to recover WebView2 under nav lock.");
             WebViewNeedsReload?.Invoke(this, EventArgs.Empty);
         });
@@ -366,12 +375,53 @@ public partial class WallpaperHost : Window
             or CoreWebView2WebErrorStatus.OperationCanceled);
 
     /// <summary>
-    /// GPU and utility process exits are recovered by WebView2. Recreate only when the browser or renderer is gone.
+    /// Browser arguments for a window that sits behind the desktop.
+    /// Muted autoplay still needs an explicit policy, and Chromium's occlusion tracker
+    /// treats a WorkerW child as covered and throttles or pauses the video.
+    /// </summary>
+    internal static CoreWebView2EnvironmentOptions CreateWebViewEnvironmentOptions() =>
+        new()
+        {
+            AdditionalBrowserArguments =
+                "--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion"
+        };
+
+    /// <summary>
+    /// The browser process exiting leaves the control unusable. Renderer exits can reload on the same control.
+    /// A second environment on the same user-data folder fails while the browser process is still alive.
     /// </summary>
     internal static bool ShouldRecreateAfterProcessFailure(CoreWebView2ProcessFailedKind kind) =>
-        kind is CoreWebView2ProcessFailedKind.BrowserProcessExited
-            or CoreWebView2ProcessFailedKind.RenderProcessExited
+        kind is CoreWebView2ProcessFailedKind.BrowserProcessExited;
+
+    internal static bool ShouldReloadAfterProcessFailure(CoreWebView2ProcessFailedKind kind) =>
+        kind is CoreWebView2ProcessFailedKind.RenderProcessExited
             or CoreWebView2ProcessFailedKind.FrameRenderProcessExited;
+
+    internal static bool ShouldRecoverAfterProcessFailure(CoreWebView2ProcessFailedKind kind) =>
+        ShouldRecreateAfterProcessFailure(kind) || ShouldReloadAfterProcessFailure(kind);
+
+    private void NotePendingRecovery(CoreWebView2ProcessFailedKind kind)
+    {
+        var level = ShouldRecreateAfterProcessFailure(kind) ? 2 : 1;
+        int current;
+        do
+        {
+            current = Volatile.Read(ref _pendingRecovery);
+            if (current >= level)
+            {
+                return;
+            }
+        }
+        while (Interlocked.CompareExchange(ref _pendingRecovery, level, current) != current);
+    }
+
+    /// <summary>Takes the coalesced recovery request. A recreate is never downgraded to a reload.</summary>
+    internal bool TryConsumeRecoveryRequest(out bool recreateControl)
+    {
+        var level = Interlocked.Exchange(ref _pendingRecovery, 0);
+        recreateControl = level >= 2;
+        return level > 0;
+    }
 
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
@@ -427,6 +477,7 @@ public partial class WallpaperHost : Window
             }
 
             _consecutiveNavFailures = 0;
+            _processFailureCount = 0;
         }
 
         AppLog.Info("WebView2 navigation completed; applying mute/pause preferences.");
@@ -517,11 +568,12 @@ public partial class WallpaperHost : Window
             {
                 _navigationGeneration++;
                 _lastNavigatedUrl = url;
-                _processFailureCount = 0;
-                // Automatic retries must keep the streak so a dead URL cannot loop forever.
+                // Automatic retries and crash recovery must keep their streaks.
+                // A successful NavigationCompleted clears both.
                 if (resetFailureBudget)
                 {
                     _consecutiveNavFailures = 0;
+                    _processFailureCount = 0;
                 }
 
                 ApplyOutputMute(muted);

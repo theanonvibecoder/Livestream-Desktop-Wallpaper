@@ -110,7 +110,7 @@ public sealed class TrayIconService : IDisposable
         _paused = paused;
         var name = string.IsNullOrWhiteSpace(streamName) ? "Custom YouTube URL" : streamName.Trim();
         _statusText = name;
-        _statusItem.Text = paused ? $"Paused: {name}" : $"Playing: {name}";
+        _statusItem.Text = paused ? $"Paused: {EscapeMenuText(name)}" : $"Playing: {EscapeMenuText(name)}";
         ApplyMutePauseLabels();
         _notifyIcon.Text = BuildTooltip();
     }
@@ -151,11 +151,12 @@ public sealed class TrayIconService : IDisposable
 
         foreach (var category in categories.Where(c => c.FamilyFriendly))
         {
-            var categoryItem = new ToolStripMenuItem(category.Name);
+            var categoryItem = new ToolStripMenuItem(EscapeMenuText(category.Name));
             foreach (var stream in category.Streams)
             {
                 var isSelected = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
-                var item = new ToolStripMenuItem(isSelected ? $"{stream.Name}  (current)" : stream.Name)
+                var label = isSelected ? $"{stream.Name}  (current)" : stream.Name;
+                var item = new ToolStripMenuItem(EscapeMenuText(label))
                 {
                     Checked = isSelected,
                     Tag = stream,
@@ -266,6 +267,10 @@ public sealed class TrayIconService : IDisposable
         _pauseItem.Text = _paused ? "Resume playback" : "Pause playback";
         _pauseItem.ToolTipText = "Best-effort only — some YouTube embeds ignore pause.";
     }
+
+    /// <summary>ToolStrip mnemonics treat a single ampersand as an access key and hide it.</summary>
+    internal static string EscapeMenuText(string text) =>
+        text.Replace("&", "&&", StringComparison.Ordinal);
 
     private string BuildTooltip()
     {
