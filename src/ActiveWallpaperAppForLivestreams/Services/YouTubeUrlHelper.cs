@@ -39,7 +39,8 @@ public static partial class YouTubeUrlHelper
         bool muted,
         string? channelIdHint,
         out EmbedTarget target,
-        out string error)
+        out string error,
+        bool paused = false)
     {
         target = default;
         error = string.Empty;
@@ -56,10 +57,12 @@ public static partial class YouTubeUrlHelper
         }
 
         var mute = muted ? "1" : "0";
+        // A saved pause must not autoplay. The in-page pause script is best-effort and often loses to autoplay=1.
+        var autoplay = paused ? "0" : "1";
         // Do not set origin= here. This WebView loads the embed as the top-level document,
         // and a mismatched origin makes YouTube refuse playback.
         var common =
-            $"autoplay=1&mute={mute}&controls=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1";
+            $"autoplay={autoplay}&mute={mute}&controls=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1";
 
         if (TryExtractVideoId(uri, out var videoId))
         {
@@ -106,7 +109,7 @@ public static partial class YouTubeUrlHelper
         if (channelLive)
         {
             target = new EmbedTarget(
-                BuildLivePageUrl(uri, muted),
+                BuildLivePageUrl(uri, muted, paused),
                 IsOfficialEmbed: false,
                 Kind: "channel-live-page");
             return true;
@@ -271,7 +274,7 @@ public static partial class YouTubeUrlHelper
         return true;
     }
 
-    private static string BuildLivePageUrl(Uri uri, bool muted)
+    private static string BuildLivePageUrl(Uri uri, bool muted, bool paused)
     {
         var builder = new UriBuilder(uri)
         {
@@ -281,6 +284,7 @@ public static partial class YouTubeUrlHelper
         };
 
         var mute = muted ? "1" : "0";
+        var autoplay = paused ? "0" : "1";
         var parts = new List<string>();
         if (!string.IsNullOrEmpty(uri.Query))
         {
@@ -296,7 +300,7 @@ public static partial class YouTubeUrlHelper
             }
         }
 
-        parts.Add("autoplay=1");
+        parts.Add($"autoplay={autoplay}");
         parts.Add($"mute={mute}");
         builder.Query = string.Join('&', parts);
         return builder.Uri.ToString();

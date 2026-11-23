@@ -70,6 +70,32 @@ public class YouTubeUrlHelperTests
             out _));
     }
 
+    [Theory]
+    [InlineData(false, "autoplay=1")]
+    [InlineData(true, "autoplay=0")]
+    public void TryResolve_AutoplayFollowsPaused(bool paused, string expected)
+    {
+        Assert.True(YouTubeUrlHelper.TryResolve(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            muted: true,
+            channelIdHint: null,
+            out var embed,
+            out var embedError,
+            paused: paused), embedError);
+        Assert.Contains(expected, embed.Url, StringComparison.Ordinal);
+        Assert.DoesNotContain(paused ? "autoplay=1" : "autoplay=0", embed.Url, StringComparison.Ordinal);
+
+        Assert.True(YouTubeUrlHelper.TryResolve(
+            "https://www.youtube.com/@dustupstexas/live",
+            muted: true,
+            channelIdHint: null,
+            out var live,
+            out var liveError,
+            paused: paused), liveError);
+        Assert.Contains(expected, live.Url, StringComparison.Ordinal);
+        Assert.DoesNotContain(paused ? "autoplay=1" : "autoplay=0", live.Url, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TryResolve_HandleLiveWithoutChannelId_FallsBackToLivePage()
     {

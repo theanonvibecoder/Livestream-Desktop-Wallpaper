@@ -27,6 +27,7 @@ public sealed class DesktopWallpaper : IDisposable
     private bool _disposed;
     private int _consecutiveFailures;
     private DateTime _nextRetryUtc = DateTime.MinValue;
+    private bool _inPosition;
     private static DateTime _lastWorkerSpawnUtc = DateTime.MinValue;
     private static IntPtr _lastSpawnedProgman = IntPtr.Zero;
     private static int _passClicks;
@@ -76,6 +77,7 @@ public sealed class DesktopWallpaper : IDisposable
             Interval = TimeSpan.FromSeconds(8)
         };
         _healthTimer.Tick += _healthTick;
+        _window.DpiChanged += OnWindowDpiChanged;
     }
 
     public bool IsAttached
@@ -260,64 +262,103 @@ public sealed class DesktopWallpaper : IDisposable
 
     public void PositionOverPrimaryMonitor(bool? attached = null)
     {
-        if (_disposed)
+        if (_disposed || _inPosition)
         {
             return;
         }
 
-        var isAttached = attached ?? IsAttached;
-        var screen = System.Windows.Forms.Screen.PrimaryScreen
-                     ?? System.Windows.Forms.Screen.AllScreens.FirstOrDefault();
-        if (screen is null)
+        _inPosition = true;
+        try
         {
-            AppLog.Warn("No screen information available for wallpaper sizing.");
-            return;
-        }
+            var isAttached = attached ?? IsAttached;
+            var screen = System.Windows.Forms.Screen.PrimaryScreen
+                         ?? System.Windows.Forms.Screen.AllScreens.FirstOrDefault();
+            if (screen is null)
+            {
+                AppLog.Warn("No screen information available for wallpaper sizing.");
+                return;
+            }
 
-        var bounds = screen.Bounds;
-        _window.WindowState = WindowState.Normal;
+            var bounds = screen.Bounds;
+            _window.WindowState = WindowState.Normal;
 
-        if (_hwnd == IntPtr.Zero)
-        {
-            var helper = new WindowInteropHelper(_window);
-            helper.EnsureHandle();
-            _hwnd = helper.Handle;
-        }
+            if (_hwnd == IntPtr.Zero)
+            {
+                var helper = new WindowInteropHelper(_window);
+                helper.EnsureHandle();
+                _hwnd = helper.Handle;
+            }
 
-        if (_hwnd == IntPtr.Zero || _disposed)
-        {
-            return;
-        }
+            if (_hwnd == IntPtr.Zero || _disposed)
+            {
+                return;
+            }
 
-        // MoveWindow uses physical pixels. WPF Left/Top/Width/Height are DIPs — convert via window DPI.
-        // When parented to WorkerW, coordinates are relative to the virtual desktop, not the primary origin.
-        var scale = GetDpiScale(_hwnd);
-        var virtualScreen = System.Windows.Forms.SystemInformation.VirtualScreen;
-        if (isAttached)
-        {
-            var x = bounds.Left - virtualScreen.Left;
-            var y = bounds.Top - virtualScreen.Top;
-            _window.Left = x / scale;
-            _window.Top = y / scale;
-            _window.Width = bounds.Width / scale;
-            _window.Height = bounds.Height / scale;
-            ApplyClickThrough(_hwnd, enabled: false);
-            MoveWindow(_hwnd, x, y, bounds.Width, bounds.Height, true);
-            if (x != 0 || y != 0)
+            // MoveWindow uses physical pixels. WPF Left/Top/Width/Height are DIPs.
+            // Use the primary monitor's DPI, not the window's current monitor: PerMonitorV2
+            // reports the DPI of wherever the HWND is now, which is wrong before the move.
+            // When parented to WorkerW, coordinates are relative to the virtual desktop, not the primary origin.
+            var virtualScreen = System.Windows.Forms.SystemInformation.VirtualScreen;
+            var origin = WallpaperPixelOrigin(
+                bounds.Left,
+                bounds.Top,
+                virtualScreen.Left,
+                virtualScreen.Top,
+                isAttached);
+            var scale = DpiScaleForMonitorPoint(
+                bounds.Left + Math.Max(bounds.Width, 1) / 2,
+                bounds.Top + Math.Max(bounds.Height, 1) / 2,
+                _hwnd);
+            _window.Left = DipsFromPhysical(origin.X, scale);
+            _window.Top = DipsFromPhysical(origin.Y, scale);
+            _window.Width = DipsFromPhysical(bounds.Width, scale);
+            _window.Height = DipsFromPhysical(bounds.Height, scale);
+            ApplyClickThrough(_hwnd, enabled: !isAttached);
+            MoveWindow(_hwnd, origin.X, origin.Y, bounds.Width, bounds.Height, true);
+            if (isAttached && (origin.X != 0 || origin.Y != 0))
             {
                 AppLog.Info(
-                    $"Wallpaper placed on primary at virtual offset ({x},{y}), size {bounds.Width}x{bounds.Height}.");
+                    $"Wallpaper placed on primary at virtual offset ({origin.X},{origin.Y}), size {bounds.Width}x{bounds.Height}.");
             }
         }
-        else
+        finally
         {
-            _window.Left = bounds.Left / scale;
-            _window.Top = bounds.Top / scale;
-            _window.Width = bounds.Width / scale;
-            _window.Height = bounds.Height / scale;
-            // Top-level fallback sits above the desktop; make it click-through so icons stay usable.
-            ApplyClickThrough(_hwnd, enabled: true);
-            MoveWindow(_hwnd, bounds.Left, bounds.Top, bounds.Width, bounds.Height, true);
+            _inPosition = false;
+        }
+    }
+
+    /// <summary>
+    /// Attached placement is parent-relative to the virtual desktop. Top-level placement is screen coordinates.
+    /// </summary>
+    internal static (int X, int Y) WallpaperPixelOrigin(
+        int boundsLeft,
+        int boundsTop,
+        int virtualLeft,
+        int virtualTop,
+        bool attached) =>
+        attached
+            ? (boundsLeft - virtualLeft, boundsTop - virtualTop)
+            : (boundsLeft, boundsTop);
+
+    internal static double DipsFromPhysical(int pixels, double dpiScale) =>
+        pixels / (dpiScale > 0 ? dpiScale : 1.0);
+
+    internal static double ScaleFromDpi(uint dpi) => dpi >= 96 ? dpi / 96.0 : 1.0;
+
+    private void OnWindowDpiChanged(object sender, System.Windows.DpiChangedEventArgs e)
+    {
+        if (_disposed || _inPosition)
+        {
+            return;
+        }
+
+        try
+        {
+            PositionOverPrimaryMonitor();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"DPI change reposition failed: {ex.Message}");
         }
     }
 
@@ -525,14 +566,33 @@ public sealed class DesktopWallpaper : IDisposable
         }
     }
 
+    private static double DpiScaleForMonitorPoint(int x, int y, IntPtr fallbackHwnd)
+    {
+        try
+        {
+            var monitor = MonitorFromPoint(new PointNative(x, y), MonitorDefaultToNearest);
+            if (monitor != IntPtr.Zero
+                && GetDpiForMonitor(monitor, DpiEffective, out var dpiX, out _) == 0)
+            {
+                return ScaleFromDpi(dpiX);
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // shcore.dll is present from Windows 8.1 on. Fall back to the window DPI.
+        }
+
+        return GetDpiScale(fallbackHwnd);
+    }
+
     private static double GetDpiScale(IntPtr hwnd)
     {
         try
         {
             var dpi = GetDpiForWindow(hwnd);
-            if (dpi > 0)
+            if (dpi >= 96)
             {
-                return dpi / 96.0;
+                return ScaleFromDpi(dpi);
             }
         }
         catch
@@ -551,6 +611,15 @@ public sealed class DesktopWallpaper : IDisposable
         }
 
         _disposed = true;
+        try
+        {
+            _window.DpiChanged -= OnWindowDpiChanged;
+        }
+        catch
+        {
+            // ignore
+        }
+
         try
         {
             RemoveClickThroughHooks();
@@ -795,6 +864,28 @@ public sealed class DesktopWallpaper : IDisposable
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(PointNative pt, uint dwFlags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    private const uint MonitorDefaultToNearest = 2;
+    private const int DpiEffective = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct PointNative
+    {
+        public readonly int X;
+        public readonly int Y;
+
+        public PointNative(int x, int y)
+        {
+            X = x;
+            Y = y;
+        }
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SendMessageTimeout(

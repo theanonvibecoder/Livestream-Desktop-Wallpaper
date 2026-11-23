@@ -330,7 +330,7 @@ public partial class App : System.Windows.Application
             ? StreamCatalogService.DefaultLiveUrl
             : _settings.LastUrl!;
 
-        if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error))
+        if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error, _settings.Paused))
         {
             AppLog.Warn($"Invalid current URL ({error}); falling back to default Dust Ups Texas live.");
             var fallback = _catalogService?.GetDefaultStream();
@@ -339,7 +339,7 @@ public partial class App : System.Windows.Application
             _settings.SelectedStreamId = fallback?.Id;
             _channelIdHint = fallback?.ChannelId;
             _settingsService.Save(_settings);
-            if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out target, out error))
+            if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out target, out error, _settings.Paused))
             {
                 AppLog.Error($"Default URL also failed to resolve: {error}");
                 return;
