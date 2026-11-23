@@ -138,7 +138,8 @@ public partial class App : System.Windows.Application
                     try
                     {
                         AppLog.Warn("Retrying stream navigation after a WebView2 load failure.");
-                        await NavigateCurrentAsync(force: true);
+                        // Do not reset the failure budget — otherwise a dead URL retries forever.
+                        await NavigateCurrentAsync(force: true, resetFailureBudget: false);
                     }
                     finally
                     {
@@ -296,7 +297,7 @@ public partial class App : System.Windows.Application
         });
     }
 
-    private async Task NavigateCurrentAsync(bool force = false)
+    private async Task NavigateCurrentAsync(bool force = false, bool resetFailureBudget = true)
     {
         if (_host is null || _settingsService is null || _quitting)
         {
@@ -306,7 +307,7 @@ public partial class App : System.Windows.Application
         await _navLock.WaitAsync();
         try
         {
-            await NavigateCurrentUnderLockAsync(force);
+            await NavigateCurrentUnderLockAsync(force, resetFailureBudget);
         }
         finally
         {
@@ -314,7 +315,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private async Task NavigateCurrentUnderLockAsync(bool force)
+    private async Task NavigateCurrentUnderLockAsync(bool force, bool resetFailureBudget = true)
     {
         if (_host is null || _settingsService is null || _quitting)
         {
@@ -348,7 +349,7 @@ public partial class App : System.Windows.Application
         }
 
         AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
-        await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force);
+        await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force, resetFailureBudget);
     }
 
     private async Task RecoverWebViewAndReloadAsync()
@@ -396,13 +397,16 @@ public partial class App : System.Windows.Application
                 ShowActivated = true
             };
 
-            if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ConfirmedUrl))
+            var acceptedDialog = dialog.ShowDialog() == true;
+            var confirmed = dialog.ConfirmedUrl?.Trim() ?? string.Empty;
+            // Quit can close the dialog from inside ShowDialog's nested pump.
+            if (_quitting || !acceptedDialog || confirmed.Length == 0)
             {
                 _host?.YieldFocusToDesktop();
                 return;
             }
 
-            if (!YouTubeUrlHelper.TryResolve(dialog.ConfirmedUrl, _settings.Muted, null, out _, out var error))
+            if (!YouTubeUrlHelper.TryResolve(confirmed, _settings.Muted, null, out _, out var error))
             {
                 // Dialog already validated; this is a defensive re-check — keep feedback in-app log only.
                 AppLog.Warn($"Set URL rejected after dialog: {error}");
@@ -410,7 +414,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            _settings.LastUrl = dialog.ConfirmedUrl.Trim();
+            _settings.LastUrl = confirmed;
             var match = _catalogService?.FindByUrl(_settings.LastUrl);
             _settings.SelectedStreamId = match?.Id;
             _channelIdHint = match?.ChannelId;
@@ -447,13 +451,14 @@ public partial class App : System.Windows.Application
                 ShowActivated = true
             };
 
-            if (dialog.ShowDialog() == true && dialog.SelectedStream is not null)
+            var selected = dialog.ShowDialog() == true ? dialog.SelectedStream : null;
+            if (_quitting || selected is null)
             {
-                await ApplyCatalogStreamAsync(dialog.SelectedStream);
+                _host?.YieldFocusToDesktop();
             }
             else
             {
-                _host?.YieldFocusToDesktop();
+                await ApplyCatalogStreamAsync(selected);
             }
         }
         finally

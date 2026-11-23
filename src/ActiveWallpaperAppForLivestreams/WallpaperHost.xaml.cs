@@ -423,6 +423,7 @@ public partial class WallpaperHost : Window
 
             // Navigation can activate the WebView; yield focus back to the desktop.
             await Dispatcher.InvokeAsync(YieldFocusToDesktop);
+            _ = ReapplyPlayerCommandsLaterAsync(generation);
         }
         catch (ObjectDisposedException)
         {
@@ -434,7 +435,12 @@ public partial class WallpaperHost : Window
         }
     }
 
-    public async Task NavigateAsync(string url, bool muted, bool paused, bool force = false)
+    public async Task NavigateAsync(
+        string url,
+        bool muted,
+        bool paused,
+        bool force = false,
+        bool resetFailureBudget = true)
     {
         if (_disposed)
         {
@@ -476,7 +482,12 @@ public partial class WallpaperHost : Window
                 _navigationGeneration++;
                 _lastNavigatedUrl = url;
                 _processFailureCount = 0;
-                _consecutiveNavFailures = 0;
+                // Automatic retries must keep the streak so a dead URL cannot loop forever.
+                if (resetFailureBudget)
+                {
+                    _consecutiveNavFailures = 0;
+                }
+
                 AppLog.Info($"Navigating WebView2 to {url}");
                 WebView.CoreWebView2.Navigate(url);
             }
@@ -489,6 +500,63 @@ public partial class WallpaperHost : Window
             await SetPausedAsync(paused);
         }
     }
+
+    private async Task ReapplyPlayerCommandsLaterAsync(int generation)
+    {
+        // The <video> element often appears after NavigationCompleted.
+        foreach (var delayMs in new[] { 1200, 3500 })
+        {
+            try
+            {
+                await Task.Delay(delayMs);
+            }
+            catch
+            {
+                return;
+            }
+
+            bool muted;
+            bool paused;
+            lock (_gate)
+            {
+                if (_disposed || generation != _navigationGeneration)
+                {
+                    return;
+                }
+
+                muted = _desiredMuted;
+                paused = _desiredPaused;
+            }
+
+            await SetMutedAsync(muted);
+            if (paused)
+            {
+                await SetPausedAsync(true);
+            }
+        }
+    }
+
+    private static string BuildPlayerCommandScript(string func, string videoJs) =>
+        $$"""
+          (function(){
+            try {
+              {{videoJs}}
+              var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
+              var msg = JSON.stringify({event:'command', func:'{{func}}', args:[]});
+              function send(win) {
+                try { win.postMessage(listen, 'https://www.youtube.com'); } catch (_) {}
+                try { win.postMessage(msg, 'https://www.youtube.com'); } catch (_) {}
+                try { win.postMessage(listen, '*'); } catch (_) {}
+                try { win.postMessage(msg, '*'); } catch (_) {}
+              }
+              send(window);
+              document.querySelectorAll('iframe').forEach(function(f) {
+                if (f.contentWindow) send(f.contentWindow);
+              });
+              return '{{func}}';
+            } catch (e) { return 'error:' + e; }
+          })();
+          """;
 
     public async Task SetMutedAsync(bool muted)
     {
@@ -516,35 +584,14 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        // Official embeds put the player in a cross-origin iframe — parent querySelectorAll('video')
-        // usually finds nothing. YouTube IFrame API expects a JSON string on the iframe.
+        // Official embeds often create <video> late. YouTube ignores commands until a listening handshake.
         var js = muted
-            ? """
-              (function(){
-                try {
-                  document.querySelectorAll('video').forEach(el => { el.muted = true; el.volume = 0; });
-                  var msg = JSON.stringify({event:'command', func:'mute', args:[]});
-                  document.querySelectorAll('iframe').forEach(function(f){
-                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
-                  });
-                  try { window.postMessage(msg, '*'); } catch (_) {}
-                  return 'muted';
-                } catch (e) { return 'error:' + e; }
-              })();
-              """
-            : """
-              (function(){
-                try {
-                  document.querySelectorAll('video').forEach(el => { el.muted = false; });
-                  var msg = JSON.stringify({event:'command', func:'unMute', args:[]});
-                  document.querySelectorAll('iframe').forEach(function(f){
-                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
-                  });
-                  try { window.postMessage(msg, '*'); } catch (_) {}
-                  return 'unmuted';
-                } catch (e) { return 'error:' + e; }
-              })();
-              """;
+            ? BuildPlayerCommandScript(
+                "mute",
+                "document.querySelectorAll('video').forEach(el => { el.muted = true; el.volume = 0; });")
+            : BuildPlayerCommandScript(
+                "unMute",
+                "document.querySelectorAll('video').forEach(el => { el.muted = false; });");
         try
         {
             var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);
@@ -583,32 +630,12 @@ public partial class WallpaperHost : Window
         }
 
         var js = paused
-            ? """
-              (function(){
-                try {
-                  document.querySelectorAll('video').forEach(el => { try { el.pause(); } catch(_){} });
-                  var msg = JSON.stringify({event:'command', func:'pauseVideo', args:[]});
-                  document.querySelectorAll('iframe').forEach(function(f){
-                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
-                  });
-                  try { window.postMessage(msg, '*'); } catch (_) {}
-                  return 'paused';
-                } catch (e) { return 'error:' + e; }
-              })();
-              """
-            : """
-              (function(){
-                try {
-                  document.querySelectorAll('video').forEach(el => { try { el.play(); } catch(_){} });
-                  var msg = JSON.stringify({event:'command', func:'playVideo', args:[]});
-                  document.querySelectorAll('iframe').forEach(function(f){
-                    try { f.contentWindow.postMessage(msg, '*'); } catch (_) {}
-                  });
-                  try { window.postMessage(msg, '*'); } catch (_) {}
-                  return 'resumed';
-                } catch (e) { return 'error:' + e; }
-              })();
-              """;
+            ? BuildPlayerCommandScript(
+                "pauseVideo",
+                "document.querySelectorAll('video').forEach(el => { try { el.pause(); } catch(_){} });")
+            : BuildPlayerCommandScript(
+                "playVideo",
+                "document.querySelectorAll('video').forEach(el => { try { el.play(); } catch(_){} });");
         try
         {
             var result = await WebView.CoreWebView2.ExecuteScriptAsync(js);

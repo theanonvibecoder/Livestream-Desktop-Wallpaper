@@ -18,6 +18,8 @@ public class YouTubeUrlHelperTests
         Assert.Contains($"/embed/{videoId}?", target.Url, StringComparison.Ordinal);
         Assert.Contains("mute=1", target.Url, StringComparison.Ordinal);
         Assert.Contains("autoplay=1", target.Url, StringComparison.Ordinal);
+        Assert.Contains("enablejsapi=1", target.Url, StringComparison.Ordinal);
+        Assert.Contains("origin=", target.Url, StringComparison.Ordinal);
     }
 
     [Fact]
