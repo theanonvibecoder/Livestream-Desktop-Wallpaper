@@ -161,4 +161,15 @@ public class StreamCatalogSanitizeTests
                 out var error),
             error);
     }
+
+    [Theory]
+    [InlineData("https://m.youtube.com/@DustUpsTexas/live?si=abc123", "dustups-texas")]
+    [InlineData("https://youtu.be/deRE0lmDDu4?feature=share", "international-wolf-center-north")]
+    [InlineData("https://www.youtube.com/shorts/OMlf71t2oV0", "monterey-bay-aquarium-jelly")]
+    public void FindByUrl_MatchesAliasAndDropsTracking(string url, string expectedId)
+    {
+        var service = new StreamCatalogService();
+        var found = service.FindByUrl(url);
+        Assert.Equal(expectedId, found?.Id);
+    }
 }

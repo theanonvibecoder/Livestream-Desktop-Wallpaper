@@ -28,6 +28,8 @@ public sealed class DesktopWallpaper : IDisposable
     private int _consecutiveFailures;
     private DateTime _nextRetryUtc = DateTime.MinValue;
     private bool _inPosition;
+    private bool _inAttach;
+    private readonly EventHandler _sourceInitialized;
     private static DateTime _lastWorkerSpawnUtc = DateTime.MinValue;
     private static IntPtr _lastSpawnedProgman = IntPtr.Zero;
     private static int _passClicks;
@@ -78,6 +80,26 @@ public sealed class DesktopWallpaper : IDisposable
         };
         _healthTimer.Tick += _healthTick;
         _window.DpiChanged += OnWindowDpiChanged;
+        // Parent before the first paint. Show() raises this while the HWND exists and before it is visible.
+        _sourceInitialized = OnWindowSourceInitialized;
+        _window.SourceInitialized += _sourceInitialized;
+    }
+
+    private void OnWindowSourceInitialized(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            Attach();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Attach before first paint failed: {ex.Message}");
+        }
     }
 
     public bool IsAttached
@@ -105,6 +127,12 @@ public sealed class DesktopWallpaper : IDisposable
             return false;
         }
 
+        if (_inAttach)
+        {
+            return IsAttached;
+        }
+
+        _inAttach = true;
         try
         {
             var helper = new WindowInteropHelper(_window);
@@ -182,6 +210,10 @@ public sealed class DesktopWallpaper : IDisposable
             NoteFailure();
             StartHealthTimer();
             return false;
+        }
+        finally
+        {
+            _inAttach = false;
         }
     }
 
@@ -614,6 +646,7 @@ public sealed class DesktopWallpaper : IDisposable
         try
         {
             _window.DpiChanged -= OnWindowDpiChanged;
+            _window.SourceInitialized -= _sourceInitialized;
         }
         catch
         {

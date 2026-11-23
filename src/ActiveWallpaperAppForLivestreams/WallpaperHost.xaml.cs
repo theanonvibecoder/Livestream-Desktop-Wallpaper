@@ -33,6 +33,7 @@ public partial class WallpaperHost : Window
     private int _pendingRecovery;
     private int _playerEpoch;
     private readonly SemaphoreSlim _playerApply = new(1, 1);
+    private bool _webviewSuspended;
 
     /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
@@ -918,6 +919,14 @@ public partial class WallpaperHost : Window
         await _playerApply.WaitAsync();
         try
         {
+            lock (_gate)
+            {
+                if (_disposed || _webviewSuspended)
+                {
+                    return;
+                }
+            }
+
             for (var attempt = 0; attempt < 8 && !_disposed; attempt++)
             {
                 if (WebView.CoreWebView2 is null)
@@ -997,8 +1006,34 @@ public partial class WallpaperHost : Window
                 return;
             }
 
-            var ok = await WebView.CoreWebView2.TrySuspendAsync();
-            AppLog.Info($"WebView2 TrySuspendAsync => {ok}");
+            // TrySuspendAsync throws while the controller is visible, so a lock used to leave the livestream decoding.
+            await _playerApply.WaitAsync();
+            try
+            {
+                if (_disposed || WebView.CoreWebView2 is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _webviewSuspended = true;
+                }
+
+                WebView.Visibility = Visibility.Collapsed;
+                if (WebView.CoreWebView2.IsSuspended)
+                {
+                    AppLog.Info("WebView2 already suspended.");
+                    return;
+                }
+
+                var ok = await WebView.CoreWebView2.TrySuspendAsync();
+                AppLog.Info($"WebView2 TrySuspendAsync => {ok}");
+            }
+            finally
+            {
+                _playerApply.Release();
+            }
         }
         catch (ObjectDisposedException)
         {
@@ -1025,8 +1060,28 @@ public partial class WallpaperHost : Window
                 return;
             }
 
-            WebView.CoreWebView2.Resume();
-            AppLog.Info("WebView2 resumed.");
+            await _playerApply.WaitAsync();
+            try
+            {
+                if (_disposed || WebView.CoreWebView2 is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _webviewSuspended = false;
+                }
+
+                WebView.Visibility = Visibility.Visible;
+                WebView.CoreWebView2.Resume();
+                AppLog.Info("WebView2 resumed.");
+            }
+            finally
+            {
+                _playerApply.Release();
+            }
+
             await ApplyPlayerCommandsAsync();
         }
         catch (ObjectDisposedException)

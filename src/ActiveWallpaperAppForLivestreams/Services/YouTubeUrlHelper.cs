@@ -120,6 +120,37 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
+    /// Identity used to match a pasted or saved URL to a catalog stream.
+    /// Host aliases, tracking query params, and a bare channel home do not change the stream.
+    /// Video ids keep their case.
+    /// </summary>
+    internal static string? CanonicalStreamKey(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return null;
+        }
+
+        if (!TryNormalizeYouTubeUri(input, out var uri, out _))
+        {
+            return null;
+        }
+
+        if (TryExtractVideoId(uri, out var videoId))
+        {
+            return "https://youtube.com/watch?v=" + videoId;
+        }
+
+        var host = CanonicalYouTubeHost(uri.Host);
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(CanonicalPathSegment)
+            .ToArray();
+        var path = ChannelPathForMatch(segments);
+        var query = CanonicalIdentityQuery(uri.Query);
+        return $"https://{host}{path}{query}";
+    }
+
+    /// <summary>
     /// Allowlist for WebView2 navigations (playback + blank). Rejects file/javascript and unrelated hosts.
     /// </summary>
     public static bool IsAllowedWebViewNavigation(string? uriString)
@@ -317,6 +348,58 @@ public static partial class YouTubeUrlHelper
         }
 
         return null;
+    }
+
+    private static string CanonicalYouTubeHost(string host)
+    {
+        host = host.ToLowerInvariant();
+        if (host.StartsWith("www.", StringComparison.Ordinal))
+        {
+            host = host[4..];
+        }
+
+        return host is "m.youtube.com" or "music.youtube.com" or "youtube-nocookie.com"
+            ? "youtube.com"
+            : host;
+    }
+
+    private static string CanonicalPathSegment(string segment)
+    {
+        if (IsPlayableVideoId(segment) || IsValidChannelId(segment))
+        {
+            return segment;
+        }
+
+        return segment.ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// A channel root and that channel's /live URL are the same wallpaper target.
+    /// </summary>
+    private static string ChannelPathForMatch(string[] segments)
+    {
+        if (segments.Length == 0)
+        {
+            return "/";
+        }
+
+        var path = "/" + string.Join('/', segments);
+        var alreadyLive = string.Equals(segments[^1], "live", StringComparison.Ordinal);
+        var channelRoot = segments.Length == 1 && segments[0].StartsWith('@')
+            || (segments.Length == 2 && segments[0] is "c" or "user")
+            || (segments.Length == 2 && segments[0] == "channel" && IsValidChannelId(segments[1]));
+        if (!alreadyLive && channelRoot)
+        {
+            path += "/live";
+        }
+
+        return path.Length > 1 ? path.TrimEnd('/') : path;
+    }
+
+    private static string CanonicalIdentityQuery(string query)
+    {
+        var channel = GetQueryValue(query, "channel");
+        return IsValidChannelId(channel) ? "?channel=" + channel : string.Empty;
     }
 
     private static bool IsYouTubeHost(string host)

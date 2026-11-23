@@ -151,9 +151,9 @@ public partial class App : System.Windows.Application
                     }
                 });
             };
-            _host.Show();
-
+            // Construct before Show so SourceInitialized can parent the HWND before the first paint.
             _desktop = new DesktopWallpaper(_host);
+            _host.Show();
             var attached = _desktop.Attach();
             AppLog.Info(attached
                 ? "Wallpaper window attached behind desktop icons."
@@ -171,7 +171,7 @@ public partial class App : System.Windows.Application
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
             _tray.ReloadRequested += (_, _) => QueueUi(ReloadAsync);
-            _tray.QuitRequested += (_, _) => QueueUi(QuitAsync);
+            _tray.QuitRequested += (_, _) => QueueUi(QuitAsync, isQuit: true);
 
             await NavigateCurrentAsync(force: true);
             _host?.YieldFocusToDesktop();
@@ -215,12 +215,22 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void QueueUi(Func<Task> action)
+    /// <summary>Quit must still run while a dialog is open. Every other tray action would nest inside ShowDialog.</summary>
+    internal static bool ShouldAcceptTrayAction(bool dialogOpen, bool isQuit) =>
+        isQuit || !dialogOpen;
+
+    private void QueueUi(Func<Task> action, bool isQuit = false)
     {
         _ = Dispatcher.InvokeAsync(async () =>
         {
             if (_quitting)
             {
+                return;
+            }
+
+            if (!ShouldAcceptTrayAction(Volatile.Read(ref _dialogOpen) != 0, isQuit))
+            {
+                AppLog.Info("Ignoring a tray action while a dialog is open.");
                 return;
             }
 

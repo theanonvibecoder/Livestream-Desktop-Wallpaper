@@ -138,4 +138,31 @@ public class YouTubeUrlHelperTests
     {
         Assert.Equal(expected, YouTubeUrlHelper.IsAllowedWebViewNavigation(uri));
     }
+
+    [Theory]
+    [InlineData("https://www.youtube.com/@dustupstexas/live")]
+    [InlineData("https://m.youtube.com/@DustUpsTexas/live?si=abc123")]
+    [InlineData("https://youtube.com/@dustupstexas")]
+    [InlineData("https://www.youtube.com/@dustupstexas/live/")]
+    public void CanonicalStreamKey_TreatsChannelLiveAliasesAsOneStream(string input)
+    {
+        Assert.Equal(
+            "https://youtube.com/@dustupstexas/live",
+            YouTubeUrlHelper.CanonicalStreamKey(input));
+    }
+
+    [Fact]
+    public void CanonicalStreamKey_VideoIdIgnoresHostAndTrackingButKeepsCase()
+    {
+        const string id = "deRE0lmDDu4";
+        Assert.Equal(
+            "https://youtube.com/watch?v=" + id,
+            YouTubeUrlHelper.CanonicalStreamKey("https://youtu.be/" + id + "?feature=share"));
+        Assert.Equal(
+            "https://youtube.com/watch?v=" + id,
+            YouTubeUrlHelper.CanonicalStreamKey("https://m.youtube.com/watch?v=" + id + "&si=zzz"));
+        Assert.NotEqual(
+            YouTubeUrlHelper.CanonicalStreamKey("https://youtu.be/" + id),
+            YouTubeUrlHelper.CanonicalStreamKey("https://youtu.be/" + id.ToLowerInvariant()));
+    }
 }
