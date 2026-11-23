@@ -34,8 +34,20 @@ public partial class App : System.Windows.Application
 
         try
         {
-            _instanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
-            if (!createdNew)
+            _instanceMutex = new Mutex(initiallyOwned: false, SingleInstanceMutexName, out _);
+            var ownsInstance = false;
+            try
+            {
+                ownsInstance = _instanceMutex.WaitOne(0);
+            }
+            catch (AbandonedMutexException)
+            {
+                // Previous process crashed without releasing — we now own the mutex.
+                ownsInstance = true;
+                AppLog.Warn("Previous instance left an abandoned single-instance mutex; taking ownership.");
+            }
+
+            if (!ownsInstance)
             {
                 AppLog.Warn("Another instance is already running; exiting this launch.");
                 try
@@ -86,7 +98,7 @@ public partial class App : System.Windows.Application
             {
                 ShowActivated = false
             };
-            _host.WebViewNeedsReload += (_, _) => QueueUi(ReloadAsync);
+            _host.WebViewNeedsReload += (_, _) => QueueUi(RecoverWebViewAndReloadAsync);
             _host.Show();
 
             _desktop = new DesktopWallpaper(_host);
@@ -102,7 +114,7 @@ public partial class App : System.Windows.Application
             _tray.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId);
             RefreshTrayStatus();
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
-            _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPicker);
+            _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPickerAsync);
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
@@ -237,39 +249,69 @@ public partial class App : System.Windows.Application
         await _navLock.WaitAsync();
         try
         {
-            if (_host is null || _quitting)
+            await NavigateCurrentUnderLockAsync(force);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
+    }
+
+    private async Task NavigateCurrentUnderLockAsync(bool force)
+    {
+        if (_host is null || _settingsService is null || _quitting)
+        {
+            return;
+        }
+
+        var url = string.IsNullOrWhiteSpace(_settings.LastUrl)
+            ? StreamCatalogService.DefaultLiveUrl
+            : _settings.LastUrl!;
+
+        if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error))
+        {
+            AppLog.Warn($"Invalid current URL ({error}); falling back to default Dust Ups Texas live.");
+            var fallback = _catalogService?.GetDefaultStream();
+            url = fallback?.Url ?? StreamCatalogService.DefaultLiveUrl;
+            _settings.LastUrl = url;
+            _settings.SelectedStreamId = fallback?.Id;
+            _channelIdHint = fallback?.ChannelId;
+            _settingsService.Save(_settings);
+            if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out target, out error))
+            {
+                AppLog.Error($"Default URL also failed to resolve: {error}");
+                return;
+            }
+        }
+
+        if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(target.Url))
+        {
+            AppLog.Error($"Resolved target failed WebView allowlist: {target.Url}");
+            return;
+        }
+
+        AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
+        await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force);
+    }
+
+    private async Task RecoverWebViewAndReloadAsync()
+    {
+        if (_quitting || _host is null)
+        {
+            return;
+        }
+
+        await _navLock.WaitAsync();
+        try
+        {
+            if (_quitting || _host is null)
             {
                 return;
             }
 
-            var url = string.IsNullOrWhiteSpace(_settings.LastUrl)
-                ? StreamCatalogService.DefaultLiveUrl
-                : _settings.LastUrl!;
-
-            if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error))
-            {
-                AppLog.Warn($"Invalid current URL ({error}); falling back to default Dust Ups Texas live.");
-                var fallback = _catalogService?.GetDefaultStream();
-                url = fallback?.Url ?? StreamCatalogService.DefaultLiveUrl;
-                _settings.LastUrl = url;
-                _settings.SelectedStreamId = fallback?.Id;
-                _channelIdHint = fallback?.ChannelId;
-                _settingsService.Save(_settings);
-                if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out target, out error))
-                {
-                    AppLog.Error($"Default URL also failed to resolve: {error}");
-                    return;
-                }
-            }
-
-            if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(target.Url))
-            {
-                AppLog.Error($"Resolved target failed WebView allowlist: {target.Url}");
-                return;
-            }
-
-            AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
-            await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force);
+            AppLog.Warn("Recovering WebView2 under nav lock, then reloading stream.");
+            await _host.RecoverAfterProcessFailureAsync();
+            await NavigateCurrentUnderLockAsync(force: true);
         }
         finally
         {
@@ -315,7 +357,7 @@ public partial class App : System.Windows.Application
         _host?.YieldFocusToDesktop();
     }
 
-    private void ShowCatalogPicker()
+    private async Task ShowCatalogPickerAsync()
     {
         if (_catalogService is null || _quitting)
         {
@@ -329,7 +371,7 @@ public partial class App : System.Windows.Application
 
         if (dialog.ShowDialog() == true && dialog.SelectedStream is not null)
         {
-            _ = ApplyCatalogStreamAsync(dialog.SelectedStream);
+            await ApplyCatalogStreamAsync(dialog.SelectedStream);
         }
         else
         {
@@ -374,8 +416,22 @@ public partial class App : System.Windows.Application
         _settings.Muted = !_settings.Muted;
         _settingsService?.Save(_settings);
         RefreshTrayStatus();
-        await _host.SetMutedAsync(_settings.Muted);
-        _host.YieldFocusToDesktop();
+
+        await _navLock.WaitAsync();
+        try
+        {
+            if (_quitting || _host is null)
+            {
+                return;
+            }
+
+            await _host.SetMutedAsync(_settings.Muted);
+            _host.YieldFocusToDesktop();
+        }
+        finally
+        {
+            _navLock.Release();
+        }
     }
 
     private async Task TogglePauseAsync()
@@ -388,7 +444,21 @@ public partial class App : System.Windows.Application
         _settings.Paused = !_settings.Paused;
         _settingsService?.Save(_settings);
         RefreshTrayStatus();
-        await _host.SetPausedAsync(_settings.Paused);
+
+        await _navLock.WaitAsync();
+        try
+        {
+            if (_quitting || _host is null)
+            {
+                return;
+            }
+
+            await _host.SetPausedAsync(_settings.Paused);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
     }
 
     private void RefreshTrayStatus()

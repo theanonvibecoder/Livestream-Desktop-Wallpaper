@@ -14,6 +14,8 @@ public sealed class DesktopWallpaper : IDisposable
     private const int GwlExStyle = -20;
     private const int WsExNoActivate = 0x08000000;
     private const int WsExToolWindow = 0x00000080;
+    private const int WsExTransparent = 0x00000020;
+    private const int WsExLayered = 0x00080000;
 
     private readonly Window _window;
     private readonly System.Windows.Threading.DispatcherTimer _healthTimer;
@@ -209,6 +211,7 @@ public sealed class DesktopWallpaper : IDisposable
             _window.Top = 0;
             _window.Width = bounds.Width / scale;
             _window.Height = bounds.Height / scale;
+            ApplyClickThrough(_hwnd, enabled: false);
             MoveWindow(_hwnd, 0, 0, bounds.Width, bounds.Height, true);
         }
         else
@@ -217,7 +220,35 @@ public sealed class DesktopWallpaper : IDisposable
             _window.Top = bounds.Top / scale;
             _window.Width = bounds.Width / scale;
             _window.Height = bounds.Height / scale;
+            // Top-level fallback sits above the desktop; make it click-through so icons stay usable.
+            ApplyClickThrough(_hwnd, enabled: true);
             MoveWindow(_hwnd, bounds.Left, bounds.Top, bounds.Width, bounds.Height, true);
+        }
+    }
+
+    private static void ApplyClickThrough(IntPtr hwnd, bool enabled)
+    {
+        try
+        {
+            var ex = GetWindowLong(hwnd, GwlExStyle);
+            if (enabled)
+            {
+                _ = SetWindowLong(
+                    hwnd,
+                    GwlExStyle,
+                    ex | WsExLayered | WsExTransparent | WsExNoActivate | WsExToolWindow);
+            }
+            else
+            {
+                _ = SetWindowLong(
+                    hwnd,
+                    GwlExStyle,
+                    (ex | WsExNoActivate | WsExToolWindow) & ~WsExTransparent);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not apply click-through styles: {ex.Message}");
         }
     }
 

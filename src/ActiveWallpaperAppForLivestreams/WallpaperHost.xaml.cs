@@ -21,7 +21,7 @@ public partial class WallpaperHost : Window
     private EventHandler<CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
     private int _processFailureCount;
 
-    /// <summary>Raised on the UI thread after a WebView2 process failure when recovery was attempted.</summary>
+    /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
 
     public WallpaperHost()
@@ -233,7 +233,7 @@ public partial class WallpaperHost : Window
             return;
         }
 
-        _ = Dispatcher.InvokeAsync(async () =>
+        _ = Dispatcher.InvokeAsync(() =>
         {
             if (_disposed)
             {
@@ -247,17 +247,21 @@ public partial class WallpaperHost : Window
                 return;
             }
 
-            AppLog.Warn("Attempting WebView2 recovery after process failure.");
-            try
-            {
-                await RecreateWebViewControlAsync();
-                WebViewNeedsReload?.Invoke(this, EventArgs.Empty);
-            }
-            catch (Exception ex)
-            {
-                AppLog.Error("WebView2 recovery failed.", ex);
-            }
+            AppLog.Warn("Signaling App to recover WebView2 under nav lock.");
+            WebViewNeedsReload?.Invoke(this, EventArgs.Empty);
         });
+    }
+
+    /// <summary>Recreate the WebView2 control after a process failure. Caller must serialize with navigation.</summary>
+    public async Task RecoverAfterProcessFailureAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        AppLog.Warn("Recreating WebView2 control after process failure.");
+        await RecreateWebViewControlAsync();
     }
 
     private async Task RecreateWebViewControlAsync()
@@ -294,6 +298,11 @@ public partial class WallpaperHost : Window
             // Core may already be dead.
         }
 
+        if (_disposed)
+        {
+            return;
+        }
+
         var parent = WebView.Parent as System.Windows.Controls.Panel
                      ?? throw new InvalidOperationException("WebView2 parent panel missing.");
         var index = parent.Children.IndexOf(WebView);
@@ -305,6 +314,11 @@ public partial class WallpaperHost : Window
         catch
         {
             // ignore
+        }
+
+        if (_disposed)
+        {
+            return;
         }
 
         WebView = new Microsoft.Web.WebView2.Wpf.WebView2

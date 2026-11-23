@@ -108,7 +108,8 @@ public sealed class SettingsService
                     File.Move(temp, _settingsPath);
                 }
 
-                AppLog.Info($"Saved settings to {_settingsPath}.");
+                // Avoid disk-log spam on mute/pause toggles; Debug is enough for routine saves.
+                System.Diagnostics.Debug.WriteLine($"Saved settings to {_settingsPath}.");
             }
             catch (Exception ex)
             {
