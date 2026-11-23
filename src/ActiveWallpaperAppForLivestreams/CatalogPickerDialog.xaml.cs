@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using ActiveWallpaperAppForLivestreams.Models;
+using ActiveWallpaperAppForLivestreams.Services;
 
 namespace ActiveWallpaperAppForLivestreams;
 
@@ -13,33 +14,45 @@ public partial class CatalogPickerDialog : Window
 
     public CatalogStream? SelectedStream { get; private set; }
 
-    public CatalogPickerDialog(IEnumerable<StreamCategory> categories, string? selectedStreamId = null)
+    public CatalogPickerDialog(
+        IEnumerable<StreamCategory> categories,
+        string? selectedStreamId = null,
+        IReadOnlyDictionary<string, bool>? availability = null)
     {
         InitializeComponent();
 
         var any = false;
-        foreach (var category in categories.Where(c => c.FamilyFriendly))
+        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability))
         {
             var categoryNode = new TreeViewItem
             {
-                Header = category.Name,
-                IsExpanded = true,
-                Tag = category,
+                Header = folder.Name,
+                IsExpanded = folder.Name == CatalogMenuLayout.LiveNowFolderName,
                 Focusable = true
             };
 
-            foreach (var stream in category.Streams)
+            foreach (var row in folder.Rows)
             {
-                any = true;
-                var isCurrent = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
-                var streamNode = new TreeViewItem
+                if (row.Stream is null)
                 {
-                    Header = isCurrent ? $"{stream.Name}  (current)" : stream.Name,
-                    Tag = stream,
+                    categoryNode.Items.Add(new TreeViewItem
+                    {
+                        Header = row.Label,
+                        IsEnabled = false,
+                        Focusable = false
+                    });
+                    continue;
+                }
+
+                any = true;
+                var isCurrent = string.Equals(row.Stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
+                categoryNode.Items.Add(new TreeViewItem
+                {
+                    Header = row.Label,
+                    Tag = row.Stream,
                     IsSelected = isCurrent,
-                    ToolTip = string.IsNullOrWhiteSpace(stream.Notes) ? stream.Url : stream.Notes
-                };
-                categoryNode.Items.Add(streamNode);
+                    ToolTip = row.ToolTip
+                });
             }
 
             CatalogTree.Items.Add(categoryNode);

@@ -12,48 +12,301 @@
           "name": "Dust Ups Texas",
           "url": "https://www.youtube.com/@dustupstexas/live",
           "channelId": "UCtS1N_L0t-q04aAS642vT-A",
-          "notes": "Shaun Overton / DUSTUPS — West Texas Chihuahuan Desert habitat restoration livestreams. App default."
+          "notes": "Shaun Overton / DUSTUPS — West Texas Chihuahuan Desert habitat restoration. App default."
+        },
+        {
+          "id": "explore-org",
+          "name": "explore.org",
+          "url": "https://www.youtube.com/@explore/live",
+          "channelId": "UC-zurjw5Z2hYYtBR1cO4FHA",
+          "notes": "explore.org main channel — nature and wildlife live cams."
         },
         {
           "id": "explore-africa",
           "name": "Explore Africa (wildlife cams)",
           "url": "https://www.youtube.com/@ExploreAfrica/live",
           "channelId": "UC3DWrk_z1sH3ix1QNQTFr7w",
-          "notes": "explore.org / Africam African wildlife live cams (waterholes, safari, penguin colony, and related feeds)."
+          "notes": "explore.org African wildlife live cams (waterholes, safari, and related feeds)."
         },
         {
           "id": "explore-live-nature-cams",
           "name": "Explore Live Nature Cams",
           "url": "https://www.youtube.com/@ExploreLiveNatureCams/live",
           "channelId": "UC8NnosPOvXnm0O1u5YnLQiw",
-          "notes": "explore.org nature network — wolves, bears, aquariums, bird nests, and other always-on wildlife cams."
+          "notes": "explore.org nature network — wolves, bears, aquariums, bird nests, and other wildlife cams."
         },
         {
           "id": "international-wolf-center-north",
           "name": "International Wolf Center (North Cam)",
           "url": "https://www.youtube.com/watch?v=deRE0lmDDu4",
-          "notes": "Ambassador wolf pack enclosure cam in Ely, Minnesota, streamed via Explore Live Nature Cams."
+          "channelId": "UCzWBhqMNwisIbGJx4HJ6Nyg",
+          "notes": "Ambassador wolf pack enclosure cam in Ely, Minnesota."
         },
         {
-          "id": "monterey-bay-aquarium-jelly",
-          "name": "Monterey Bay Aquarium — Jelly Cam",
-          "url": "https://www.youtube.com/watch?v=OMlf71t2oV0",
-          "channelId": "UC0Wzfh2IxOlTOAnufFRDnHg",
-          "notes": "Official Monterey Bay Aquarium live jelly (sea nettle) cam; typically daytime Pacific hours."
+          "id": "international-wolf-center",
+          "name": "International Wolf Center",
+          "url": "https://www.youtube.com/@intlwolfcenter/live",
+          "channelId": "UCzWBhqMNwisIbGJx4HJ6Nyg",
+          "notes": "Official International Wolf Center channel live stream."
         },
         {
-          "id": "monterey-bay-aquarium-live",
-          "name": "Monterey Bay Aquarium (channel live)",
-          "url": "https://www.youtube.com/@MontereyBayAquarium/live",
-          "channelId": "UC0Wzfh2IxOlTOAnufFRDnHg",
-          "notes": "Whatever the aquarium currently has live on its official channel (jellies, bay cam, etc.)."
+          "id": "wolf-conservation-center",
+          "name": "Wolf Conservation Center",
+          "url": "https://www.youtube.com/@nywolforg/live",
+          "channelId": "UC7pgxuIaHyodYW0kDD27-dw",
+          "notes": "Wolf Conservation Center in New York — ambassador wolves and conservation programs."
         },
         {
           "id": "cornell-lab-bird-cams",
           "name": "Cornell Lab Bird Cams",
           "url": "https://www.youtube.com/c/CornellLabBirdCams/live",
           "channelId": "UC5Lz88Rt3GT75YT2ORAmaMQ",
-          "notes": "Official Cornell Lab nest and feeder cams (hawks, ospreys, feederwatch, and seasonal nests)."
+          "notes": "Official Cornell Lab nest and feeder cams."
+        },
+        {
+          "id": "raptor-resource-project",
+          "name": "Raptor Resource Project",
+          "url": "https://www.youtube.com/@RaptorResourceProject/live",
+          "channelId": "UCoC_-rIBtLCzAl5l-834jZQ",
+          "notes": "Decorah and related eagle nest cams from the Raptor Resource Project."
+        },
+        {
+          "id": "mpala-live",
+          "name": "Mpala Live",
+          "url": "https://www.youtube.com/@MpalaLive/live",
+          "channelId": "UCZRSCWcz0ZQVApdbQlNPjPg",
+          "notes": "Mpala Research Centre, Kenya — conservancy wildlife cams."
+        },
+        {
+          "id": "ol-pejeta",
+          "name": "Ol Pejeta Conservancy",
+          "url": "https://www.youtube.com/@OlPejeta/live",
+          "channelId": "UCNpfRIdhiPkwOqVMhsZCyuw",
+          "notes": "Ol Pejeta Conservancy, Kenya — wildlife and habitat conservation."
+        },
+        {
+          "id": "sheldrick-wildlife-trust",
+          "name": "Sheldrick Wildlife Trust",
+          "url": "https://www.youtube.com/@SheldrickTrust/live",
+          "channelId": "UCrgRQupv3gyUVN7JjPDco7w",
+          "notes": "Sheldrick Wildlife Trust — orphan elephant rescue and rehabilitation in Kenya."
+        },
+        {
+          "id": "painted-dog-conservation",
+          "name": "Painted Dog Conservation",
+          "url": "https://www.youtube.com/@PaintedDogConservation/live",
+          "channelId": "UCLIXNFt21ExYqDwrcNmWbgw",
+          "notes": "Painted Dog Conservation — African wild dog protection."
+        },
+        {
+          "id": "cheetah-conservation-fund",
+          "name": "Cheetah Conservation Fund",
+          "url": "https://www.youtube.com/@CCFCheetah/live",
+          "channelId": "UCrB_7Ar0REYVh6beEqD975A",
+          "notes": "Cheetah Conservation Fund — cheetah research and habitat protection in Namibia."
+        },
+        {
+          "id": "sanparks",
+          "name": "SANParks",
+          "url": "https://www.youtube.com/@sanparks/live",
+          "channelId": "UCcs71FqwvdMlEOGq6Tnry9Q",
+          "notes": "South African National Parks — protected areas and wildlife."
+        },
+        {
+          "id": "channel-islands-nps",
+          "name": "Channel Islands National Park",
+          "url": "https://www.youtube.com/@ChannelIslandsNPS/live",
+          "channelId": "UCmMJ6DdRPdjXGISk_3lUMew",
+          "notes": "U.S. National Park Service — Channel Islands."
+        },
+        {
+          "id": "yellowstone-nps",
+          "name": "Yellowstone National Park",
+          "url": "https://www.youtube.com/@yellowstonenps/live",
+          "channelId": "UCaiMu1oDfXlgIkzQwR04aYg",
+          "notes": "U.S. National Park Service — Yellowstone."
+        },
+        {
+          "id": "glacier-nps",
+          "name": "Glacier National Park",
+          "url": "https://www.youtube.com/@glaciernps/live",
+          "channelId": "UC1iwWIR-ahlaWdyeN30neuQ",
+          "notes": "U.S. National Park Service — Glacier."
+        }
+      ]
+    },
+    {
+      "id": "aquariums",
+      "name": "Aquariums",
+      "familyFriendly": true,
+      "streams": [
+        {
+          "id": "monterey-bay-aquarium-live",
+          "name": "Monterey Bay Aquarium",
+          "url": "https://www.youtube.com/@MontereyBayAquarium/live",
+          "channelId": "UCnM5iMGiKsZg-iOlIO2ZkdQ",
+          "notes": "Official Monterey Bay Aquarium channel live stream."
+        },
+        {
+          "id": "monterey-bay-aquarium-jelly",
+          "name": "Monterey Bay Aquarium — Jelly Cam",
+          "url": "https://www.youtube.com/watch?v=OMlf71t2oV0",
+          "channelId": "UCnM5iMGiKsZg-iOlIO2ZkdQ",
+          "notes": "Official Monterey Bay Aquarium jelly cam."
+        },
+        {
+          "id": "georgia-aquarium",
+          "name": "Georgia Aquarium",
+          "url": "https://www.youtube.com/@GeorgiaAquarium/live",
+          "channelId": "UCCHvyiHdlh78vwUTHMw6NFQ",
+          "notes": "Georgia Aquarium official channel."
+        },
+        {
+          "id": "shedd-aquarium",
+          "name": "Shedd Aquarium",
+          "url": "https://www.youtube.com/@SheddAquarium/live",
+          "channelId": "UCZJGWzdEFC9DqJX0igDaxcw",
+          "notes": "Shedd Aquarium official channel."
+        },
+        {
+          "id": "seattle-aquarium",
+          "name": "Seattle Aquarium",
+          "url": "https://www.youtube.com/@SeattleAquarium/live",
+          "channelId": "UCl-QNzkm3zAmoCqedCL1EPQ",
+          "notes": "Seattle Aquarium official channel."
+        },
+        {
+          "id": "national-aquarium",
+          "name": "National Aquarium",
+          "url": "https://www.youtube.com/@NationalAquarium/live",
+          "channelId": "UCR0Y7aSZyj1QScYCMMHVgAA",
+          "notes": "National Aquarium in Baltimore official channel."
+        },
+        {
+          "id": "birch-aquarium",
+          "name": "Birch Aquarium at Scripps",
+          "url": "https://www.youtube.com/@BirchAquarium/live",
+          "channelId": "UCLY_dbUs8UE2QL1nyFt31MA",
+          "notes": "Birch Aquarium at Scripps Institution of Oceanography."
+        },
+        {
+          "id": "mote-marine-laboratory",
+          "name": "Mote Marine Laboratory & Aquarium",
+          "url": "https://www.youtube.com/@MoteMarineLab/live",
+          "channelId": "UC0Tvo7Chnyvgliwrmiqosbg",
+          "notes": "Mote Marine Laboratory & Aquarium in Sarasota."
+        },
+        {
+          "id": "california-academy",
+          "name": "California Academy of Sciences",
+          "url": "https://www.youtube.com/@CalAcademy/live",
+          "channelId": "UCZvXaNYIcapCEcaJe_2cP7A",
+          "notes": "California Academy of Sciences — Steinhart Aquarium and living exhibits."
+        }
+      ]
+    },
+    {
+      "id": "zoos",
+      "name": "Zoos",
+      "familyFriendly": true,
+      "streams": [
+        {
+          "id": "san-diego-zoo",
+          "name": "San Diego Zoo",
+          "url": "https://www.youtube.com/@sandiegozoo/live",
+          "channelId": "UCC5NfQ6Mf0dq_eEwv4P_hWA",
+          "notes": "San Diego Zoo Wildlife Alliance official channel."
+        },
+        {
+          "id": "smithsonian-national-zoo",
+          "name": "Smithsonian's National Zoo",
+          "url": "https://www.youtube.com/@SmithsonianNZP/live",
+          "channelId": "UCM9o4LFMuM_y0COTi0VO2DA",
+          "notes": "Smithsonian's National Zoo official channel."
+        },
+        {
+          "id": "houston-zoo",
+          "name": "Houston Zoo",
+          "url": "https://www.youtube.com/@HoustonZoo/live",
+          "channelId": "UCqKNzUHmCrvZsFDzpAR3GjA",
+          "notes": "Houston Zoo official channel."
+        },
+        {
+          "id": "cincinnati-zoo",
+          "name": "Cincinnati Zoo",
+          "url": "https://www.youtube.com/@CincinnatiZoo/live",
+          "channelId": "UCE3VoxyYmyQCReOXk2ogsVg",
+          "notes": "Cincinnati Zoo & Botanical Garden official channel."
+        },
+        {
+          "id": "oregon-zoo",
+          "name": "Oregon Zoo",
+          "url": "https://www.youtube.com/@OregonZoo/live",
+          "channelId": "UC3oWOleSolsVhal5krntOlg",
+          "notes": "Oregon Zoo official channel."
+        },
+        {
+          "id": "woodland-park-zoo",
+          "name": "Woodland Park Zoo",
+          "url": "https://www.youtube.com/@woodlandparkzoo/live",
+          "channelId": "UCGrVG0BmCoU1ROg-T3XN7CA",
+          "notes": "Woodland Park Zoo in Seattle official channel."
+        },
+        {
+          "id": "lincoln-park-zoo",
+          "name": "Lincoln Park Zoo",
+          "url": "https://www.youtube.com/@lincolnparkzoo/live",
+          "channelId": "UCo4HQQ2o35-boGkAvO8b9UQ",
+          "notes": "Lincoln Park Zoo in Chicago official channel."
+        },
+        {
+          "id": "philadelphia-zoo",
+          "name": "Philadelphia Zoo",
+          "url": "https://www.youtube.com/@PhiladelphiaZoo/live",
+          "channelId": "UCshl_QmznJpo7EhDJu-9r7Q",
+          "notes": "Philadelphia Zoo official channel."
+        },
+        {
+          "id": "chester-zoo",
+          "name": "Chester Zoo",
+          "url": "https://www.youtube.com/@chesterzoo/live",
+          "channelId": "UCZ9UagJLiMdBIFOHYwT7eLA",
+          "notes": "Chester Zoo official channel."
+        }
+      ]
+    },
+    {
+      "id": "conservation-organizations",
+      "name": "Conservation Organizations",
+      "familyFriendly": true,
+      "streams": [
+        {
+          "id": "the-nature-conservancy",
+          "name": "The Nature Conservancy",
+          "url": "https://www.youtube.com/@TheNatureConservancy/live",
+          "channelId": "UCot7TSJfrZ3a0McduoFeYuA",
+          "notes": "The Nature Conservancy official channel."
+        },
+        {
+          "id": "wwf-international",
+          "name": "WWF International",
+          "url": "https://www.youtube.com/@WWF/live",
+          "channelId": "UC5MDIy3yhWDrx0MyDo4QmYg",
+          "notes": "WWF International official channel."
+        },
+        {
+          "id": "african-wildlife-foundation",
+          "name": "African Wildlife Foundation",
+          "url": "https://www.youtube.com/@AfricanWildlifeFoundation/live",
+          "channelId": "UCPUPiqnkzeYhvbTJJ-cv-vQ",
+          "notes": "African Wildlife Foundation official channel."
+        },
+        {
+          "id": "us-fish-and-wildlife",
+          "name": "U.S. Fish & Wildlife Service",
+          "url": "https://www.youtube.com/@USFWS/live",
+          "channelId": "UCMqPAPfBGsDMs2UiD-5Tbbg",
+          "notes": "U.S. Fish & Wildlife Service official channel."
         }
       ]
     }

@@ -29,7 +29,7 @@
 
     <TextBlock Grid.Row="1"
                Style="{StaticResource DialogSecondaryText}"
-               Text="Choose a Wildlife &amp; Habitat Restoration stream. Select a stream, then press Enter, double-click, or choose Use stream."
+               Text="A dot marks streams that are live right now. Those are also grouped under Live now. Select a stream, then press Enter, double-click, or choose Use stream."
                Margin="0,0,0,12"/>
 
     <Border Grid.Row="2"

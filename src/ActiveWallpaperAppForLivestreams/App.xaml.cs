@@ -31,6 +31,10 @@ public partial class App : System.Windows.Application
     private int _liveFollowBusy;
     private string? _followedChannelId;
     private string? _followedVideoId;
+    private System.Windows.Threading.DispatcherTimer? _catalogAvailabilityTimer;
+    private CancellationTokenSource? _catalogProbeCts;
+    private int _catalogProbeBusy;
+    private IReadOnlyDictionary<string, bool>? _streamAvailability;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -167,7 +171,7 @@ public partial class App : System.Windows.Application
             SystemEvents.SessionSwitch += OnSessionSwitch;
 
             _tray = new TrayIconService();
-            _tray.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId);
+            RebuildCatalogMenu();
             RefreshTrayStatus();
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPickerAsync);
@@ -179,6 +183,7 @@ public partial class App : System.Windows.Application
 
             await NavigateCurrentAsync(force: true);
             StartLiveFollowTimer();
+            StartCatalogAvailabilityTimer();
             _host?.YieldFocusToDesktop();
             RefreshTrayStatus();
 
@@ -420,6 +425,81 @@ public partial class App : System.Windows.Application
                 _settings.Paused);
     }
 
+    private void RebuildCatalogMenu()
+    {
+        if (_catalogService is null)
+        {
+            return;
+        }
+
+        _tray?.RebuildCatalogMenu(
+            _catalogService.FamilyFriendlyCategories,
+            _settings.SelectedStreamId,
+            _streamAvailability);
+    }
+
+    /// <summary>
+    /// Live now is filled in the background. The menu stays usable while the checks run.
+    /// </summary>
+    private void StartCatalogAvailabilityTimer()
+    {
+        if (_catalogAvailabilityTimer is not null || _catalogService is null)
+        {
+            return;
+        }
+
+        _catalogProbeCts = new CancellationTokenSource();
+        _catalogAvailabilityTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = CatalogAvailability.RefreshInterval
+        };
+        _catalogAvailabilityTimer.Tick += (_, _) =>
+        {
+            if (!_quitting)
+            {
+                _ = ProbeCatalogAvailabilityAsync();
+            }
+        };
+        _catalogAvailabilityTimer.Start();
+        _ = ProbeCatalogAvailabilityAsync();
+    }
+
+    private async Task ProbeCatalogAvailabilityAsync()
+    {
+        if (_quitting || _catalogService is null || Interlocked.Exchange(ref _catalogProbeBusy, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var streams = _catalogService.FamilyFriendlyCategories.SelectMany(category => category.Streams).ToList();
+            var token = _catalogProbeCts?.Token ?? CancellationToken.None;
+            var availability = await CatalogAvailability.ProbeAsync(streams, token).ConfigureAwait(true);
+            if (_quitting)
+            {
+                return;
+            }
+
+            var live = availability.Count(pair => pair.Value);
+            AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {streams.Count - availability.Count} unknown.");
+            _streamAvailability = availability;
+            RebuildCatalogMenu();
+        }
+        catch (OperationCanceledException)
+        {
+            // Quit cancelled the check.
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Catalog availability check failed.", ex);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _catalogProbeBusy, 0);
+        }
+    }
+
     /// <summary>
     /// A channel broadcast id changes when the stream starts or the next one replaces it.
     /// Resolving only on the first navigation leaves the wallpaper on an ended or unavailable player.
@@ -563,7 +643,7 @@ public partial class App : System.Windows.Application
             _channelIdHint = match?.ChannelId;
             _settings.Paused = false;
             _settingsService?.Save(_settings);
-            _tray?.RebuildCatalogMenu(_catalogService!.FamilyFriendlyCategories, _settings.SelectedStreamId);
+            RebuildCatalogMenu();
             RefreshTrayStatus();
             await NavigateCurrentAsync(force: true);
             _host?.YieldFocusToDesktop();
@@ -589,7 +669,10 @@ public partial class App : System.Windows.Application
 
         try
         {
-            var dialog = new CatalogPickerDialog(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId)
+            var dialog = new CatalogPickerDialog(
+                _catalogService.FamilyFriendlyCategories,
+                _settings.SelectedStreamId,
+                _streamAvailability)
             {
                 ShowActivated = true
             };
@@ -629,7 +712,7 @@ public partial class App : System.Windows.Application
         _channelIdHint = canonical.ChannelId;
         _settings.Paused = false;
         _settingsService?.Save(_settings);
-        _tray?.RebuildCatalogMenu(_catalogService.FamilyFriendlyCategories, canonical.Id);
+        RebuildCatalogMenu();
         RefreshTrayStatus();
         await NavigateCurrentAsync(force: true);
         _host?.YieldFocusToDesktop();
@@ -817,6 +900,16 @@ public partial class App : System.Windows.Application
         _quitting = true;
         _liveFollowTimer?.Stop();
         _liveFollowTimer = null;
+        _catalogAvailabilityTimer?.Stop();
+        _catalogAvailabilityTimer = null;
+        try
+        {
+            _catalogProbeCts?.Cancel();
+        }
+        catch
+        {
+            // ignore
+        }
         AppLog.Info("Quit requested — tearing down.");
         _tray?.BeginQuitVisual();
         CloseTransientDialogs();

@@ -104,8 +104,8 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 
 - Categories → streams (`id`, `name`, `url`, optional `channelId`, optional `notes`)
 - MVP ships only **Family Friendly** content
-- Current category: **Wildlife & Habitat Restoration** (Dust Ups Texas, Explore Africa, Explore Live Nature Cams, International Wolf Center, Monterey Bay Aquarium, Cornell Lab Bird Cams)
-- Tray: **Family Friendly streams** submenu + **Browse catalog…** picker
+- Categories: **Wildlife & Habitat Restoration**, **Aquariums**, **Zoos**, and **Conservation Organizations** (explore.org, aquariums, zoos, national parks, and conservation groups). Dust Ups Texas stays the default.
+- Tray and **Browse catalog…** share the same list. A background check adds a **Live now** folder, marks playable streams with **●**, and sorts those to the top of each category. A failed check is left unmarked.
 - Selecting a stream persists it; custom **Set YouTube URL…** also persists
 
 ## Tray menu

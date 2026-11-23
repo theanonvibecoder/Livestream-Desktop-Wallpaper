@@ -249,6 +249,63 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
+    /// True when that catalog target can be played, false when YouTube says it is not available,
+    /// and null when the check itself failed.
+    /// A fixed video is checked with oEmbed. A channel /live URL is checked for an active broadcast.
+    /// </summary>
+    internal static async Task<bool?> TryProbePlaybackAvailableAsync(
+        string? url,
+        string? channelId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(url)
+            && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && TryExtractVideoId(uri, out var videoId))
+        {
+            return await TryProbeVideoAvailableAsync(videoId, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!IsValidChannelId(channelId))
+        {
+            return null;
+        }
+
+        var lookup = await LookupActiveLiveBroadcastAsync(channelId, cancellationToken).ConfigureAwait(false);
+        if (!lookup.Completed)
+        {
+            return null;
+        }
+
+        return !string.IsNullOrEmpty(lookup.VideoId);
+    }
+
+    private static async Task<bool?> TryProbeVideoAvailableAsync(string videoId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var watch = "https://www.youtube.com/watch?v=" + videoId;
+            using var response = await LiveLookup.GetAsync(
+                "https://www.youtube.com/oembed?format=json&url=" + Uri.EscapeDataString(watch),
+                cancellationToken).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return true;
+            }
+
+            var code = (int)response.StatusCode;
+            return code is 401 or 403 or 404 ? false : null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.IO.IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// A channel /live document is the active broadcast only when its canonical URL is that video
     /// and the player response says the video is live.
     /// </summary>

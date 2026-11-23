@@ -146,7 +146,10 @@ public sealed class TrayIconService : IDisposable
         _notifyIcon.Text = BuildTooltip();
     }
 
-    public void RebuildCatalogMenu(IEnumerable<StreamCategory> categories, string? selectedStreamId)
+    public void RebuildCatalogMenu(
+        IEnumerable<StreamCategory> categories,
+        string? selectedStreamId,
+        IReadOnlyDictionary<string, bool>? availability = null)
     {
         if (_disposed)
         {
@@ -155,31 +158,35 @@ public sealed class TrayIconService : IDisposable
 
         DisposeDropDownItems(_catalogRoot);
 
-        foreach (var category in categories.Where(c => c.FamilyFriendly))
+        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability))
         {
-            var categoryItem = new ToolStripMenuItem(EscapeMenuText(category.Name));
-            foreach (var stream in category.Streams)
+            var categoryItem = new ToolStripMenuItem(EscapeMenuText(folder.Name));
+            foreach (var row in folder.Rows)
             {
-                var isSelected = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
-                var label = isSelected ? $"{stream.Name}  (current)" : stream.Name;
-                var item = new ToolStripMenuItem(EscapeMenuText(label))
+                var item = new ToolStripMenuItem(EscapeMenuText(row.Label))
                 {
-                    Checked = isSelected,
-                    Tag = stream,
-                    ToolTipText = string.IsNullOrWhiteSpace(stream.Notes) ? stream.Url : stream.Notes
+                    Checked = row.Stream is not null
+                        && string.Equals(row.Stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase),
+                    Enabled = row.Stream is not null,
+                    Tag = row.Stream,
+                    ToolTipText = row.ToolTip
                 };
-                item.Click += (_, _) =>
+                if (row.Stream is not null)
                 {
-                    if (_disposed)
+                    item.Click += (_, _) =>
                     {
-                        return;
-                    }
+                        if (_disposed)
+                        {
+                            return;
+                        }
 
-                    if (item.Tag is CatalogStream selected)
-                    {
-                        CatalogStreamSelected?.Invoke(this, selected);
-                    }
-                };
+                        if (item.Tag is CatalogStream selected)
+                        {
+                            CatalogStreamSelected?.Invoke(this, selected);
+                        }
+                    };
+                }
+
                 categoryItem.DropDownItems.Add(item);
             }
 

@@ -1,0 +1,92 @@
+using ActiveWallpaperAppForLivestreams.Models;
+using ActiveWallpaperAppForLivestreams.Services;
+using Xunit;
+
+namespace ActiveWallpaperAppForLivestreams.Tests;
+
+public class CatalogMenuLayoutTests
+{
+    [Fact]
+    public void Build_PutsLiveStreamsInTheirOwnFolderAndSortsThemFirst()
+    {
+        var offline = Stream("offline", "Offline Cam");
+        var live = Stream("live", "Live Cam");
+        var unknown = Stream("unknown", "Unknown Cam");
+        var categories = new[]
+        {
+            new StreamCategory
+            {
+                Name = "Habitat",
+                FamilyFriendly = true,
+                Streams = { offline, live, unknown }
+            }
+        };
+        var availability = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["offline"] = false,
+            ["live"] = true
+        };
+
+        var folders = CatalogMenuLayout.Build(categories, selectedStreamId: "live", availability);
+
+        Assert.Equal(CatalogMenuLayout.LiveNowFolderName, folders[0].Name);
+        var liveNow = Assert.Single(folders[0].Rows);
+        Assert.Equal("live", liveNow.Stream?.Id);
+        Assert.StartsWith(CatalogMenuLayout.LiveMark, liveNow.Label);
+        Assert.Contains("(current)", liveNow.Label);
+        Assert.Contains("Live now.", liveNow.ToolTip);
+
+        var habitat = folders[1].Rows.Select(row => row.Stream!.Id).ToArray();
+        Assert.Equal(new[] { "live", "offline", "unknown" }, habitat);
+        Assert.Equal("Offline Cam", folders[1].Rows[1].Label);
+        Assert.Contains("Not live right now.", folders[1].Rows[1].ToolTip);
+        Assert.DoesNotContain("Not live", folders[1].Rows[2].ToolTip);
+    }
+
+    [Fact]
+    public void Build_ShowsCheckingUntilAResultExists()
+    {
+        var folders = CatalogMenuLayout.Build(
+            new[] { Category(Stream("a", "A")) },
+            selectedStreamId: null,
+            availability: null);
+
+        var placeholder = Assert.Single(folders[0].Rows);
+        Assert.Null(placeholder.Stream);
+        Assert.Equal(CatalogMenuLayout.CheckingMessage, placeholder.Label);
+    }
+
+    [Fact]
+    public void Build_DistinguishesNoneLiveFromAFailedCheck()
+    {
+        var category = new[] { Category(Stream("a", "A")) };
+
+        var none = CatalogMenuLayout.Build(category, null, new Dictionary<string, bool> { ["a"] = false });
+        Assert.Equal(CatalogMenuLayout.NoneLiveMessage, Assert.Single(none[0].Rows).Label);
+
+        var failed = CatalogMenuLayout.Build(category, null, new Dictionary<string, bool>());
+        Assert.Equal(CatalogMenuLayout.CheckFailedMessage, Assert.Single(failed[0].Rows).Label);
+    }
+
+    [Fact]
+    public void AvailabilityProbe_StaysOffTheUiLock()
+    {
+        Assert.InRange(CatalogAvailability.RefreshInterval, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(20));
+        Assert.InRange(CatalogAvailability.ProbeParallelism, 3, 6);
+    }
+
+    private static StreamCategory Category(CatalogStream stream) => new()
+    {
+        Name = "Habitat",
+        FamilyFriendly = true,
+        Streams = { stream }
+    };
+
+    private static CatalogStream Stream(string id, string name) => new()
+    {
+        Id = id,
+        Name = name,
+        Url = "https://www.youtube.com/watch?v=deRE0lmDDu4",
+        Notes = "notes"
+    };
+}

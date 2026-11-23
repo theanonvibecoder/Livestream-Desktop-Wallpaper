@@ -151,15 +151,21 @@ public class StreamCatalogSanitizeTests
 
         Assert.NotEmpty(service.FamilyFriendlyCategories);
         Assert.All(service.FamilyFriendlyCategories, c => Assert.True(c.FamilyFriendly));
-        Assert.NotNull(service.GetDefaultStream());
-        Assert.True(
-            YouTubeUrlHelper.TryResolve(
-                service.GetDefaultStream()!.Url,
-                muted: true,
-                service.GetDefaultStream()!.ChannelId,
-                out _,
-                out var error),
-            error);
+        var streams = service.FamilyFriendlyCategories.SelectMany(c => c.Streams).ToList();
+        Assert.True(streams.Count >= 30, $"expected a long nature catalog, got {streams.Count}");
+        Assert.Equal(streams.Count, streams.Select(s => s.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Contains(streams, s => s.Id == "monterey-bay-aquarium-live"
+            && s.ChannelId == "UCnM5iMGiKsZg-iOlIO2ZkdQ");
+        Assert.All(streams, stream =>
+        {
+            Assert.Matches("^UC[\\w-]{22}$", stream.ChannelId);
+            Assert.True(
+                YouTubeUrlHelper.TryResolve(stream.Url, muted: true, stream.ChannelId, out var target, out var error),
+                error);
+            Assert.True(target.IsOfficialEmbed, stream.Id);
+            Assert.True(target.Kind is "video-embed" or "channel-live-embed", stream.Id);
+        });
+        Assert.Equal("dustups-texas", service.GetDefaultStream()?.Id);
     }
 
     [Theory]
