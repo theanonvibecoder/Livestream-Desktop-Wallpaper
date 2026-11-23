@@ -315,15 +315,16 @@ public static partial class YouTubeUrlHelper
     /// <summary>
     /// Headers a normal Edge document navigation sends. The channel /live lookup is HttpClient, not WebView2,
     /// and YouTube answers a bare client (Accept */*, no language, no client hints) with a bot wall.
+    /// The runtime's own user agent is reduced (Chrome/157.0.0.0 Edg/157.0.0.0). A full build number in the
+    /// Chrome token, or a GREASE brand that Chromium would never emit, is not a browser.
     /// </summary>
     internal static IReadOnlyList<(string Name, string Value)> BrowserDocumentHeaders()
     {
         var version = InstalledBrowserVersion();
-        var major = version.Split('.')[0];
+        var major = int.Parse(version.Split('.')[0], System.Globalization.CultureInfo.InvariantCulture);
         return
         [
-            ("User-Agent",
-                $"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Safari/537.36 Edg/{version}"),
+            ("User-Agent", EdgeDocumentUserAgent(version)),
             ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"),
             ("Accept-Language", "en-US,en;q=0.9"),
             ("Upgrade-Insecure-Requests", "1"),
@@ -331,10 +332,58 @@ public static partial class YouTubeUrlHelper
             ("Sec-Fetch-Mode", "navigate"),
             ("Sec-Fetch-Site", "none"),
             ("Sec-Fetch-User", "?1"),
-            ("sec-ch-ua", $"\"Microsoft Edge\";v=\"{major}\", \"Chromium\";v=\"{major}\", \"Not.A/Brand\";v=\"24\""),
+            ("sec-ch-ua", EdgeClientHintBrands(major)),
             ("sec-ch-ua-mobile", "?0"),
             ("sec-ch-ua-platform", "\"Windows\"")
         ];
+    }
+
+    /// <summary>
+    /// Edge freezes both product tokens at major.0.0.0. The full runtime version stays out of the header.
+    /// </summary>
+    internal static string EdgeDocumentUserAgent(string version)
+    {
+        var reduced = version.Split('.')[0] + ".0.0.0";
+        return $"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{reduced} Safari/537.36 Edg/{reduced}";
+    }
+
+    /// <summary>
+    /// Chromium's GREASE brand and the stable brand permutation from user_agent_utils.cc.
+    /// The seed is the major version, so the header changes when the runtime updates.
+    /// </summary>
+    internal static string EdgeClientHintBrands(int major)
+    {
+        string[] greaseChars = [" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_"];
+        string[] greaseVersions = ["8", "99", "24"];
+        var greaseBrand = "Not"
+            + greaseChars[major % greaseChars.Length]
+            + "A"
+            + greaseChars[(major + 1) % greaseChars.Length]
+            + "Brand";
+        var greaseVersion = greaseVersions[major % greaseVersions.Length];
+        (string Brand, string Version)[] brands =
+        [
+            (greaseBrand, greaseVersion),
+            ("Chromium", major.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ("Microsoft Edge", major.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        ];
+        int[][] orders =
+        [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0]
+        ];
+        var order = orders[major % orders.Length];
+        var shuffled = new (string Brand, string Version)[brands.Length];
+        for (var i = 0; i < brands.Length; i++)
+        {
+            shuffled[order[i]] = brands[i];
+        }
+
+        return string.Join(", ", shuffled.Select(brand => $"\"{brand.Brand}\";v=\"{brand.Version}\""));
     }
 
     internal static bool TryApplyBrowserDocumentHeaders(HttpRequestHeaders headers)

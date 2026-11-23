@@ -149,8 +149,14 @@ public class YouTubeUrlHelperTests
         var headers = YouTubeUrlHelper.BrowserDocumentHeaders()
             .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
 
-        Assert.Contains("Mozilla/5.0", headers["User-Agent"], StringComparison.Ordinal);
-        Assert.Contains("Edg/", headers["User-Agent"], StringComparison.Ordinal);
+        Assert.Matches(
+            @"Chrome/\d+\.0\.0\.0 Safari/537\.36 Edg/\d+\.0\.0\.0$",
+            headers["User-Agent"]);
+        var major = System.Text.RegularExpressions.Regex.Match(headers["User-Agent"], @"Chrome/(\d+)\.0\.0\.0");
+        Assert.True(major.Success);
+        Assert.Equal(
+            YouTubeUrlHelper.EdgeClientHintBrands(int.Parse(major.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)),
+            headers["sec-ch-ua"]);
         Assert.StartsWith("text/html", headers["Accept"], StringComparison.Ordinal);
         Assert.Contains("en-US", headers["Accept-Language"], StringComparison.Ordinal);
         Assert.Equal("document", headers["Sec-Fetch-Dest"]);
@@ -167,6 +173,21 @@ public class YouTubeUrlHelperTests
         Assert.Contains("Mozilla/5.0", client.DefaultRequestHeaders.UserAgent.ToString(), StringComparison.Ordinal);
         Assert.True(client.DefaultRequestHeaders.Contains("Sec-Fetch-Mode"));
         Assert.True(client.DefaultRequestHeaders.Contains("sec-ch-ua"));
+    }
+
+    [Fact]
+    public void EdgeDocumentUserAgent_MatchesTheReducedRuntimeString()
+    {
+        Assert.Equal(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0",
+            YouTubeUrlHelper.EdgeDocumentUserAgent("157.0.4341.60"));
+        Assert.DoesNotContain("4341", YouTubeUrlHelper.EdgeDocumentUserAgent("157.0.4341.60"), StringComparison.Ordinal);
+        Assert.Equal(
+            "\"Not-A.Brand\";v=\"99\", \"Microsoft Edge\";v=\"157\", \"Chromium\";v=\"157\"",
+            YouTubeUrlHelper.EdgeClientHintBrands(157));
+        Assert.Equal(
+            "\"Not_A Brand\";v=\"8\", \"Chromium\";v=\"120\", \"Microsoft Edge\";v=\"120\"",
+            YouTubeUrlHelper.EdgeClientHintBrands(120));
     }
 
     [Fact]
