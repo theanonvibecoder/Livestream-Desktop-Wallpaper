@@ -192,6 +192,12 @@ public static partial class YouTubeUrlHelper
         return ShouldUsePlayerShell(uriString) ? PlayerShellOrigin : null;
     }
 
+    /// <summary>How often a channel wallpaper checks whether a new broadcast has replaced the one on screen.</summary>
+    internal static readonly TimeSpan LiveBroadcastRefreshInterval = TimeSpan.FromSeconds(60);
+
+    /// <summary>A completed lookup with a null video id means the channel is not live. Completed false means the request failed.</summary>
+    internal readonly record struct LiveBroadcastLookup(bool Completed, string? VideoId);
+
     /// <summary>
     /// /embed/live_stream?channel= stays on "This video is unavailable" even while the channel is live.
     /// The channel /live page names the broadcast that actually plays.
@@ -200,9 +206,17 @@ public static partial class YouTubeUrlHelper
         string? channelId,
         CancellationToken cancellationToken = default)
     {
+        var lookup = await LookupActiveLiveBroadcastAsync(channelId, cancellationToken);
+        return lookup.Completed ? lookup.VideoId : null;
+    }
+
+    internal static async Task<LiveBroadcastLookup> LookupActiveLiveBroadcastAsync(
+        string? channelId,
+        CancellationToken cancellationToken = default)
+    {
         if (!IsValidChannelId(channelId))
         {
-            return null;
+            return new LiveBroadcastLookup(true, null);
         }
 
         try
@@ -212,12 +226,26 @@ public static partial class YouTubeUrlHelper
             var html = await LiveLookup.GetStringAsync(
                 "https://www.youtube.com/channel/" + channelId + "/live",
                 timeout.Token);
-            return ReadActiveLiveVideoId(html);
+            return new LiveBroadcastLookup(true, ReadActiveLiveVideoId(html));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
         {
-            return null;
+            return new LiveBroadcastLookup(false, null);
         }
+    }
+
+    /// <summary>
+    /// Switch only to a different live video. A failed request and an offline channel both leave the
+    /// current player up so a blip does not replace a broadcast with the unavailable embed.
+    /// </summary>
+    internal static bool ShouldSwitchLiveBroadcast(string? showingVideoId, LiveBroadcastLookup lookup)
+    {
+        if (!lookup.Completed || string.IsNullOrEmpty(lookup.VideoId))
+        {
+            return false;
+        }
+
+        return !string.Equals(showingVideoId, lookup.VideoId, StringComparison.Ordinal);
     }
 
     /// <summary>

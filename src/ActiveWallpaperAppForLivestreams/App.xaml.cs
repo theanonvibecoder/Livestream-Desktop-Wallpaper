@@ -27,6 +27,10 @@ public partial class App : System.Windows.Application
     private int _webViewRecoveryQueued;
     private int _dialogOpen;
     private int _navFailRetryQueued;
+    private System.Windows.Threading.DispatcherTimer? _liveFollowTimer;
+    private int _liveFollowBusy;
+    private string? _followedChannelId;
+    private string? _followedVideoId;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -174,6 +178,7 @@ public partial class App : System.Windows.Application
             _tray.QuitRequested += (_, _) => QueueUi(QuitAsync, isQuit: true);
 
             await NavigateCurrentAsync(force: true);
+            StartLiveFollowTimer();
             _host?.YieldFocusToDesktop();
             RefreshTrayStatus();
 
@@ -359,23 +364,41 @@ public partial class App : System.Windows.Application
         if (string.Equals(target.Kind, "channel-live-embed", StringComparison.Ordinal))
         {
             var channelId = YouTubeUrlHelper.ExtractEmbedChannelId(target.Url) ?? _channelIdHint;
-            var liveVideoId = await YouTubeUrlHelper.TryGetActiveLiveVideoIdAsync(channelId);
-            if (liveVideoId is not null
-                && YouTubeUrlHelper.TryResolve(
-                    "https://www.youtube.com/watch?v=" + liveVideoId,
-                    _settings.Muted,
-                    channelIdHint: null,
-                    out var liveTarget,
-                    out _,
-                    _settings.Paused))
+            var continuing = !string.IsNullOrEmpty(channelId)
+                && string.Equals(channelId, _followedChannelId, StringComparison.Ordinal);
+            var previousVideoId = continuing ? _followedVideoId : null;
+            _followedChannelId = string.IsNullOrEmpty(channelId) ? null : channelId;
+
+            var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId);
+            if (lookup.Completed
+                && lookup.VideoId is not null
+                && TryResolveVideo(lookup.VideoId, out var liveTarget))
             {
-                AppLog.Info($"Channel {channelId} is live as video {liveVideoId}.");
+                AppLog.Info($"Channel {channelId} is live as video {lookup.VideoId}.");
+                _followedVideoId = lookup.VideoId;
                 target = liveTarget;
+            }
+            else if (lookup.Completed)
+            {
+                _followedVideoId = null;
+                AppLog.Info($"No active broadcast found for channel {channelId}; using the live embed.");
+            }
+            else if (previousVideoId is not null && TryResolveVideo(previousVideoId, out var keepTarget))
+            {
+                AppLog.Info($"Live lookup failed for channel {channelId}; keeping video {previousVideoId}.");
+                _followedVideoId = previousVideoId;
+                target = keepTarget;
             }
             else
             {
-                AppLog.Info($"No active broadcast found for channel {channelId}; using the live embed.");
+                _followedVideoId = null;
+                AppLog.Info($"Live lookup failed for channel {channelId}; using the live embed.");
             }
+        }
+        else
+        {
+            _followedChannelId = null;
+            _followedVideoId = null;
         }
 
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(target.Url))
@@ -386,6 +409,81 @@ public partial class App : System.Windows.Application
 
         AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
         await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force, resetFailureBudget);
+
+        bool TryResolveVideo(string videoId, out YouTubeUrlHelper.EmbedTarget resolved) =>
+            YouTubeUrlHelper.TryResolve(
+                "https://www.youtube.com/watch?v=" + videoId,
+                _settings.Muted,
+                channelIdHint: null,
+                out resolved,
+                out _,
+                _settings.Paused);
+    }
+
+    /// <summary>
+    /// A channel broadcast id changes when the stream starts or the next one replaces it.
+    /// Resolving only on the first navigation leaves the wallpaper on an ended or unavailable player.
+    /// </summary>
+    private void StartLiveFollowTimer()
+    {
+        if (_liveFollowTimer is not null)
+        {
+            return;
+        }
+
+        _liveFollowTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = YouTubeUrlHelper.LiveBroadcastRefreshInterval,
+        };
+        _liveFollowTimer.Tick += (_, _) =>
+        {
+            if (_quitting || _followedChannelId is null)
+            {
+                return;
+            }
+
+            _ = FollowLiveBroadcastAsync();
+        };
+        _liveFollowTimer.Start();
+    }
+
+    private async Task FollowLiveBroadcastAsync()
+    {
+        if (_quitting || Interlocked.Exchange(ref _liveFollowBusy, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var channelId = _followedChannelId;
+            if (channelId is null)
+            {
+                return;
+            }
+
+            var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId);
+            if (_quitting || !string.Equals(channelId, _followedChannelId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (!YouTubeUrlHelper.ShouldSwitchLiveBroadcast(_followedVideoId, lookup))
+            {
+                return;
+            }
+
+            AppLog.Info($"Channel {channelId} broadcast changed from {_followedVideoId ?? "(none)"} to {lookup.VideoId}.");
+            await NavigateCurrentAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Live broadcast refresh failed.", ex);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _liveFollowBusy, 0);
+        }
     }
 
     private async Task RecoverWebViewAndReloadAsync(bool recreateControl)
@@ -717,6 +815,8 @@ public partial class App : System.Windows.Application
         }
 
         _quitting = true;
+        _liveFollowTimer?.Stop();
+        _liveFollowTimer = null;
         AppLog.Info("Quit requested — tearing down.");
         _tray?.BeginQuitVisual();
         CloseTransientDialogs();

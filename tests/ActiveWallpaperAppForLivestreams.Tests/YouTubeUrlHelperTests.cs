@@ -170,6 +170,31 @@ public class YouTubeUrlHelperTests
     }
 
     [Fact]
+    public async Task LookupActiveLiveBroadcast_InvalidChannelIsOfflineNotAFailedRequest()
+    {
+        var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync("not-a-channel");
+        Assert.True(lookup.Completed);
+        Assert.Null(lookup.VideoId);
+        Assert.Null(await YouTubeUrlHelper.TryGetActiveLiveVideoIdAsync("not-a-channel"));
+    }
+
+    [Fact]
+    public void LiveBroadcastRefresh_SwitchesOnlyToADifferentLiveVideo()
+    {
+        Assert.InRange(
+            YouTubeUrlHelper.LiveBroadcastRefreshInterval,
+            TimeSpan.FromSeconds(30),
+            TimeSpan.FromMinutes(3));
+
+        var live = new YouTubeUrlHelper.LiveBroadcastLookup(true, "abcdefghijk");
+        Assert.False(YouTubeUrlHelper.ShouldSwitchLiveBroadcast("abcdefghijk", live));
+        Assert.False(YouTubeUrlHelper.ShouldSwitchLiveBroadcast("abcdefghijk", new YouTubeUrlHelper.LiveBroadcastLookup(false, null)));
+        Assert.False(YouTubeUrlHelper.ShouldSwitchLiveBroadcast("abcdefghijk", new YouTubeUrlHelper.LiveBroadcastLookup(true, null)));
+        Assert.True(YouTubeUrlHelper.ShouldSwitchLiveBroadcast(null, live));
+        Assert.True(YouTubeUrlHelper.ShouldSwitchLiveBroadcast("aaaaaaaaaaa", live));
+    }
+
+    [Fact]
     public void ReadActiveLiveVideoId_RequiresCanonicalWatchAndLiveFlag()
     {
         const string id = "ngoZMdZ_jeA";
