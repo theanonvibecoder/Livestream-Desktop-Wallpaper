@@ -20,9 +20,13 @@ public partial class WallpaperHost : Window
     private int _navigationGeneration;
     private EventHandler<CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
     private int _processFailureCount;
+    private int _consecutiveNavFailures;
 
     /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
+
+    /// <summary>Raised once per failed navigation generation so App can force a single reload.</summary>
+    public event EventHandler? NavigationFailedNeedsRetry;
 
     public WallpaperHost()
     {
@@ -359,6 +363,23 @@ public partial class WallpaperHost : Window
         if (!e.IsSuccess)
         {
             AppLog.Warn($"WebView2 navigation failed: status={e.WebErrorStatus}");
+            bool signalRetry;
+            lock (_gate)
+            {
+                signalRetry = !_disposed
+                              && generation == _navigationGeneration
+                              && _consecutiveNavFailures < 1;
+                if (signalRetry)
+                {
+                    _consecutiveNavFailures++;
+                }
+            }
+
+            if (signalRetry)
+            {
+                NavigationFailedNeedsRetry?.Invoke(this, EventArgs.Empty);
+            }
+
             return;
         }
 
@@ -368,15 +389,36 @@ public partial class WallpaperHost : Window
             {
                 return;
             }
+
+            _consecutiveNavFailures = 0;
         }
 
         AppLog.Info("WebView2 navigation completed; applying mute/pause preferences.");
         try
         {
             await SetMutedAsync(muted);
+            lock (_gate)
+            {
+                if (_disposed || generation != _navigationGeneration)
+                {
+                    return;
+                }
+
+                muted = _desiredMuted;
+                paused = _desiredPaused;
+            }
+
             if (paused)
             {
                 await SetPausedAsync(true);
+            }
+
+            lock (_gate)
+            {
+                if (_disposed || generation != _navigationGeneration)
+                {
+                    return;
+                }
             }
 
             // Navigation can activate the WebView; yield focus back to the desktop.
@@ -434,6 +476,7 @@ public partial class WallpaperHost : Window
                 _navigationGeneration++;
                 _lastNavigatedUrl = url;
                 _processFailureCount = 0;
+                _consecutiveNavFailures = 0;
                 AppLog.Info($"Navigating WebView2 to {url}");
                 WebView.CoreWebView2.Navigate(url);
             }
@@ -657,6 +700,8 @@ public partial class WallpaperHost : Window
 
             _disposed = true;
             _navigationGeneration++;
+            WebViewNeedsReload = null;
+            NavigationFailedNeedsRetry = null;
         }
 
         try

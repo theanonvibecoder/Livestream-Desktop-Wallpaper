@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 | Command | What it does |
 | --- | --- |
 | `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, starts the app so the livestream wallpaper is up. Idempotent if already running (skips republish/restart). |
-| `uninstall` | **Quick Uninstall** — stops the process (graceful close so WorkerW can detach), removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder or `%AppData%\ActiveWallpaperAppForLivestreams` settings unless you pass `-Purge`. |
+| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder or `%AppData%\ActiveWallpaperAppForLivestreams` settings unless you pass `-Purge`. |
 | `test` | **Run tests** — `dotnet test` on the solution (URL resolve + catalog sanitize coverage). |
 
 Also: `dotnet test` from the repo root.

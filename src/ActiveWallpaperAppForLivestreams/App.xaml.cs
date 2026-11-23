@@ -9,9 +9,12 @@ namespace ActiveWallpaperAppForLivestreams;
 public partial class App : System.Windows.Application
 {
     private const string SingleInstanceMutexName = @"Local\ActiveWallpaperAppForLivestreams-SingleInstance";
+    internal const string QuitEventName = @"Local\ActiveWallpaperAppForLivestreams-Quit";
 
     private readonly SemaphoreSlim _navLock = new(1, 1);
     private Mutex? _instanceMutex;
+    private EventWaitHandle? _quitSignal;
+    private RegisteredWaitHandle? _quitWait;
     private SettingsService? _settingsService;
     private StreamCatalogService? _catalogService;
     private AppSettings _settings = new();
@@ -22,6 +25,8 @@ public partial class App : System.Windows.Application
     private bool _quitting;
     private bool _isFirstRun;
     private int _webViewRecoveryQueued;
+    private int _dialogOpen;
+    private int _navFailRetryQueued;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -95,6 +100,8 @@ public partial class App : System.Windows.Application
 
             _settingsService.Save(_settings);
 
+            StartQuitSignalWatcher();
+
             _host = new WallpaperHost
             {
                 ShowActivated = false
@@ -116,6 +123,26 @@ public partial class App : System.Windows.Application
                     finally
                     {
                         Interlocked.Exchange(ref _webViewRecoveryQueued, 0);
+                    }
+                });
+            };
+            _host.NavigationFailedNeedsRetry += (_, _) =>
+            {
+                if (Interlocked.Exchange(ref _navFailRetryQueued, 1) != 0)
+                {
+                    return;
+                }
+
+                QueueUi(async () =>
+                {
+                    try
+                    {
+                        AppLog.Warn("Retrying stream navigation after a WebView2 load failure.");
+                        await NavigateCurrentAsync(force: true);
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _navFailRetryQueued, 0);
                     }
                 });
             };
@@ -356,35 +383,48 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var dialog = new SetUrlDialog(_settings.LastUrl)
+        if (Interlocked.Exchange(ref _dialogOpen, 1) != 0)
         {
-            ShowActivated = true
-        };
-
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ConfirmedUrl))
-        {
-            _host?.YieldFocusToDesktop();
+            AppLog.Info("Ignoring Set URL — another dialog is already open.");
             return;
         }
 
-        if (!YouTubeUrlHelper.TryResolve(dialog.ConfirmedUrl, _settings.Muted, null, out _, out var error))
+        try
         {
-            // Dialog already validated; this is a defensive re-check — keep feedback in-app log only.
-            AppLog.Warn($"Set URL rejected after dialog: {error}");
-            _host?.YieldFocusToDesktop();
-            return;
-        }
+            var dialog = new SetUrlDialog(_settings.LastUrl)
+            {
+                ShowActivated = true
+            };
 
-        _settings.LastUrl = dialog.ConfirmedUrl.Trim();
-        var match = _catalogService?.FindByUrl(_settings.LastUrl);
-        _settings.SelectedStreamId = match?.Id;
-        _channelIdHint = match?.ChannelId;
-        _settings.Paused = false;
-        _settingsService?.Save(_settings);
-        _tray?.RebuildCatalogMenu(_catalogService!.FamilyFriendlyCategories, _settings.SelectedStreamId);
-        RefreshTrayStatus();
-        await NavigateCurrentAsync(force: true);
-        _host?.YieldFocusToDesktop();
+            if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ConfirmedUrl))
+            {
+                _host?.YieldFocusToDesktop();
+                return;
+            }
+
+            if (!YouTubeUrlHelper.TryResolve(dialog.ConfirmedUrl, _settings.Muted, null, out _, out var error))
+            {
+                // Dialog already validated; this is a defensive re-check — keep feedback in-app log only.
+                AppLog.Warn($"Set URL rejected after dialog: {error}");
+                _host?.YieldFocusToDesktop();
+                return;
+            }
+
+            _settings.LastUrl = dialog.ConfirmedUrl.Trim();
+            var match = _catalogService?.FindByUrl(_settings.LastUrl);
+            _settings.SelectedStreamId = match?.Id;
+            _channelIdHint = match?.ChannelId;
+            _settings.Paused = false;
+            _settingsService?.Save(_settings);
+            _tray?.RebuildCatalogMenu(_catalogService!.FamilyFriendlyCategories, _settings.SelectedStreamId);
+            RefreshTrayStatus();
+            await NavigateCurrentAsync(force: true);
+            _host?.YieldFocusToDesktop();
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _dialogOpen, 0);
+        }
     }
 
     private async Task ShowCatalogPickerAsync()
@@ -394,18 +434,31 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var dialog = new CatalogPickerDialog(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId)
+        if (Interlocked.Exchange(ref _dialogOpen, 1) != 0)
         {
-            ShowActivated = true
-        };
-
-        if (dialog.ShowDialog() == true && dialog.SelectedStream is not null)
-        {
-            await ApplyCatalogStreamAsync(dialog.SelectedStream);
+            AppLog.Info("Ignoring catalog picker — another dialog is already open.");
+            return;
         }
-        else
+
+        try
         {
-            _host?.YieldFocusToDesktop();
+            var dialog = new CatalogPickerDialog(_catalogService.FamilyFriendlyCategories, _settings.SelectedStreamId)
+            {
+                ShowActivated = true
+            };
+
+            if (dialog.ShowDialog() == true && dialog.SelectedStream is not null)
+            {
+                await ApplyCatalogStreamAsync(dialog.SelectedStream);
+            }
+            else
+            {
+                _host?.YieldFocusToDesktop();
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _dialogOpen, 0);
         }
     }
 
@@ -521,6 +574,91 @@ public partial class App : System.Windows.Application
         await NavigateCurrentAsync(force: true);
     }
 
+    private void StartQuitSignalWatcher()
+    {
+        try
+        {
+            _quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
+            // Drain any stale signal left from a previous session.
+            while (_quitSignal.WaitOne(0))
+            {
+            }
+
+            _quitWait = ThreadPool.RegisterWaitForSingleObject(
+                _quitSignal,
+                (_, _) =>
+                {
+                    try
+                    {
+                        Dispatcher.InvokeAsync(() => QueueUi(QuitAsync));
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLog.Warn($"Quit signal dispatch failed: {ex.Message}");
+                    }
+                },
+                state: null,
+                millisecondsTimeOutInterval: -1,
+                executeOnlyOnce: false);
+
+            AppLog.Info($"Listening for quit signal '{QuitEventName}'.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not start quit signal watcher: {ex.Message}");
+        }
+    }
+
+    private void StopQuitSignalWatcher()
+    {
+        try
+        {
+            _quitWait?.Unregister(null);
+            _quitWait = null;
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            _quitSignal?.Dispose();
+            _quitSignal = null;
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private void CloseTransientDialogs()
+    {
+        try
+        {
+            foreach (Window window in Windows)
+            {
+                if (ReferenceEquals(window, _host))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    window.Close();
+                }
+                catch
+                {
+                    // ignore
+                }
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
     private async Task QuitAsync()
     {
         if (_quitting)
@@ -531,6 +669,8 @@ public partial class App : System.Windows.Application
         _quitting = true;
         AppLog.Info("Quit requested — tearing down.");
         _tray?.BeginQuitVisual();
+        CloseTransientDialogs();
+        StopQuitSignalWatcher();
 
         try
         {
@@ -649,6 +789,15 @@ public partial class App : System.Windows.Application
         try
         {
             _host?.DisposeWebViewAsync().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            StopQuitSignalWatcher();
         }
         catch
         {

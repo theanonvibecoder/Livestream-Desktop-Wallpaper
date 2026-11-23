@@ -127,19 +127,24 @@ function Stop-AppGracefully {
     }
 
     Write-Step "Stop wallpaper process (graceful)"
-    foreach ($p in $procs) {
-        try {
-            # Prefer CloseMainWindow so WPF OnExit / Quit path can detach WorkerW.
-            if (-not $p.CloseMainWindow()) {
-                Write-Host "CloseMainWindow returned false for PID $($p.Id); will wait then force if needed."
-            }
-        }
-        catch {
-            Write-Host "CloseMainWindow failed for PID $($p.Id): $($_.Exception.Message)"
+    # Named quit event — App tears down WorkerW/WebView/tray cleanly (CloseMainWindow is unreliable for tray hosts).
+    try {
+        $quit = [System.Threading.EventWaitHandle]::new(
+            $false,
+            [System.Threading.EventResetMode]::AutoReset,
+            "Local\ActiveWallpaperAppForLivestreams-Quit")
+        [void]$quit.Set()
+        $quit.Dispose()
+        Write-Host "Signaled Local\ActiveWallpaperAppForLivestreams-Quit."
+    }
+    catch {
+        Write-Host "Quit signal failed: $($_.Exception.Message); falling back to CloseMainWindow."
+        foreach ($p in $procs) {
+            try { [void]$p.CloseMainWindow() } catch { }
         }
     }
 
-    $deadline = (Get-Date).AddSeconds(8)
+    $deadline = (Get-Date).AddSeconds(10)
     while ((Get-Date) -lt $deadline) {
         $left = @(Get-AppProcesses)
         if ($left.Count -eq 0) { break }
@@ -148,12 +153,12 @@ function Stop-AppGracefully {
 
     $left = @(Get-AppProcesses)
     if ($left.Count -gt 0) {
-        Write-Host "Force-stopping remaining PID(s): $($left.Id -join ', ')"
+        Write-Host "Force-stopping remaining PID(s): $($left.Id -join ', ') (process exit tears down WorkerW child HWND)."
         $left | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 400
     }
 
-    Write-Host "Wallpaper process stopped (desktop WorkerW should be detached on graceful quit)."
+    Write-Host "Wallpaper process stopped."
 }
 
 function Remove-StartMenuLinks {
