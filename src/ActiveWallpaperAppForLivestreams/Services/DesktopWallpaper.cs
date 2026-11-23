@@ -81,8 +81,7 @@ public sealed class DesktopWallpaper : IDisposable
             if (!TryResolveWorkerW(out _workerW, out var detail))
             {
                 AppLog.Warn($"WorkerW not available ({detail}). Showing as top-level borderless window instead.");
-                _attached = false;
-                PositionOverPrimaryMonitor(attached: false);
+                ReleaseToTopLevel();
                 NoteFailure();
                 StartHealthTimer();
                 return false;
@@ -109,8 +108,7 @@ public sealed class DesktopWallpaper : IDisposable
             {
                 AppLog.Error(
                     $"SetParent failed to place wallpaper under WorkerW (previous=0x{previous.ToInt64():X}, win32={error}, parent=0x{parent.ToInt64():X}). Falling back to top-level window.");
-                _attached = false;
-                PositionOverPrimaryMonitor(attached: false);
+                ReleaseToTopLevel();
                 NoteFailure();
                 StartHealthTimer();
                 return false;
@@ -131,10 +129,9 @@ public sealed class DesktopWallpaper : IDisposable
             }
 
             AppLog.Error("Unexpected failure while attaching wallpaper window.", ex);
-            _attached = false;
             try
             {
-                PositionOverPrimaryMonitor(attached: false);
+                ReleaseToTopLevel();
             }
             catch (Exception posEx)
             {
@@ -184,6 +181,29 @@ public sealed class DesktopWallpaper : IDisposable
         AppLog.Warn(
             $"Wallpaper attachment missing during {reason} (failures={_consecutiveFailures}); retrying WorkerW attach.");
         Attach();
+    }
+
+    /// <summary>
+    /// Drop any WorkerW parent before positioning with screen coordinates.
+    /// A leftover parent would treat those coordinates as child offsets.
+    /// </summary>
+    private void ReleaseToTopLevel()
+    {
+        _attached = false;
+        _workerW = IntPtr.Zero;
+        try
+        {
+            if (_hwnd != IntPtr.Zero && IsWindow(_hwnd) && GetParent(_hwnd) != IntPtr.Zero)
+            {
+                SetParent(_hwnd, IntPtr.Zero);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not unparent wallpaper window: {ex.Message}");
+        }
+
+        PositionOverPrimaryMonitor(attached: false);
     }
 
     public void PositionOverPrimaryMonitor(bool? attached = null)

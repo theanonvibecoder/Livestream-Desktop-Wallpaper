@@ -348,6 +348,15 @@ public partial class WallpaperHost : Window
         await EnsureWebViewAsync();
     }
 
+    /// <summary>
+    /// Redirects and superseded navigations report as aborted or canceled even when the next load succeeds.
+    /// Retrying those reloads a stream that is already playing.
+    /// </summary>
+    internal static bool ShouldRetryAfterNavigationError(CoreWebView2WebErrorStatus status) =>
+        status is not (
+            CoreWebView2WebErrorStatus.ConnectionAborted
+            or CoreWebView2WebErrorStatus.OperationCanceled);
+
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         int generation;
@@ -367,6 +376,12 @@ public partial class WallpaperHost : Window
 
         if (!e.IsSuccess)
         {
+            if (!ShouldRetryAfterNavigationError(e.WebErrorStatus))
+            {
+                AppLog.Info($"WebView2 navigation ended without retry: status={e.WebErrorStatus}");
+                return;
+            }
+
             AppLog.Warn($"WebView2 navigation failed: status={e.WebErrorStatus}");
             bool signalRetry;
             lock (_gate)
