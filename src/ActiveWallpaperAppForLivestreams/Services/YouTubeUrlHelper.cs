@@ -1,6 +1,9 @@
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using ActiveWallpaperAppForLivestreams.Models;
+using Microsoft.Web.WebView2.Core;
 
 namespace ActiveWallpaperAppForLivestreams.Services;
 
@@ -281,14 +284,78 @@ public static partial class YouTubeUrlHelper
         return FirstValidChannelId(GetQueryValue(uri.Query, "channel"), ExtractChannelId(uri));
     }
 
+    /// <summary>
+    /// Headers a normal Edge document navigation sends. The channel /live lookup is HttpClient, not WebView2,
+    /// and YouTube answers a bare client (Accept */*, no language, no client hints) with a bot wall.
+    /// </summary>
+    internal static IReadOnlyList<(string Name, string Value)> BrowserDocumentHeaders()
+    {
+        var version = InstalledBrowserVersion();
+        var major = version.Split('.')[0];
+        return
+        [
+            ("User-Agent",
+                $"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Safari/537.36 Edg/{version}"),
+            ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"),
+            ("Accept-Language", "en-US,en;q=0.9"),
+            ("Upgrade-Insecure-Requests", "1"),
+            ("Sec-Fetch-Dest", "document"),
+            ("Sec-Fetch-Mode", "navigate"),
+            ("Sec-Fetch-Site", "none"),
+            ("Sec-Fetch-User", "?1"),
+            ("sec-ch-ua", $"\"Microsoft Edge\";v=\"{major}\", \"Chromium\";v=\"{major}\", \"Not.A/Brand\";v=\"24\""),
+            ("sec-ch-ua-mobile", "?0"),
+            ("sec-ch-ua-platform", "\"Windows\"")
+        ];
+    }
+
+    internal static bool TryApplyBrowserDocumentHeaders(HttpRequestHeaders headers)
+    {
+        var applied = true;
+        foreach (var (name, value) in BrowserDocumentHeaders())
+        {
+            if (!headers.TryAddWithoutValidation(name, value))
+            {
+                applied = false;
+            }
+        }
+
+        return applied;
+    }
+
+    private static string InstalledBrowserVersion()
+    {
+        try
+        {
+            var reported = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            if (!string.IsNullOrWhiteSpace(reported))
+            {
+                var match = Regex.Match(reported, @"\d+\.\d+\.\d+\.\d+");
+                if (match.Success)
+                {
+                    return match.Value;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // The runtime lookup is best-effort. A fixed Edge-shaped version still beats a bare client.
+        }
+
+        return "131.0.6778.0";
+    }
+
     private static HttpClient CreateLiveLookup()
     {
-        var client = new HttpClient
+        var client = new HttpClient(new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            UseCookies = false
+        })
         {
             Timeout = TimeSpan.FromSeconds(10)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+        TryApplyBrowserDocumentHeaders(client.DefaultRequestHeaders);
         return client;
     }
 

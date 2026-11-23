@@ -1,3 +1,4 @@
+using System.Net.Http;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
 
@@ -140,6 +141,32 @@ public class YouTubeUrlHelperTests
     public void IsAllowedWebViewNavigation_RespectsAllowlist(string uri, bool expected)
     {
         Assert.Equal(expected, YouTubeUrlHelper.IsAllowedWebViewNavigation(uri));
+    }
+
+    [Fact]
+    public void BrowserDocumentHeaders_MatchANormalEdgeNavigation()
+    {
+        var headers = YouTubeUrlHelper.BrowserDocumentHeaders()
+            .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+
+        Assert.Contains("Mozilla/5.0", headers["User-Agent"], StringComparison.Ordinal);
+        Assert.Contains("Edg/", headers["User-Agent"], StringComparison.Ordinal);
+        Assert.StartsWith("text/html", headers["Accept"], StringComparison.Ordinal);
+        Assert.Contains("en-US", headers["Accept-Language"], StringComparison.Ordinal);
+        Assert.Equal("document", headers["Sec-Fetch-Dest"]);
+        Assert.Equal("navigate", headers["Sec-Fetch-Mode"]);
+        Assert.Equal("none", headers["Sec-Fetch-Site"]);
+        Assert.Equal("?1", headers["Sec-Fetch-User"]);
+        Assert.Contains("Chromium", headers["sec-ch-ua"], StringComparison.Ordinal);
+        Assert.Equal("?0", headers["sec-ch-ua-mobile"]);
+        Assert.Equal("\"Windows\"", headers["sec-ch-ua-platform"]);
+
+        using var client = new HttpClient();
+        Assert.True(YouTubeUrlHelper.TryApplyBrowserDocumentHeaders(client.DefaultRequestHeaders));
+        Assert.Contains("text/html", client.DefaultRequestHeaders.Accept.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Mozilla/5.0", client.DefaultRequestHeaders.UserAgent.ToString(), StringComparison.Ordinal);
+        Assert.True(client.DefaultRequestHeaders.Contains("Sec-Fetch-Mode"));
+        Assert.True(client.DefaultRequestHeaders.Contains("sec-ch-ua"));
     }
 
     [Fact]
