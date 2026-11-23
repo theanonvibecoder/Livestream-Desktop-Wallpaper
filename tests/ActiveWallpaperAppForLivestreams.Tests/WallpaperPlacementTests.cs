@@ -6,6 +6,13 @@ namespace ActiveWallpaperAppForLivestreams.Tests;
 public class WallpaperPlacementTests
 {
     [Fact]
+    public void ChildClickThroughRefresh_IsMuchFasterThanTheAttachHealthTick()
+    {
+        Assert.True(DesktopWallpaper.ChildClickThroughRefreshInterval <= TimeSpan.FromMilliseconds(500));
+        Assert.True(DesktopWallpaper.ChildClickThroughRefreshInterval > TimeSpan.Zero);
+    }
+
+    [Fact]
     public void WallpaperPixelOrigin_AttachedUsesVirtualOffset()
     {
         var origin = DesktopWallpaper.WallpaperPixelOrigin(

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using ActiveWallpaperAppForLivestreams.Models;
 
 namespace ActiveWallpaperAppForLivestreams;
@@ -93,10 +94,30 @@ public partial class CatalogPickerDialog : Window
 
     private void CatalogTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (SelectedStream is not null)
+        // The event bubbles. Double-clicking a category header to expand it must not accept
+        // whichever stream happens to be selected.
+        if (FindStreamItem(e.OriginalSource as DependencyObject) is null)
         {
-            AcceptSelection();
+            return;
         }
+
+        AcceptSelection();
+        e.Handled = true;
+    }
+
+    private static TreeViewItem? FindStreamItem(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is TreeViewItem item)
+            {
+                return item.Tag is CatalogStream ? item : null;
+            }
+
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return null;
     }
 
     private void CatalogTree_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)

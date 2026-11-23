@@ -21,6 +21,8 @@ public sealed class DesktopWallpaper : IDisposable
     private readonly Window _window;
     private readonly System.Windows.Threading.DispatcherTimer _healthTimer;
     private readonly EventHandler _healthTick;
+    private System.Windows.Threading.DispatcherTimer? _childClickTimer;
+    private EventHandler? _childClickTick;
     private IntPtr _hwnd = IntPtr.Zero;
     private IntPtr _workerW = IntPtr.Zero;
     private bool _attached;
@@ -41,6 +43,8 @@ public sealed class DesktopWallpaper : IDisposable
     private static readonly UIntPtr ChildSubclassId = new(0x41575031);
     private const uint WmNcHitTest = 0x0084;
     private const uint WmNcDestroy = 0x0082;
+    private const uint WmParentNotify = 0x0210;
+    private const int WmCreate = 0x0001;
     private const int HtTransparent = -1;
 
     private HwndSource? _hitTestSource;
@@ -50,6 +54,12 @@ public sealed class DesktopWallpaper : IDisposable
     /// 0x052C flickers the desktop and can stack WorkerW windows. Retry the search often, the spawn rarely.
     /// </summary>
     internal static readonly TimeSpan WorkerSpawnMinimumInterval = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// WebView2 creates child HWNDs after the outer window is already click-through.
+    /// The attach health tick is several seconds; this refresh is what keeps new children from eating clicks.
+    /// </summary>
+    internal static readonly TimeSpan ChildClickThroughRefreshInterval = TimeSpan.FromMilliseconds(300);
 
     internal static bool ShouldSpawnWorkerW(DateTime lastSpawnUtc, DateTime nowUtc) =>
         ShouldSpawnWorkerW(lastSpawnUtc, nowUtc, IntPtr.Zero, IntPtr.Zero);
@@ -416,9 +426,11 @@ public sealed class DesktopWallpaper : IDisposable
                 // The WebView2 child eats clicks even when the outer window is transparent.
                 // HTTRANSPARENT does not require WS_EX_LAYERED, which would blank the video.
                 RefreshChildClickThrough(hwnd);
+                EnsureChildClickTimer();
             }
             else
             {
+                StopChildClickTimer();
                 // Drop both transparent and layered — layered left behind can confuse WorkerW compositing.
                 _ = SetWindowLong(
                     hwnd,
@@ -458,7 +470,57 @@ public sealed class DesktopWallpaper : IDisposable
             return new IntPtr(HtTransparent);
         }
 
+        // Direct children only. Nested WebView windows are picked up by the refresh timer.
+        if ((uint)msg == WmParentNotify
+            && ((long)wParam & 0xFFFF) == WmCreate
+            && Volatile.Read(ref _passClicks) != 0
+            && lParam != IntPtr.Zero)
+        {
+            InstallChildSubclass(lParam);
+        }
+
         return IntPtr.Zero;
+    }
+
+    private void EnsureChildClickTimer()
+    {
+        if (_disposed || _childClickTimer is not null)
+        {
+            return;
+        }
+
+        _childClickTick = (_, _) =>
+        {
+            if (_disposed || Volatile.Read(ref _passClicks) == 0 || _hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            RefreshChildClickThrough(_hwnd);
+        };
+        _childClickTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = ChildClickThroughRefreshInterval
+        };
+        _childClickTimer.Tick += _childClickTick;
+        _childClickTimer.Start();
+    }
+
+    private void StopChildClickTimer()
+    {
+        if (_childClickTimer is null)
+        {
+            return;
+        }
+
+        if (_childClickTick is not null)
+        {
+            _childClickTimer.Tick -= _childClickTick;
+        }
+
+        _childClickTimer.Stop();
+        _childClickTimer = null;
+        _childClickTick = null;
     }
 
     private static void RefreshChildClickThrough(IntPtr root)
@@ -655,6 +717,7 @@ public sealed class DesktopWallpaper : IDisposable
 
         try
         {
+            StopChildClickTimer();
             RemoveClickThroughHooks();
         }
         catch
