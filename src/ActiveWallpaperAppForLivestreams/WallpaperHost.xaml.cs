@@ -34,6 +34,9 @@ public partial class WallpaperHost : Window
     private int _playerEpoch;
     private readonly SemaphoreSlim _playerApply = new(1, 1);
     private bool _webviewSuspended;
+    private string? _deferredUrl;
+    private bool _deferredForce;
+    private bool _deferredResetBudget;
 
     /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
@@ -191,6 +194,9 @@ public partial class WallpaperHost : Window
             settings.IsReputationCheckingRequired = true;
             // Default script dialogs are modal. This window sits behind the desktop, so nobody can dismiss them.
             settings.AreDefaultScriptDialogsEnabled = false;
+
+            // YouTube rebuilds the <video> element without a navigation and reapplies mute= / autoplay= from the URL.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildPlayerKeepAliveScript());
 
             AttachCoreGuards(core);
 
@@ -733,6 +739,16 @@ public partial class WallpaperHost : Window
             // Invalidate any mute/pause script already in flight so it cannot finish last.
             _playerEpoch++;
 
+            // Navigate() resumes a suspended WebView. The session can still be locked after TrySuspend returns.
+            if (_webviewSuspended)
+            {
+                _deferredUrl = url;
+                _deferredForce = force;
+                _deferredResetBudget = resetFailureBudget;
+                AppLog.Info("Deferring stream navigation while WebView2 is suspended.");
+                return;
+            }
+
             if (!force && string.Equals(_lastNavigatedUrl, url, StringComparison.OrdinalIgnoreCase))
             {
                 skipNavigate = true;
@@ -798,6 +814,49 @@ public partial class WallpaperHost : Window
     }
 
     /// <summary>
+    /// Runs in the top document only. Reapplies mute, and pause when requested, after YouTube
+    /// replaces the player. It does not send playVideo, so a playing stream is not restarted.
+    /// </summary>
+    internal static string BuildPlayerKeepAliveScript() =>
+        """
+        (function(){
+          try {
+            if (window !== window.top) return;
+          } catch (e) { return; }
+          if (window.__wallpaperTimer) return;
+          window.__wallpaperEnforce = function(){
+            if (window.__wallpaperReady !== true) return 'waiting';
+            var muted = window.__wallpaperMuted === true;
+            var paused = window.__wallpaperPaused === true;
+            var muteFunc = muted ? 'mute' : 'unMute';
+            var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
+            var muteMsg = JSON.stringify({event:'command', func:muteFunc, args:[]});
+            var pauseMsg = paused ? JSON.stringify({event:'command', func:'pauseVideo', args:[]}) : null;
+            function send(win) {
+              try { win.postMessage(listen, 'https://www.youtube.com'); } catch (e) {}
+              try { win.postMessage(muteMsg, 'https://www.youtube.com'); } catch (e) {}
+              if (pauseMsg) { try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (e) {} }
+              try { win.postMessage(listen, '*'); } catch (e) {}
+              try { win.postMessage(muteMsg, '*'); } catch (e) {}
+              if (pauseMsg) { try { win.postMessage(pauseMsg, '*'); } catch (e) {} }
+            }
+            document.querySelectorAll('video').forEach(function(el) {
+              if (muted) { el.muted = true; el.volume = 0; }
+              else { el.muted = false; }
+              if (paused) { try { el.pause(); } catch (e) {} }
+              else if (el.paused) { try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
+            });
+            send(window);
+            document.querySelectorAll('iframe').forEach(function(f) {
+              if (f.contentWindow) send(f.contentWindow);
+            });
+            return muteFunc;
+          };
+          window.__wallpaperTimer = setInterval(window.__wallpaperEnforce, 2000);
+        })();
+        """;
+
+    /// <summary>
     /// One script carries both mute and pause so an older half cannot land after the newer half.
     /// </summary>
     internal static string BuildPlayerStateScript(bool muted, bool paused)
@@ -811,6 +870,9 @@ public partial class WallpaperHost : Window
         return $$"""
           (function(){
             try {
+              window.__wallpaperReady = true;
+              window.__wallpaperMuted = {{(muted ? "true" : "false")}};
+              window.__wallpaperPaused = {{(paused ? "true" : "false")}};
               document.querySelectorAll('video').forEach(function(el) {
                 {{videoMute}}
                 {{videoTransport}}
@@ -1082,7 +1144,29 @@ public partial class WallpaperHost : Window
                 _playerApply.Release();
             }
 
-            await ApplyPlayerCommandsAsync();
+            string? deferredUrl;
+            bool deferredForce;
+            bool deferredReset;
+            bool muted;
+            bool paused;
+            lock (_gate)
+            {
+                deferredUrl = _deferredUrl;
+                deferredForce = _deferredForce;
+                deferredReset = _deferredResetBudget;
+                _deferredUrl = null;
+                muted = _desiredMuted;
+                paused = _desiredPaused;
+            }
+
+            if (deferredUrl is not null)
+            {
+                await NavigateAsync(deferredUrl, muted, paused, deferredForce, deferredReset);
+            }
+            else
+            {
+                await ApplyPlayerCommandsAsync();
+            }
         }
         catch (ObjectDisposedException)
         {

@@ -29,5 +29,19 @@ public class PlayerCommandTests
 
         var otherTransport = transportFunc == "pauseVideo" ? "playVideo" : "pauseVideo";
         Assert.DoesNotContain($"func:'{otherTransport}'", script, StringComparison.Ordinal);
+        Assert.Contains("__wallpaperReady = true", script, StringComparison.Ordinal);
+        Assert.Contains(muted ? "__wallpaperMuted = true" : "__wallpaperMuted = false", script, StringComparison.Ordinal);
+        Assert.Contains(paused ? "__wallpaperPaused = true" : "__wallpaperPaused = false", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildPlayerKeepAliveScript_ReappliesMuteWithoutRestartingPlayback()
+    {
+        var script = WallpaperHost.BuildPlayerKeepAliveScript();
+        Assert.Contains("window !== window.top", script, StringComparison.Ordinal);
+        Assert.Contains("__wallpaperTimer", script, StringComparison.Ordinal);
+        Assert.Contains("pauseVideo", script, StringComparison.Ordinal);
+        Assert.Contains("unMute", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("playVideo", script, StringComparison.Ordinal);
     }
 }
