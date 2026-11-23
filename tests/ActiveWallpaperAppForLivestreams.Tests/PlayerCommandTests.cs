@@ -32,13 +32,18 @@ public class PlayerCommandTests
         Assert.Contains("__wallpaperReady = true", script, StringComparison.Ordinal);
         Assert.Contains(muted ? "__wallpaperMuted = true" : "__wallpaperMuted = false", script, StringComparison.Ordinal);
         Assert.Contains(paused ? "__wallpaperPaused = true" : "__wallpaperPaused = false", script, StringComparison.Ordinal);
+        Assert.Contains("wallpaper-state", script, StringComparison.Ordinal);
+        Assert.Contains(muted ? "el.volume = 0" : "el.volume = 1", script, StringComparison.Ordinal);
     }
 
     [Fact]
     public void BuildPlayerKeepAliveScript_ReappliesMuteWithoutRestartingPlayback()
     {
         var script = WallpaperHost.BuildPlayerKeepAliveScript();
-        Assert.Contains("window !== window.top", script, StringComparison.Ordinal);
+        Assert.Contains("window === window.top", script, StringComparison.Ordinal);
+        Assert.Contains("https://wallpaper.invalid", script, StringComparison.Ordinal);
+        Assert.Contains("wallpaper-state", script, StringComparison.Ordinal);
+        Assert.Contains("el.volume = 1", script, StringComparison.Ordinal);
         Assert.Contains("__wallpaperTimer", script, StringComparison.Ordinal);
         Assert.Contains("pauseVideo", script, StringComparison.Ordinal);
         Assert.Contains("unMute", script, StringComparison.Ordinal);

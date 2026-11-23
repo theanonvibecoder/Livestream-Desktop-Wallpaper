@@ -899,47 +899,65 @@ public partial class WallpaperHost : Window
     }
 
     /// <summary>
-    /// Runs in the top document only. Reapplies mute, and pause when requested, after YouTube
-    /// replaces the player. It does not send playVideo, so a playing stream is not restarted.
+    /// The shell page has no video element. The same script is injected into the YouTube frame, which
+    /// is the document that owns the player after YouTube rebuilds it. Play runs only when that element
+    /// is already paused, so a playing stream is not restarted. The frame accepts state only from the shell.
     /// </summary>
-    internal static string BuildPlayerKeepAliveScript() =>
-        """
-        (function(){
-          try {
-            if (window !== window.top) return;
-          } catch (e) { return; }
-          if (window.__wallpaperTimer) return;
-          window.__wallpaperEnforce = function(){
-            if (window.__wallpaperReady !== true) return 'waiting';
-            var muted = window.__wallpaperMuted === true;
-            var paused = window.__wallpaperPaused === true;
-            var muteFunc = muted ? 'mute' : 'unMute';
-            var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
-            var muteMsg = JSON.stringify({event:'command', func:muteFunc, args:[]});
-            var pauseMsg = paused ? JSON.stringify({event:'command', func:'pauseVideo', args:[]}) : null;
-            function send(win) {
-              try { win.postMessage(listen, 'https://www.youtube.com'); } catch (e) {}
-              try { win.postMessage(muteMsg, 'https://www.youtube.com'); } catch (e) {}
-              if (pauseMsg) { try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (e) {} }
-              try { win.postMessage(listen, '*'); } catch (e) {}
-              try { win.postMessage(muteMsg, '*'); } catch (e) {}
-              if (pauseMsg) { try { win.postMessage(pauseMsg, '*'); } catch (e) {} }
+    internal static string BuildPlayerKeepAliveScript()
+    {
+        var origin = YouTubeUrlHelper.PlayerShellOrigin;
+        return $$"""
+          (function(){
+            var top = false;
+            try { top = window === window.top; } catch (e) { return; }
+            if (window.__wallpaperTimer) return;
+            window.__wallpaperEnforce = function(){
+              if (window.__wallpaperReady !== true) return 'waiting';
+              var muted = window.__wallpaperMuted === true;
+              var paused = window.__wallpaperPaused === true;
+              var muteFunc = muted ? 'mute' : 'unMute';
+              document.querySelectorAll('video').forEach(function(el) {
+                if (muted) { el.muted = true; el.volume = 0; }
+                else { el.muted = false; el.volume = 1; }
+                if (paused) { try { el.pause(); } catch (e) {} }
+                else if (el.paused) { try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
+              });
+              if (!top) return muteFunc;
+              var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
+              var muteMsg = JSON.stringify({event:'command', func:muteFunc, args:[]});
+              var pauseMsg = paused ? JSON.stringify({event:'command', func:'pauseVideo', args:[]}) : null;
+              var state = {event:'wallpaper-state', muted: muted, paused: paused};
+              function send(win) {
+                try { win.postMessage(listen, 'https://www.youtube.com'); } catch (e) {}
+                try { win.postMessage(muteMsg, 'https://www.youtube.com'); } catch (e) {}
+                if (pauseMsg) { try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (e) {} }
+                try { win.postMessage(state, 'https://www.youtube.com'); } catch (e) {}
+                try { win.postMessage(listen, '*'); } catch (e) {}
+                try { win.postMessage(muteMsg, '*'); } catch (e) {}
+                if (pauseMsg) { try { win.postMessage(pauseMsg, '*'); } catch (e) {} }
+                try { win.postMessage(state, '*'); } catch (e) {}
+              }
+              send(window);
+              document.querySelectorAll('iframe').forEach(function(f) {
+                if (f.contentWindow) send(f.contentWindow);
+              });
+              return muteFunc;
+            };
+            if (!top) {
+              window.addEventListener('message', function(ev) {
+                if (ev.origin !== '{{origin}}') return;
+                var data = ev.data;
+                if (!data || data.event !== 'wallpaper-state') return;
+                window.__wallpaperReady = true;
+                window.__wallpaperMuted = data.muted === true;
+                window.__wallpaperPaused = data.paused === true;
+                window.__wallpaperEnforce();
+              });
             }
-            document.querySelectorAll('video').forEach(function(el) {
-              if (muted) { el.muted = true; el.volume = 0; }
-              else { el.muted = false; }
-              if (paused) { try { el.pause(); } catch (e) {} }
-              else if (el.paused) { try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
-            });
-            send(window);
-            document.querySelectorAll('iframe').forEach(function(f) {
-              if (f.contentWindow) send(f.contentWindow);
-            });
-            return muteFunc;
-          };
-          window.__wallpaperTimer = setInterval(window.__wallpaperEnforce, 2000);
-        })();
-        """;
+            window.__wallpaperTimer = setInterval(window.__wallpaperEnforce, 2000);
+          })();
+          """;
+    }
 
     /// <summary>
     /// One script carries both mute and pause so an older half cannot land after the newer half.
@@ -948,7 +966,7 @@ public partial class WallpaperHost : Window
     {
         var muteFunc = muted ? "mute" : "unMute";
         var pauseFunc = paused ? "pauseVideo" : "playVideo";
-        var videoMute = muted ? "el.muted = true; el.volume = 0;" : "el.muted = false;";
+        var videoMute = muted ? "el.muted = true; el.volume = 0;" : "el.muted = false; el.volume = 1;";
         var videoTransport = paused
             ? "try { el.pause(); } catch (_) {}"
             : "try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (_) {}";
@@ -965,13 +983,16 @@ public partial class WallpaperHost : Window
               var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
               var muteMsg = JSON.stringify({event:'command', func:'{{muteFunc}}', args:[]});
               var pauseMsg = JSON.stringify({event:'command', func:'{{pauseFunc}}', args:[]});
+              var state = {event:'wallpaper-state', muted: {{(muted ? "true" : "false")}}, paused: {{(paused ? "true" : "false")}}};
               function send(win) {
                 try { win.postMessage(listen, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(muteMsg, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (_) {}
+                try { win.postMessage(state, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(listen, '*'); } catch (_) {}
                 try { win.postMessage(muteMsg, '*'); } catch (_) {}
                 try { win.postMessage(pauseMsg, '*'); } catch (_) {}
+                try { win.postMessage(state, '*'); } catch (_) {}
               }
               send(window);
               document.querySelectorAll('iframe').forEach(function(f) {

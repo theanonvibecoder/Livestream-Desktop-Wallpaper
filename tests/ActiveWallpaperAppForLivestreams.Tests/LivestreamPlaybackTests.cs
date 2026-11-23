@@ -161,8 +161,27 @@ public class LivestreamPlaybackTests
                 $"YouTube embed did not start playback. source={source} title={probe.Title} href={probe.Href} text={probe.Text} media={probe}");
             Assert.True(core.IsMuted);
 
-            var command = await core.ExecuteScriptAsync(WallpaperHost.BuildPlayerStateScript(muted: true, paused: false));
-            Assert.DoesNotContain("error:", command, StringComparison.OrdinalIgnoreCase);
+            // The shell cannot see the player. The frame script has to hold pause, then let playback resume.
+            var hold = await core.ExecuteScriptAsync(WallpaperHost.BuildPlayerStateScript(muted: true, paused: true));
+            Assert.DoesNotContain("error:", hold, StringComparison.OrdinalIgnoreCase);
+            var held = await WaitForFrameConditionAsync(
+                frames,
+                TimeSpan.FromSeconds(6),
+                probe => probe.Videos > 0 && probe.Paused);
+            Assert.True(held.Paused, $"Frame script did not pause the embed. {held}");
+            await Task.Delay(900);
+            var stillHeld = await RunInFramesAsync(frames, FrameVideoScript);
+            Assert.True(stillHeld?.Paused == true, $"Pause did not hold. {stillHeld}");
+
+            var release = await core.ExecuteScriptAsync(WallpaperHost.BuildPlayerStateScript(muted: true, paused: false));
+            Assert.DoesNotContain("error:", release, StringComparison.OrdinalIgnoreCase);
+            var resumed = await WaitForFrameConditionAsync(
+                frames,
+                TimeSpan.FromSeconds(6),
+                probe => probe.Videos > 0 && probe.Paused == false);
+            Assert.True(
+                resumed.Videos > 0 && resumed.Paused == false,
+                $"Frame script left the video paused. {resumed}");
         }
         finally
         {
@@ -185,6 +204,87 @@ public class LivestreamPlaybackTests
                 // WebView2 can keep the profile folder locked briefly after close.
             }
         }
+    }
+
+    private const string FrameVideoScript =
+        """
+        (function(){
+          var el = document.querySelector('video');
+          if (!el) return { videos: 0, paused: true, readyState: 0, currentTime: 0, videoWidth: 0, player: false, title: '', href: '', text: '', referrer: '' };
+          return {
+            videos: 1,
+            paused: !!el.paused,
+            readyState: el.readyState,
+            currentTime: Number.isFinite(el.currentTime) ? el.currentTime : 0,
+            videoWidth: el.videoWidth,
+            player: true,
+            title: document.title || '',
+            href: location.href || '',
+            text: '',
+            referrer: document.referrer || ''
+          };
+        })()
+        """;
+
+    private static async Task<PlayerProbe?> RunInFramesAsync(List<CoreWebView2Frame> frames, string script)
+    {
+        CoreWebView2Frame[] snapshot;
+        lock (frames)
+        {
+            snapshot = frames.ToArray();
+        }
+
+        PlayerProbe? best = null;
+        foreach (var frame in snapshot)
+        {
+            try
+            {
+                var raw = await frame.ExecuteScriptAsync(script);
+                var probe = JsonSerializer.Deserialize<PlayerProbe>(raw, JsonOptions);
+                if (probe is null || probe.Videos == 0)
+                {
+                    continue;
+                }
+
+                if (probe.Paused)
+                {
+                    return probe;
+                }
+
+                best = probe;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or COMException or ArgumentException)
+            {
+                // The frame can be replaced while the script is running.
+            }
+        }
+
+        return best;
+    }
+
+    private static async Task<PlayerProbe> WaitForFrameConditionAsync(
+        List<CoreWebView2Frame> frames,
+        TimeSpan budget,
+        Func<PlayerProbe, bool> match)
+    {
+        var deadline = DateTime.UtcNow + budget;
+        PlayerProbe last = new();
+        while (DateTime.UtcNow < deadline)
+        {
+            var probe = await RunInFramesAsync(frames, FrameVideoScript);
+            if (probe is not null)
+            {
+                last = probe;
+                if (match(probe))
+                {
+                    return probe;
+                }
+            }
+
+            await Task.Delay(400);
+        }
+
+        return last;
     }
 
     private static async Task<PlayerProbe> WaitForFramePlaybackAsync(List<CoreWebView2Frame> frames, TimeSpan budget)
