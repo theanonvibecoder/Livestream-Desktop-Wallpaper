@@ -29,6 +29,25 @@ Or launch the built exe under `src\ActiveWallpaperAppForLivestreams\bin\Debug\ne
 - [.NET 8 Desktop runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (or a newer SDK that can target `net8.0-windows`)
 - [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (usually already installed)
 
+## Developer options
+
+Fast local workflow via `scripts\Dev.ps1` (portable publish preferred over MSIX):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
+powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall
+powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall -Purge
+powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
+```
+
+| Command | What it does |
+| --- | --- |
+| `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, starts the app so the livestream wallpaper is up. Idempotent if already running (skips republish/restart). |
+| `uninstall` | **Quick Uninstall** — stops the process (graceful close so WorkerW can detach), removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder or `%AppData%\ActiveWallpaperAppForLivestreams` settings unless you pass `-Purge`. |
+| `test` | **Run tests** — `dotnet test` on the solution (URL resolve + catalog sanitize coverage). |
+
+Also: `dotnet test` from the repo root.
+
 ## Packages (portable + MSIX sideload)
 
 ```powershell
@@ -112,9 +131,11 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 ```
 ActiveWallpaperAppForLivestreams.sln
 LICENSE / NOTICE / VERSION
+scripts/Dev.ps1     # Quick Install / Uninstall / test
 packaging/          # MSIX manifest, cert + build scripts
 src/ActiveWallpaperAppForLivestreams/
   WallpaperHost.xaml(.cs)
   Services/...
   Catalog/stream-catalog.json
+tests/ActiveWallpaperAppForLivestreams.Tests/
 ```

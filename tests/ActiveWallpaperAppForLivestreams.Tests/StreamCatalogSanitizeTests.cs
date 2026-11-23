@@ -1,0 +1,164 @@
+using ActiveWallpaperAppForLivestreams.Models;
+using ActiveWallpaperAppForLivestreams.Services;
+using Xunit;
+
+namespace ActiveWallpaperAppForLivestreams.Tests;
+
+public class StreamCatalogSanitizeTests
+{
+    private const string ValidChannelId = "UCtS1N_L0t-q04aAS642vT-A";
+    private const string ValidLiveUrl = "https://www.youtube.com/@dustupstexas/live";
+
+    [Fact]
+    public void Sanitize_DropsNonFamilyFriendlyCategories()
+    {
+        var raw = new StreamCatalogDocument
+        {
+            Version = 1,
+            DefaultStreamId = "good",
+            Categories =
+            {
+                new StreamCategory
+                {
+                    Id = "adult",
+                    Name = "Not FF",
+                    FamilyFriendly = false,
+                    Streams =
+                    {
+                        new CatalogStream
+                        {
+                            Id = "bad",
+                            Name = "Bad",
+                            Url = ValidLiveUrl,
+                            ChannelId = ValidChannelId
+                        }
+                    }
+                },
+                new StreamCategory
+                {
+                    Id = "wildlife",
+                    Name = "Wildlife",
+                    FamilyFriendly = true,
+                    Streams =
+                    {
+                        new CatalogStream
+                        {
+                            Id = "good",
+                            Name = "Good",
+                            Url = ValidLiveUrl,
+                            ChannelId = ValidChannelId
+                        }
+                    }
+                }
+            }
+        };
+
+        var sanitized = StreamCatalogService.Sanitize(raw);
+
+        Assert.Single(sanitized.Categories);
+        Assert.Equal("wildlife", sanitized.Categories[0].Id);
+        Assert.True(sanitized.Categories[0].FamilyFriendly);
+        Assert.Equal("good", sanitized.DefaultStreamId);
+    }
+
+    [Fact]
+    public void Sanitize_DropsStreamsWithInvalidUrls()
+    {
+        var raw = new StreamCatalogDocument
+        {
+            Version = 1,
+            DefaultStreamId = "keep",
+            Categories =
+            {
+                new StreamCategory
+                {
+                    Id = "wildlife",
+                    Name = "Wildlife",
+                    FamilyFriendly = true,
+                    Streams =
+                    {
+                        new CatalogStream
+                        {
+                            Id = "keep",
+                            Name = "Keep",
+                            Url = ValidLiveUrl,
+                            ChannelId = ValidChannelId
+                        },
+                        new CatalogStream
+                        {
+                            Id = "drop-empty",
+                            Name = "Empty URL",
+                            Url = "  "
+                        },
+                        new CatalogStream
+                        {
+                            Id = "drop-host",
+                            Name = "Bad host",
+                            Url = "https://example.com/live"
+                        }
+                    }
+                }
+            }
+        };
+
+        var sanitized = StreamCatalogService.Sanitize(raw);
+
+        Assert.Single(sanitized.Categories);
+        Assert.Single(sanitized.Categories[0].Streams);
+        Assert.Equal("keep", sanitized.Categories[0].Streams[0].Id);
+    }
+
+    [Fact]
+    public void Sanitize_EmptyAfterFilter_UsesFallback()
+    {
+        var raw = new StreamCatalogDocument
+        {
+            Version = 1,
+            DefaultStreamId = "gone",
+            Categories =
+            {
+                new StreamCategory
+                {
+                    Id = "broken",
+                    Name = "Broken",
+                    FamilyFriendly = true,
+                    Streams =
+                    {
+                        new CatalogStream
+                        {
+                            Id = "gone",
+                            Name = "Gone",
+                            Url = "https://example.com/not-youtube"
+                        }
+                    }
+                }
+            }
+        };
+
+        var sanitized = StreamCatalogService.Sanitize(raw);
+
+        Assert.NotEmpty(sanitized.Categories);
+        Assert.Contains(
+            sanitized.Categories.SelectMany(c => c.Streams),
+            s => string.Equals(s.Id, "dustups-texas", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("dustups-texas", sanitized.DefaultStreamId);
+    }
+
+    [Fact]
+    public void EmbeddedCatalog_LoadsFamilyFriendlyStreams()
+    {
+        var service = new StreamCatalogService();
+
+        Assert.NotEmpty(service.FamilyFriendlyCategories);
+        Assert.All(service.FamilyFriendlyCategories, c => Assert.True(c.FamilyFriendly));
+        Assert.NotNull(service.GetDefaultStream());
+        Assert.True(
+            YouTubeUrlHelper.TryResolve(
+                service.GetDefaultStream()!.Url,
+                muted: true,
+                service.GetDefaultStream()!.ChannelId,
+                out _,
+                out var error),
+            error);
+    }
+}

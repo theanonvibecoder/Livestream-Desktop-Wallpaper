@@ -21,8 +21,14 @@ public sealed class StreamCatalogService
     private readonly IReadOnlyList<StreamCategory> _familyFriendlyCategories;
 
     public StreamCatalogService()
+        : this(LoadEmbeddedOrFallback())
     {
-        _document = Sanitize(LoadEmbeddedOrFallback());
+    }
+
+    /// <summary>Test/dev hook: construct from a raw document (runs <see cref="Sanitize"/>).</summary>
+    internal StreamCatalogService(StreamCatalogDocument raw)
+    {
+        _document = Sanitize(raw);
         _familyFriendlyCategories = _document.Categories;
         AppLog.Info(
             $"Catalog ready: {_familyFriendlyCategories.Count} Family Friendly categories, " +
@@ -136,7 +142,7 @@ public sealed class StreamCatalogService
         return matched?.Url ?? DefaultLiveUrl;
     }
 
-    private static StreamCatalogDocument Sanitize(StreamCatalogDocument raw)
+    internal static StreamCatalogDocument Sanitize(StreamCatalogDocument raw)
     {
         var categories = new List<StreamCategory>();
         foreach (var category in raw.Categories)

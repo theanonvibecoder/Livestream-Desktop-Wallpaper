@@ -1,0 +1,277 @@
+﻿# Developer CLI for Active Wallpaper App for Livestreams.
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
+#   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall [-Purge]
+#   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
+#
+# Prefer portable publish for fast local runs (skips MSIX).
+
+[CmdletBinding()]
+param(
+    [Parameter(Position = 0, Mandatory = $true)]
+    [ValidateSet("install", "uninstall", "test", "help")]
+    [string]$Command,
+
+    [switch]$Purge,
+    [string]$Configuration = "Release",
+    [string]$Runtime = "win-x64"
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$proj = Join-Path $root "src\ActiveWallpaperAppForLivestreams\ActiveWallpaperAppForLivestreams.csproj"
+$sln = Join-Path $root "ActiveWallpaperAppForLivestreams.sln"
+$artifacts = Join-Path $root "artifacts"
+$portableDir = Join-Path $artifacts "portable\win-x64"
+$exeName = "ActiveWallpaperAppForLivestreams.exe"
+$portableExe = Join-Path $portableDir $exeName
+$processName = "ActiveWallpaperAppForLivestreams"
+$packageFamilyHint = "ActiveWallpaperAppForLivestreams"
+$startMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+$startMenuShortcut = Join-Path $startMenuDir "Active Wallpaper App for Livestreams.lnk"
+$settingsDir = Join-Path $env:APPDATA "ActiveWallpaperAppForLivestreams"
+
+function Write-Step([string]$msg) { Write-Host "== $msg ==" -ForegroundColor Cyan }
+
+function Get-AppProcesses {
+    Get-Process -Name $processName -ErrorAction SilentlyContinue
+}
+
+function Ensure-PortablePublish {
+    $needsPublish = -not (Test-Path $portableExe)
+    if (-not $needsPublish) {
+        $exeTime = (Get-Item $portableExe).LastWriteTimeUtc
+        $sourceStamp = Get-ChildItem (Join-Path $root "src\ActiveWallpaperAppForLivestreams") -Recurse -File |
+            Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
+            Sort-Object LastWriteTimeUtc -Descending |
+            Select-Object -First 1
+        if ($null -ne $sourceStamp -and $sourceStamp.LastWriteTimeUtc -gt $exeTime) {
+            $needsPublish = $true
+        }
+    }
+
+    if (-not $needsPublish) {
+        Write-Host "Portable publish is up to date: $portableExe"
+        return
+    }
+
+    Write-Step "Publish portable ($Configuration / $Runtime)"
+    New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
+    if (Test-Path $portableDir) {
+        # Keep folder if app is running from it; publish into a staging dir then swap when stopped.
+        $running = @(Get-AppProcesses)
+        if ($running.Count -gt 0) {
+            Write-Host "App is already running; skipping republish (idempotent install)."
+            return
+        }
+        Remove-Item $portableDir -Recurse -Force
+    }
+
+    dotnet publish $proj `
+        -c $Configuration `
+        -r $Runtime `
+        --self-contained false `
+        -p:PublishSingleFile=false `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
+        -o $portableDir | Out-Host
+
+    if (-not (Test-Path $portableExe)) {
+        throw "Publish succeeded but exe missing: $portableExe"
+    }
+}
+
+function Ensure-StartMenuShortcut {
+    if (-not (Test-Path $portableExe)) {
+        return
+    }
+
+    New-Item -ItemType Directory -Force -Path $startMenuDir | Out-Null
+    $wsh = New-Object -ComObject WScript.Shell
+    $shortcut = $wsh.CreateShortcut($startMenuShortcut)
+    $shortcut.TargetPath = $portableExe
+    $shortcut.WorkingDirectory = $portableDir
+    $shortcut.Description = "Active Wallpaper App for Livestreams (portable)"
+    $shortcut.Save()
+    Write-Host "Start menu shortcut: $startMenuShortcut"
+}
+
+function Start-AppIfNeeded {
+    $running = @(Get-AppProcesses)
+    if ($running.Count -gt 0) {
+        Write-Host "Already running (PID(s): $($running.Id -join ', ')). Idempotent — nothing to start."
+        return
+    }
+
+    if (-not (Test-Path $portableExe)) {
+        throw "Missing $portableExe"
+    }
+
+    Write-Step "Start portable app"
+    Start-Process -FilePath $portableExe -WorkingDirectory $portableDir | Out-Null
+    Start-Sleep -Milliseconds 800
+    $after = @(Get-AppProcesses)
+    if ($after.Count -eq 0) {
+        Write-Warning "Process did not stay running. Check %AppData%\ActiveWallpaperAppForLivestreams\app.log"
+    }
+    else {
+        Write-Host "Started PID(s): $($after.Id -join ', ')"
+    }
+}
+
+function Stop-AppGracefully {
+    $procs = @(Get-AppProcesses)
+    if ($procs.Count -eq 0) {
+        Write-Host "No running $processName process."
+        return
+    }
+
+    Write-Step "Stop wallpaper process (graceful)"
+    foreach ($p in $procs) {
+        try {
+            # Prefer CloseMainWindow so WPF OnExit / Quit path can detach WorkerW.
+            if (-not $p.CloseMainWindow()) {
+                Write-Host "CloseMainWindow returned false for PID $($p.Id); will wait then force if needed."
+            }
+        }
+        catch {
+            Write-Host "CloseMainWindow failed for PID $($p.Id): $($_.Exception.Message)"
+        }
+    }
+
+    $deadline = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $deadline) {
+        $left = @(Get-AppProcesses)
+        if ($left.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 250
+    }
+
+    $left = @(Get-AppProcesses)
+    if ($left.Count -gt 0) {
+        Write-Host "Force-stopping remaining PID(s): $($left.Id -join ', ')"
+        $left | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 400
+    }
+
+    Write-Host "Wallpaper process stopped (desktop WorkerW should be detached on graceful quit)."
+}
+
+function Remove-StartMenuLinks {
+    $patterns = @(
+        $startMenuShortcut,
+        (Join-Path $startMenuDir "Active Wallpaper*.lnk"),
+        (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\Active Wallpaper*.lnk")
+    )
+
+    $removed = 0
+    foreach ($pattern in $patterns) {
+        Get-Item $pattern -ErrorAction SilentlyContinue | ForEach-Object {
+            Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
+            Write-Host "Removed shortcut: $($_.FullName)"
+            $removed++
+        }
+    }
+
+    if ($removed -eq 0) {
+        Write-Host "No Start menu shortcuts found."
+    }
+}
+
+function Remove-AppxIfPresent {
+    Write-Step "Remove AppX registration if present"
+    $pkgs = @()
+    try {
+        $pkgs = @(Get-AppxPackage -Name "*$packageFamilyHint*" -ErrorAction SilentlyContinue)
+    }
+    catch {
+        Write-Host "Get-AppxPackage unavailable or failed: $($_.Exception.Message)"
+        return
+    }
+
+    if ($pkgs.Count -eq 0) {
+        Write-Host "No AppX package matching *$packageFamilyHint* for this user."
+        return
+    }
+
+    foreach ($pkg in $pkgs) {
+        Write-Host "Removing AppX: $($pkg.PackageFullName)"
+        try {
+            Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop
+        }
+        catch {
+            Write-Warning "Failed to remove $($pkg.PackageFullName): $($_.Exception.Message)"
+        }
+    }
+}
+
+function Invoke-Install {
+    Write-Step "Quick Install (portable preferred)"
+    Ensure-PortablePublish
+    Ensure-StartMenuShortcut
+    Start-AppIfNeeded
+    Write-Host "Quick Install done. Tray icon controls the livestream wallpaper."
+}
+
+function Invoke-Uninstall {
+    Write-Step "Quick Uninstall"
+    Stop-AppGracefully
+    Remove-StartMenuLinks
+    Remove-AppxIfPresent
+
+    if ($Purge) {
+        Write-Step "Purge install folder + user settings (-Purge)"
+        if (Test-Path $portableDir) {
+            Remove-Item $portableDir -Recurse -Force
+            Write-Host "Removed portable folder: $portableDir"
+        }
+        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.1-win-x64-portable.zip"
+        if (Test-Path $zip) {
+            Remove-Item $zip -Force
+            Write-Host "Removed portable zip: $zip"
+        }
+        if (Test-Path $settingsDir) {
+            Remove-Item $settingsDir -Recurse -Force
+            Write-Host "Removed settings: $settingsDir"
+        }
+    }
+    else {
+        Write-Host "Left install folder and user settings in place (default)."
+        Write-Host "  Portable: $portableDir"
+        Write-Host "  Settings: $settingsDir"
+        Write-Host "Pass -Purge to also delete those."
+    }
+
+    Write-Host "Quick Uninstall done."
+}
+
+function Invoke-Test {
+    Write-Step "dotnet test"
+    dotnet test $sln -c $Configuration --nologo | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet test failed with exit code $LASTEXITCODE"
+    }
+}
+
+function Show-Help {
+    @"
+Active Wallpaper developer CLI
+
+  install     Publish portable bits if needed, ensure Start menu shortcut, start app (idempotent).
+  uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts and AppX if present.
+              Default keeps portable folder and %AppData% settings. Use -Purge to delete those.
+  test        Run solution tests (dotnet test).
+
+Examples:
+  powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
+  powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall
+  powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall -Purge
+  powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
+"@ | Write-Host
+}
+
+switch ($Command) {
+    "install"   { Invoke-Install }
+    "uninstall" { Invoke-Uninstall }
+    "test"      { Invoke-Test }
+    "help"      { Show-Help }
+}

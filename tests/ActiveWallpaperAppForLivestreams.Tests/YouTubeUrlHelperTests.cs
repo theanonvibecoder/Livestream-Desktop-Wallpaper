@@ -1,0 +1,78 @@
+using ActiveWallpaperAppForLivestreams.Services;
+using Xunit;
+
+namespace ActiveWallpaperAppForLivestreams.Tests;
+
+public class YouTubeUrlHelperTests
+{
+    [Theory]
+    [InlineData("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ")]
+    [InlineData("https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ")]
+    [InlineData("https://www.youtube.com/embed/dQw4w9WgXcQ", "dQw4w9WgXcQ")]
+    [InlineData("https://www.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ")]
+    public void TryResolve_VideoUrls_ProduceOfficialEmbed(string input, string videoId)
+    {
+        Assert.True(YouTubeUrlHelper.TryResolve(input, muted: true, channelIdHint: null, out var target, out var error), error);
+        Assert.True(target.IsOfficialEmbed);
+        Assert.Equal("video-embed", target.Kind);
+        Assert.Contains($"/embed/{videoId}?", target.Url, StringComparison.Ordinal);
+        Assert.Contains("mute=1", target.Url, StringComparison.Ordinal);
+        Assert.Contains("autoplay=1", target.Url, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryResolve_ChannelLiveWithUcId_ProducesLiveStreamEmbed()
+    {
+        const string channelId = "UCtS1N_L0t-q04aAS642vT-A";
+        var input = "https://www.youtube.com/@dustupstexas/live";
+
+        Assert.True(YouTubeUrlHelper.TryResolve(input, muted: false, channelId, out var target, out var error), error);
+        Assert.True(target.IsOfficialEmbed);
+        Assert.Equal("channel-live-embed", target.Kind);
+        Assert.Contains($"channel={channelId}", target.Url, StringComparison.Ordinal);
+        Assert.Contains("mute=0", target.Url, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryResolve_HandleLiveWithoutChannelId_FallsBackToLivePage()
+    {
+        var input = "https://www.youtube.com/@dustupstexas/live";
+
+        Assert.True(YouTubeUrlHelper.TryResolve(input, muted: true, channelIdHint: null, out var target, out var error), error);
+        Assert.False(target.IsOfficialEmbed);
+        Assert.Equal("channel-live-page", target.Kind);
+        Assert.Contains("@dustupstexas/live", target.Url, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("mute=1", target.Url, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void TryResolve_Empty_Fails(string? input)
+    {
+        Assert.False(YouTubeUrlHelper.TryResolve(input, muted: true, null, out _, out var error));
+        Assert.Contains("empty", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/watch?v=dQw4w9WgXcQ")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("file:///C:/temp/video.html")]
+    public void TryResolve_NonYouTubeOrUnsafe_Fails(string input)
+    {
+        Assert.False(YouTubeUrlHelper.TryResolve(input, muted: true, null, out _, out var error));
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Theory]
+    [InlineData("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1", true)]
+    [InlineData("about:blank", true)]
+    [InlineData("https://accounts.google.com/ServiceLogin", true)]
+    [InlineData("https://evil.example/path", false)]
+    [InlineData("file:///C:/secret.txt", false)]
+    public void IsAllowedWebViewNavigation_RespectsAllowlist(string uri, bool expected)
+    {
+        Assert.Equal(expected, YouTubeUrlHelper.IsAllowedWebViewNavigation(uri));
+    }
+}
