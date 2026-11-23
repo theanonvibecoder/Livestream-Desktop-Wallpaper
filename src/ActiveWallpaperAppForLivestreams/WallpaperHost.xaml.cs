@@ -236,11 +236,19 @@ public partial class WallpaperHost : Window
 
     private void OnWebViewProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs args)
     {
-        AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
         if (_disposed)
         {
             return;
         }
+
+        if (!ShouldRecreateAfterProcessFailure(args.ProcessFailedKind))
+        {
+            AppLog.Info(
+                $"WebView2 process event left to the runtime: {args.ProcessFailedKind}");
+            return;
+        }
+
+        AppLog.Error($"WebView2 process failed: {args.ProcessFailedKind}");
 
         _ = Dispatcher.InvokeAsync(() =>
         {
@@ -356,6 +364,14 @@ public partial class WallpaperHost : Window
         status is not (
             CoreWebView2WebErrorStatus.ConnectionAborted
             or CoreWebView2WebErrorStatus.OperationCanceled);
+
+    /// <summary>
+    /// GPU and utility process exits are recovered by WebView2. Recreate only when the browser or renderer is gone.
+    /// </summary>
+    internal static bool ShouldRecreateAfterProcessFailure(CoreWebView2ProcessFailedKind kind) =>
+        kind is CoreWebView2ProcessFailedKind.BrowserProcessExited
+            or CoreWebView2ProcessFailedKind.RenderProcessExited
+            or CoreWebView2ProcessFailedKind.FrameRenderProcessExited;
 
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {

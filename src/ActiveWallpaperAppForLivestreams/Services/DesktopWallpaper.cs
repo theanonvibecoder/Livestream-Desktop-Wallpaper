@@ -161,6 +161,14 @@ public sealed class DesktopWallpaper : IDisposable
             return;
         }
 
+        // Parent was lost (Explorer restart). Release immediately so the window does not cover icons
+        // until the next health tick.
+        if (_attached)
+        {
+            AppLog.Warn($"Wallpaper parent lost during {reason}; releasing to a click-through window.");
+            ReleaseToTopLevel();
+        }
+
         // WPF can drop WS_EX_* between attach attempts. Only while the top-level fallback is chosen.
         // TRANSPARENT does nothing unless LAYERED is also set, so require both bits.
         if (!_attached && _hwnd != IntPtr.Zero && IsWindow(_hwnd))

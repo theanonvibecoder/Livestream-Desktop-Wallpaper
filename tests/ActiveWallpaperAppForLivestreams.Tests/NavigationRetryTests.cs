@@ -18,4 +18,18 @@ public class NavigationRetryTests
     {
         Assert.Equal(expected, WallpaperHost.ShouldRetryAfterNavigationError(status));
     }
+
+    [Theory]
+    [InlineData(CoreWebView2ProcessFailedKind.BrowserProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.RenderProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.FrameRenderProcessExited, true)]
+    [InlineData(CoreWebView2ProcessFailedKind.GpuProcessExited, false)]
+    [InlineData(CoreWebView2ProcessFailedKind.UtilityProcessExited, false)]
+    [InlineData(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive, false)]
+    public void ShouldRecreateAfterProcessFailure_OnlyFatalKinds(
+        CoreWebView2ProcessFailedKind kind,
+        bool expected)
+    {
+        Assert.Equal(expected, WallpaperHost.ShouldRecreateAfterProcessFailure(kind));
+    }
 }
