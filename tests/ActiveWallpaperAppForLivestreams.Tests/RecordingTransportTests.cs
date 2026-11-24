@@ -1,3 +1,6 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Media;
 using ActiveWallpaperAppForLivestreams;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
@@ -120,5 +123,84 @@ public class RecordingTransportTests
         Assert.Contains("currentTime", keepAlive, StringComparison.Ordinal);
         Assert.Contains("https://wallpaper.invalid", keepAlive, StringComparison.Ordinal);
         Assert.DoesNotContain("playVideo", keepAlive, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TransportWindow_IsAThinTimeline()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            RecordingTransportWindow? window = null;
+            try
+            {
+                if (Application.Current is null)
+                {
+                    var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                    application.Resources["DialogWindow"] = new Style(typeof(Window));
+                }
+
+                window = new RecordingTransportWindow();
+                window.Opacity = 0;
+                window.ShowInTaskbar = false;
+                window.WindowStartupLocation = WindowStartupLocation.Manual;
+                window.Left = -20000;
+                window.Top = -20000;
+                window.Show();
+                window.UpdateLayout();
+
+                Assert.InRange(window.ActualHeight, 48, 150);
+                var slider = FindDescendant<System.Windows.Controls.Slider>(window);
+                Assert.NotNull(slider);
+                Assert.True(slider!.ActualWidth > window.ActualWidth - 36, $"slider {slider.ActualWidth} window {window.ActualWidth} height {window.ActualHeight}");
+
+                var buttons = FindDescendants<System.Windows.Controls.Button>(window);
+                Assert.Equal(6, buttons.Count);
+                var readout = FindDescendants<System.Windows.Controls.TextBlock>(window)
+                    .Single(block => AutomationProperties.GetName(block) == "Playback time");
+                var used = buttons.Sum(button => button.ActualWidth + button.Margin.Left + button.Margin.Right)
+                    + readout.ActualWidth
+                    + 20;
+                Assert.True(used <= window.ActualWidth, $"controls {used} window {window.ActualWidth}");
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                window?.Close();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        if (failure is not null)
+        {
+            throw new Xunit.Sdk.XunitException(failure.ToString());
+        }
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root)
+        where T : DependencyObject
+        => FindDescendants<T>(root).FirstOrDefault();
+
+    private static List<T> FindDescendants<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        var found = new List<T>();
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                found.Add(match);
+            }
+
+            found.AddRange(FindDescendants<T>(child));
+        }
+
+        return found;
     }
 }

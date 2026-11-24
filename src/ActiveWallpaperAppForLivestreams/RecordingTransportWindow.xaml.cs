@@ -41,8 +41,10 @@ public partial class RecordingTransportWindow : Window
             return;
         }
 
-        HeadingText.Text = view.Heading;
-        HintText.Text = view.Hint;
+        Title = view.CanPause
+            ? RecordingTransport.WindowTitle + " — " + view.Heading
+            : RecordingTransport.WindowTitle;
+        ToolTip = view.Hint;
         PauseButton.Content = view.PauseLabel;
         PauseButton.IsEnabled = view.CanPause;
         RestartButton.IsEnabled = view.CanSeek;
