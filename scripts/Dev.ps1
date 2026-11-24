@@ -230,7 +230,7 @@ function Invoke-Uninstall {
             Remove-Item $portableDir -Recurse -Force
             Write-Host "Removed portable folder: $portableDir"
         }
-        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.5-win-x64-portable.zip"
+        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.6-win-x64-portable.zip"
         if (Test-Path $zip) {
             Remove-Item $zip -Force
             Write-Host "Removed portable zip: $zip"
