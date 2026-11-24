@@ -225,8 +225,8 @@ public static partial class YouTubeUrlHelper
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
             var html = await LiveLookup.GetStringAsync(
                 "https://www.youtube.com/channel/" + channelId + "/live",
-                timeout.Token);
-            return new LiveBroadcastLookup(true, ReadActiveLiveVideoId(html));
+                timeout.Token).ConfigureAwait(false);
+            return ClassifyLiveDocument(html);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
         {
@@ -249,9 +249,10 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
-    /// True when that catalog target can be played, false when YouTube says it is not available,
+    /// True when that catalog target is broadcasting now, false when the page loaded and it is not,
     /// and null when the check itself failed.
-    /// A fixed video is checked with oEmbed. A channel /live URL is checked for an active broadcast.
+    /// A fixed video and a channel /live URL both use the watch document, not oEmbed.
+    /// oEmbed returns success for a public recording that is not on air.
     /// </summary>
     internal static async Task<bool?> TryProbePlaybackAvailableAsync(
         string? url,
@@ -283,17 +284,17 @@ public static partial class YouTubeUrlHelper
     {
         try
         {
-            var watch = "https://www.youtube.com/watch?v=" + videoId;
             using var response = await LiveLookup.GetAsync(
-                "https://www.youtube.com/oembed?format=json&url=" + Uri.EscapeDataString(watch),
+                "https://www.youtube.com/watch?v=" + videoId,
                 cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccessStatusCode)
+            if (!response.IsSuccessStatusCode)
             {
-                return true;
+                var code = (int)response.StatusCode;
+                return code is 401 or 403 or 404 ? false : null;
             }
 
-            var code = (int)response.StatusCode;
-            return code is 401 or 403 or 404 ? false : null;
+            var html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return ClassifyListedPlayback(html, videoId);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -306,8 +307,42 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
-    /// A channel /live document is the active broadcast only when its canonical URL is that video
-    /// and the player response says the video is live.
+    /// A downloaded page is a live-broadcast answer only when it is a YouTube document.
+    /// A consent or bot wall is a failed lookup, not an offline channel.
+    /// </summary>
+    internal static LiveBroadcastLookup ClassifyLiveDocument(string? html)
+    {
+        if (!IsYouTubeDocument(html))
+        {
+            return new LiveBroadcastLookup(false, null);
+        }
+
+        return new LiveBroadcastLookup(true, ReadActiveLiveVideoId(html));
+    }
+
+    /// <summary>
+    /// True when this watch page's own video is on air. False when the document loaded and it is not.
+    /// Null when the body is not a YouTube document.
+    /// </summary>
+    internal static bool? ClassifyListedPlayback(string? html, string videoId)
+    {
+        var lookup = ClassifyLiveDocument(html);
+        if (!lookup.Completed)
+        {
+            return null;
+        }
+
+        return string.Equals(lookup.VideoId, videoId, StringComparison.Ordinal);
+    }
+
+    internal static bool IsYouTubeDocument(string? html) =>
+        !string.IsNullOrEmpty(html)
+        && (html.Contains("ytInitialPlayerResponse", StringComparison.Ordinal)
+            || html.Contains("ytInitialData", StringComparison.Ordinal));
+
+    /// <summary>
+    /// The active broadcast is the canonical watch video only when that video's own
+    /// videoDetails says it is on air. isLiveContent stays true after the stream becomes a recording.
     /// </summary>
     internal static string? ReadActiveLiveVideoId(string? html)
     {
@@ -341,17 +376,33 @@ public static partial class YouTubeUrlHelper
             return null;
         }
 
-        var videoMarker = "\"videoId\":\"" + id + "\"";
-        var videoAt = html.IndexOf(videoMarker, StringComparison.Ordinal);
-        if (videoAt < 0)
+        var details = "\"videoDetails\":{\"videoId\":\"" + id + "\"";
+        var detailsAt = html.IndexOf(details, StringComparison.Ordinal);
+        if (detailsAt < 0)
         {
             return null;
         }
 
-        var windowLength = Math.Min(html.Length - videoAt, 80_000);
-        var window = html.Substring(videoAt, windowLength);
-        if (!window.Contains("\"isLiveContent\":true", StringComparison.Ordinal)
-            && !window.Contains("\"isLive\":true", StringComparison.Ordinal))
+        var sliceLength = Math.Min(html.Length - detailsAt, 8_000);
+        var slice = html.Substring(detailsAt, sliceLength);
+        var end = slice.Length;
+        var descriptionAt = slice.IndexOf("\"shortDescription\"", StringComparison.Ordinal);
+        if (descriptionAt >= 0)
+        {
+            end = descriptionAt;
+        }
+
+        // The next videoDetails belongs to a different video. Its isLive flag is not this broadcast.
+        var nextDetails = slice.IndexOf("\"videoDetails\"", "\"videoDetails\"".Length, StringComparison.Ordinal);
+        if (nextDetails >= 0 && nextDetails < end)
+        {
+            end = nextDetails;
+        }
+
+        slice = slice.Substring(0, end);
+
+        if (!slice.Contains("\"isLive\":true", StringComparison.Ordinal)
+            && !slice.Contains("\"isLiveNow\":true", StringComparison.Ordinal))
         {
             return null;
         }

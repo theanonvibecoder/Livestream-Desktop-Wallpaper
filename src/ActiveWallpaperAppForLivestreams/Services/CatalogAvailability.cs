@@ -4,7 +4,7 @@ using ActiveWallpaperAppForLivestreams.Models;
 namespace ActiveWallpaperAppForLivestreams.Services;
 
 /// <summary>
-/// Asks YouTube which catalog streams can be played. Failed checks are left out of the map
+/// Asks YouTube which catalog streams are broadcasting now. Failed checks are left out of the map
 /// so a blip is not shown as "offline".
 /// </summary>
 internal static class CatalogAvailability

@@ -216,19 +216,55 @@ public class YouTubeUrlHelperTests
     }
 
     [Fact]
-    public void ReadActiveLiveVideoId_RequiresCanonicalWatchAndLiveFlag()
+    public void ReadActiveLiveVideoId_RequiresTheCanonicalVideoToBeOnAir()
     {
         const string id = "ngoZMdZ_jeA";
-        var live = $"<link rel=\"canonical\" href=\"https://www.youtube.com/watch?v={id}\"><script>{{\"videoId\":\"{id}\",\"isLiveContent\":true}}</script>";
+        var live = WatchPage(id, "\"lengthSeconds\":\"0\",\"isLive\":true,\"isLiveContent\":true");
         Assert.Equal(id, YouTubeUrlHelper.ReadActiveLiveVideoId(live));
+        Assert.Equal(id, YouTubeUrlHelper.ClassifyLiveDocument(live).VideoId);
+        Assert.True(YouTubeUrlHelper.ClassifyListedPlayback(live, id));
 
-        var offline = "<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCtS1N_L0t-q04aAS642vT-A\">";
+        // A finished livestream keeps isLiveContent and can still answer oEmbed.
+        var recording = WatchPage(id, "\"lengthSeconds\":\"4554\",\"isLiveContent\":true");
+        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(recording));
+        var recordingLookup = YouTubeUrlHelper.ClassifyLiveDocument(recording);
+        Assert.True(recordingLookup.Completed);
+        Assert.Null(recordingLookup.VideoId);
+        Assert.False(YouTubeUrlHelper.ClassifyListedPlayback(recording, id));
+
+        var otherLive = recording + "{\"videoDetails\":{\"videoId\":\"abcdefghijk\",\"lengthSeconds\":\"0\",\"isLive\":true}}";
+        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(otherLive));
+
+        var described =
+            "<html>ytInitialPlayerResponse<link rel=\"canonical\" href=\"https://www.youtube.com/watch?v="
+            + id
+            + "\">{\"videoDetails\":{\"videoId\":\""
+            + id
+            + "\",\"shortDescription\":\"quote "
+            + "\"isLive\":true"
+            + " later\"}}";
+        Assert.Contains("\"isLive\":true", described, StringComparison.Ordinal);
+        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(described));
+
+        var liveNow = WatchPage(id, "\"isLiveNow\":true");
+        Assert.Equal(id, YouTubeUrlHelper.ReadActiveLiveVideoId(liveNow));
+
+        var offline = "<html>ytInitialData<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCtS1N_L0t-q04aAS642vT-A\">";
         Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(offline));
+        var offlineLookup = YouTubeUrlHelper.ClassifyLiveDocument(offline);
+        Assert.True(offlineLookup.Completed);
+        Assert.Null(offlineLookup.VideoId);
 
-        var vod = $"<link rel=\"canonical\" href=\"https://www.youtube.com/watch?v={id}\">{{\"videoId\":\"{id}\",\"isLiveContent\":false}}";
-        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(vod));
         Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(null));
+        Assert.False(YouTubeUrlHelper.ClassifyLiveDocument("enable javascript").Completed);
+        Assert.Null(YouTubeUrlHelper.ClassifyListedPlayback(live.Replace("ytInitialPlayerResponse", "removed"), id));
+        Assert.False(YouTubeUrlHelper.ClassifyListedPlayback(live, "abcdefghijk"));
     }
+
+    private static string WatchPage(string id, string detailsFields) =>
+        "<html>ytInitialPlayerResponse"
+        + $"<link rel=\"canonical\" href=\"https://www.youtube.com/watch?v={id}\">"
+        + $"{{\"videoDetails\":{{\"videoId\":\"{id}\",{detailsFields}}}}}";
 
     [Fact]
     public void PlayerShell_HostsOnlyTheEmbedPage()
