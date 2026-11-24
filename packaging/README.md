@@ -13,9 +13,9 @@ Produces under `artifacts\` (gitignored):
 | Artifact | Path |
 | --- | --- |
 | Portable folder | `artifacts\portable\win-x64\` |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.9-win-x64-portable.zip` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.9-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.9-sideload.msix` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.0-win-x64-portable.zip` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.0-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.0-sideload.msix` |
 | Public cert | `packaging\certs\ActiveWallpaper-Sideload.cer` |
 | Private PFX | `packaging\certs\ActiveWallpaper-Sideload.pfx` (gitignored) |
 
@@ -23,7 +23,7 @@ Portable build is **framework-dependent** (`net8.0-windows` / `win-x64`) and nee
 
 ## MSI
 
-`Build-Packages.ps1` builds `ActiveWallpaperAppForLivestreams-v0.0.0.9-win-x64.msi` with WiX 5. It is a 64-bit per-machine package signed with the same local sideload certificate as the MSIX. The install directory is `Program Files\Active Wallpaper App for Livestreams`. The Start menu shortcut is always installed. **Start when you sign in** is a feature selected by default. It adds a Startup-folder shortcut for the user who runs setup. Clear it in the feature list, or pass `REMOVE=StartAtLogon` to `msiexec /i`.
+`Build-Packages.ps1` builds `ActiveWallpaperAppForLivestreams-v0.0.1.0-win-x64.msi` with WiX 5. It is a 64-bit per-machine package signed with the same local sideload certificate as the MSIX. The install directory is `Program Files\Active Wallpaper App for Livestreams`. The Start menu shortcut is always installed. **Start when you sign in** is a feature selected by default. It adds a Startup-folder shortcut for the user who runs setup. Clear it in the feature list, or pass `REMOVE=StartAtLogon` to `msiexec /i`.
 
 Shortcut markers are stored in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` and removed on uninstall. Before those files are removed, setup runs `ActiveWallpaperAppForLivestreams.exe --signal-quit` so a running wallpaper quits through its named quit event. Application settings stay in `%AppData%\ActiveWallpaperAppForLivestreams`. Windows Settings lists the installed MSI, and Uninstall there removes the program.
 
@@ -51,7 +51,7 @@ Settings → System → For developers → **Sideload apps** or **Developer Mode
 ### Install the MSIX
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.9-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.0-sideload.msix
 ```
 
 Uninstall later from Windows Settings → Apps, or:

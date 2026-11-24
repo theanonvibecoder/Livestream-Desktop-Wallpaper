@@ -14,10 +14,10 @@
     <!-- WPF's generated Main does not call SetHighDpiMode, so app.manifest carries PerMonitorV2.
          WFAC010 assumes a WinForms entry point and would drop that section. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>0.0.0.9</Version>
-    <AssemblyVersion>0.0.0.9</AssemblyVersion>
-    <FileVersion>0.0.0.9</FileVersion>
-    <InformationalVersion>v0.0.0.9</InformationalVersion>
+    <Version>0.0.1.0</Version>
+    <AssemblyVersion>0.0.1.0</AssemblyVersion>
+    <FileVersion>0.0.1.0</FileVersion>
+    <InformationalVersion>v0.0.1.0</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Active Wallpaper App for Livestreams</Product>
     <Authors>Active Wallpaper contributors</Authors>
