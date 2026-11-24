@@ -798,6 +798,25 @@ public partial class App : System.Windows.Application
         string.IsNullOrWhiteSpace(_settings.SelectedStreamId) ? _settings.LastUrl : null;
 
     /// <summary>
+    /// A saved link counts as the playing recording only when its channel is still on the Pre-recorded menu.
+    /// </summary>
+    private string? FindPlayingRecordingTitle()
+    {
+        if (_recordedLog is null)
+        {
+            return null;
+        }
+
+        var eligible = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var channel in RecordedChannels())
+        {
+            eligible.Add(channel.ChannelId);
+        }
+
+        return _recordedLog.FindTitle(_settings.LastUrl, eligible);
+    }
+
+    /// <summary>
     /// Live now is filled in the background. The menu stays usable while the checks run.
     /// </summary>
     private void StartCatalogAvailabilityTimer()
@@ -1627,7 +1646,7 @@ public partial class App : System.Windows.Application
         !_showingUnavailableDesktop
         && RecordingTransport.OffersTimeline(
             _settings.SelectedStreamId,
-            _recordedLog?.FindTitle(_settings.LastUrl) is not null);
+            FindPlayingRecordingTitle() is not null);
 
     private void PushTransportState()
     {
@@ -1661,7 +1680,7 @@ public partial class App : System.Windows.Application
             }
         }
 
-        var recordedTitle = _recordedLog?.FindTitle(_settings.LastUrl);
+        var recordedTitle = FindPlayingRecordingTitle();
         if (!string.IsNullOrWhiteSpace(recordedTitle))
         {
             return recordedTitle;

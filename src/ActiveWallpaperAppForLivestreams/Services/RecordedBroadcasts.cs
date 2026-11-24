@@ -154,8 +154,8 @@ internal static partial class RecordedBroadcasts
                     continue;
                 }
 
-                // A Dustups folder only lists Shaun Overton's Dustups Ranch channel.
-                if (IsDustupsName(stream.Name)
+                // A Dustups stream or category lists only Shaun Overton's Dustups Ranch channel.
+                if ((IsDustupsName(stream.Name) || IsDustupsName(category.Name))
                     && !string.Equals(stream.ChannelId, DustupsRanchChannelId, StringComparison.Ordinal))
                 {
                     continue;
@@ -276,7 +276,7 @@ internal static partial class RecordedBroadcasts
     };
 
     /// <summary>
-    /// A recording link is playable only when it is a watch URL for a channel already in the Family Friendly catalog.
+    /// A recording link is playable only when its channel is one the Pre-recorded menu would list.
     /// </summary>
     internal static bool IsAllowed(CatalogStream? stream, IEnumerable<StreamCategory> categories)
     {
@@ -301,9 +301,8 @@ internal static partial class RecordedBroadcasts
             return false;
         }
 
-        return categories.Any(category =>
-            category.FamilyFriendly
-            && category.Streams.Any(item => string.Equals(item.ChannelId, stream.ChannelId, StringComparison.Ordinal)));
+        return DistinctChannels(categories).Any(slot =>
+            string.Equals(slot.ChannelId, stream.ChannelId, StringComparison.Ordinal));
     }
 
     internal static bool IsDustupsName(string? name) =>

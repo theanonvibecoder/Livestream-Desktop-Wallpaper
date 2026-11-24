@@ -150,6 +150,21 @@ public class RecordedBroadcastTests
                         ChannelId = ChannelId
                     }
                 }
+            },
+            new StreamCategory
+            {
+                Name = "Dustups",
+                FamilyFriendly = true,
+                Streams =
+                {
+                    new CatalogStream
+                    {
+                        Id = "morning",
+                        Name = "Morning",
+                        Url = "https://www.youtube.com/@morning/live",
+                        ChannelId = otherChannel
+                    }
+                }
             }
         };
 
@@ -214,6 +229,92 @@ public class RecordedBroadcastTests
 
         Assert.True(RecordedBroadcasts.IsAllowed(allowed, categories));
         Assert.False(RecordedBroadcasts.IsAllowed(other, categories));
+    }
+
+    [Fact]
+    public void IsAllowed_RejectsChannelsThePreRecordedMenuOmits()
+    {
+        var categories = new[]
+        {
+            new StreamCategory
+            {
+                Name = "Wildlife",
+                FamilyFriendly = true,
+                Streams =
+                {
+                    new CatalogStream
+                    {
+                        Id = "explore-org",
+                        Name = "explore.org",
+                        Url = "https://www.youtube.com/@explore/live",
+                        ChannelId = RecordedBroadcasts.ExploreOrgChannelId
+                    },
+                    new CatalogStream
+                    {
+                        Id = "dustups-other",
+                        Name = "Dustups Somewhere",
+                        Url = "https://www.youtube.com/@other/live",
+                        ChannelId = "UCtS1N_L0t-q04aAS642vT-A"
+                    },
+                    new CatalogStream
+                    {
+                        Id = "dustups-texas",
+                        Name = "Dust Ups Texas",
+                        Url = "https://www.youtube.com/@dustupstexas/live",
+                        ChannelId = RecordedBroadcasts.DustupsRanchChannelId
+                    }
+                }
+            }
+        };
+
+        Assert.False(RecordedBroadcasts.IsAllowed(
+            RecordedBroadcasts.ToStream(
+                Slot(RecordedBroadcasts.ExploreOrgChannelId, "explore.org", 0),
+                new RecordedBroadcasts.Video("eeeeeeeeeee", "Skate")),
+            categories));
+        Assert.False(RecordedBroadcasts.IsAllowed(
+            RecordedBroadcasts.ToStream(
+                Slot("UCtS1N_L0t-q04aAS642vT-A", "Dustups Somewhere", 1),
+                new RecordedBroadcasts.Video("fffffffffff", "Water")),
+            categories));
+        Assert.True(RecordedBroadcasts.IsAllowed(
+            RecordedBroadcasts.ToStream(
+                Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dust Ups Texas", 2),
+                new RecordedBroadcasts.Video("ggggggggggg", "Ranch")),
+            categories));
+    }
+
+    [Fact]
+    public void FindTitle_IgnoresAChannelThatIsNotEligible()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "aw-prerecorded-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var log = new RecordedBroadcastLog(path);
+            log.Record(
+                RecordedBroadcasts.ExploreOrgChannelId,
+                new[] { new RecordedBroadcasts.Video("eeeeeeeeeee", "Skate") },
+                DateTimeOffset.Parse("2026-11-23T20:00:00Z"));
+            log.Record(
+                ChannelId,
+                new[] { new RecordedBroadcasts.Video("ccccccccccc", "Sunrise") },
+                DateTimeOffset.Parse("2026-11-23T20:00:00Z"));
+
+            Assert.Equal("Skate", log.FindTitle("https://www.youtube.com/watch?v=eeeeeeeeeee"));
+            Assert.Null(log.FindTitle(
+                "https://www.youtube.com/watch?v=eeeeeeeeeee",
+                new[] { ChannelId }));
+            Assert.Equal("Sunrise", log.FindTitle(
+                "https://www.youtube.com/watch?v=ccccccccccc",
+                new[] { ChannelId }));
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
     }
 
     [Fact]

@@ -58,7 +58,11 @@ internal sealed class RecordedBroadcastLog
         }
     }
 
-    internal string? FindTitle(string? url)
+    /// <summary>
+    /// Title of a saved recording for this watch URL.
+    /// When <paramref name="eligibleChannelIds"/> is set, links from any other channel are ignored.
+    /// </summary>
+    internal string? FindTitle(string? url, IReadOnlyCollection<string>? eligibleChannelIds = null)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || !YouTubeUrlHelper.TryExtractVideoId(uri, out var videoId))
@@ -70,6 +74,11 @@ internal sealed class RecordedBroadcastLog
         {
             foreach (var entry in _channels.Values)
             {
+                if (eligibleChannelIds is not null && !eligibleChannelIds.Contains(entry.ChannelId))
+                {
+                    continue;
+                }
+
                 foreach (var video in entry.Videos)
                 {
                     if (string.Equals(video.VideoId, videoId, StringComparison.Ordinal))
