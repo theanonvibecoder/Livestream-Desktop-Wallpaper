@@ -348,13 +348,13 @@ public class YouTubeUrlHelperTests
     [Fact]
     public void UnavailableStreamMessage_NamesTheSelectedStream()
     {
-        const string named = "Dust Ups Texas is selected, but this livestream is unavailable.";
+        const string named = "Livestream \"Dust Ups Texas\" is unavailable.";
         Assert.Equal(named, YouTubeUrlHelper.UnavailableStreamMessage("Dust Ups Texas"));
         Assert.Equal(
-            "U.S. Fish & Wildlife Service is selected, but this livestream is unavailable.",
+            "Livestream \"U.S. Fish & Wildlife Service\" is unavailable.",
             YouTubeUrlHelper.UnavailableStreamMessage("  U.S. Fish & Wildlife Service \n"));
         Assert.Equal(
-            "The selected livestream is unavailable.",
+            "Livestream is unavailable.",
             YouTubeUrlHelper.UnavailableStreamMessage("   "));
 
         var notice = YouTubeUrlHelper.PlayerShellNoticeUrl(named);

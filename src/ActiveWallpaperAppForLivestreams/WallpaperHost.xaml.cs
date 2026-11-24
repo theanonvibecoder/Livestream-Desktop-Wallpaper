@@ -399,7 +399,7 @@ public partial class WallpaperHost : Window
           }
           var notice = params.get('notice') || '';
           if (notice) { showNotice(notice); return; }
-          var unavailable = params.get('unavailable') || 'The selected livestream is unavailable.';
+          var unavailable = params.get('unavailable') || 'Livestream is unavailable.';
           window.addEventListener('message', function(ev) {
             var host = '';
             try { host = new URL(ev.origin).hostname.toLowerCase(); } catch (e) { return; }

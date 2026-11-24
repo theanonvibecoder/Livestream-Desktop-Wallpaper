@@ -201,8 +201,8 @@ public static partial class YouTubeUrlHelper
             ? null
             : string.Join(' ', streamName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return name is null
-            ? "The selected livestream is unavailable."
-            : $"{name} is selected, but this livestream is unavailable.";
+            ? "Livestream is unavailable."
+            : $"Livestream \"{name}\" is unavailable.";
     }
 
     internal static string PlayerShellNoticeUrl(string message) =>
