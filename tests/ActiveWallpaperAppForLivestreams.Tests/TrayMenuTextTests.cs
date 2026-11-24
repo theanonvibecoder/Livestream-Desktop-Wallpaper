@@ -30,6 +30,17 @@ public class TrayMenuTextTests
     }
 
     [Theory]
+    [InlineData(true, "Unmute audio")]
+    [InlineData(false, "Mute audio")]
+    public void MuteItem_HasNoCheckMark(bool muted, string caption)
+    {
+        using var item = new ToolStripMenuItem("placeholder") { Checked = true };
+        TrayIconService.ApplyMuteMenu(item, muted);
+        Assert.False(item.Checked);
+        Assert.Equal(caption, item.Text);
+    }
+
+    [Theory]
     [InlineData(true, "Hide unavailable message")]
     [InlineData(false, "Show unavailable message")]
     public void UnavailableNoticeItem_HasNoCheckMark(bool show, string caption)

@@ -466,9 +466,7 @@ public sealed class TrayIconService : IDisposable
 
     private void ApplyMutePauseLabels()
     {
-        _muteItem.Checked = _muted;
-        _muteItem.Text = _muted ? "Unmute audio" : "Mute audio";
-        _muteItem.ToolTipText = _muted ? "Audio is muted." : "Audio is on.";
+        ApplyMuteMenu(_muteItem, _muted);
 
         _pauseItem.Checked = _paused;
         _pauseItem.Text = _paused ? "Resume playback" : "Pause playback";
@@ -488,6 +486,16 @@ public sealed class TrayIconService : IDisposable
 
     private void ApplyUnavailableNoticeLabel() =>
         ApplyUnavailableNoticeMenu(_noticeItem, _showUnavailableNotice);
+
+    /// <summary>
+    /// The caption is the action. A check beside "Unmute audio" would look like that action is selected.
+    /// </summary>
+    internal static void ApplyMuteMenu(ToolStripMenuItem item, bool muted)
+    {
+        item.Checked = false;
+        item.Text = muted ? "Unmute audio" : "Mute audio";
+        item.ToolTipText = muted ? "Audio is muted." : "Audio is on.";
+    }
 
     /// <summary>
     /// The caption is the action. A check beside "Hide unavailable message" would look like that action is selected.
