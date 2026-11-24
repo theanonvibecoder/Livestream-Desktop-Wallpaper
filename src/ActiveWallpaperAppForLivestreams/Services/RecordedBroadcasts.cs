@@ -16,6 +16,9 @@ internal static partial class RecordedBroadcasts
     /// <summary>Completed videos from the explore.org channel are not listed under Pre-recorded.</summary>
     internal const string ExploreOrgChannelId = "UC-zurjw5Z2hYYtBR1cO4FHA";
 
+    /// <summary>Shaun Overton's Dustups Ranch channel, @dustupstexas.</summary>
+    internal const string DustupsRanchChannelId = "UCuH95ifiMkXSCEj5TEdc_Cw";
+
     /// <summary>One Streams page at a time, and not on the live-check cadence.</summary>
     internal static readonly TimeSpan LookupGap = TimeSpan.FromMinutes(3);
 
@@ -147,6 +150,13 @@ internal static partial class RecordedBroadcasts
                 }
 
                 if (string.Equals(stream.ChannelId, ExploreOrgChannelId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                // A Dustups folder only lists Shaun Overton's Dustups Ranch channel.
+                if (IsDustupsName(stream.Name)
+                    && !string.Equals(stream.ChannelId, DustupsRanchChannelId, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -296,6 +306,9 @@ internal static partial class RecordedBroadcasts
             && category.Streams.Any(item => string.Equals(item.ChannelId, stream.ChannelId, StringComparison.Ordinal)));
     }
 
+    internal static bool IsDustupsName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && DustupsNamePattern().IsMatch(name);
+
     private static bool FixedVideoUrl(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && YouTubeUrlHelper.TryExtractVideoId(uri, out _);
 
@@ -360,4 +373,7 @@ internal static partial class RecordedBroadcasts
 
     [GeneratedRegex(@"^\d+:\d{2}(?::\d{2})?$", RegexOptions.CultureInvariant)]
     private static partial Regex DurationPattern();
+
+    [GeneratedRegex(@"dust\s*ups", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DustupsNamePattern();
 }

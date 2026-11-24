@@ -117,6 +117,57 @@ public class RecordedBroadcastTests
     }
 
     [Fact]
+    public void DistinctChannels_KeepsOnlyShaunsDustupsRanch()
+    {
+        const string otherChannel = "UCtS1N_L0t-q04aAS642vT-A";
+        var categories = new[]
+        {
+            new StreamCategory
+            {
+                Name = "Wildlife",
+                FamilyFriendly = true,
+                Streams =
+                {
+                    new CatalogStream
+                    {
+                        Id = "dustups-texas",
+                        Name = "Dust Ups Texas",
+                        Url = "https://www.youtube.com/@dustupstexas/live",
+                        ChannelId = RecordedBroadcasts.DustupsRanchChannelId
+                    },
+                    new CatalogStream
+                    {
+                        Id = "dustups-other",
+                        Name = "Dustups Somewhere",
+                        Url = "https://www.youtube.com/@other/live",
+                        ChannelId = otherChannel
+                    },
+                    new CatalogStream
+                    {
+                        Id = "wolves",
+                        Name = "Wolf Center",
+                        Url = "https://www.youtube.com/@wolves/live",
+                        ChannelId = ChannelId
+                    }
+                }
+            }
+        };
+
+        var slots = RecordedBroadcasts.DistinctChannels(categories);
+
+        Assert.Equal(2, slots.Count);
+        Assert.Contains(slots, slot => slot.ChannelId == RecordedBroadcasts.DustupsRanchChannelId && slot.Name == "Dust Ups Texas");
+        Assert.DoesNotContain(slots, slot => slot.ChannelId == otherChannel);
+
+        var service = new StreamCatalogService();
+        var live = service.FindById("dustups-texas");
+        Assert.Equal(RecordedBroadcasts.DustupsRanchChannelId, live?.ChannelId);
+        Assert.Contains(
+            RecordedBroadcasts.DistinctChannels(service.FamilyFriendlyCategories),
+            slot => slot.ChannelId == RecordedBroadcasts.DustupsRanchChannelId);
+    }
+
+    [Fact]
     public void ChooseNext_ChecksNewChannelsBeforeAStaleOne()
     {
         var fresh = Slot("UCaaaaaaaaaaaaaaaaaaaaaa", "Fresh", 0);

@@ -29,7 +29,7 @@ public class YouTubeUrlHelperTests
     [Fact]
     public void TryResolve_ChannelLiveWithUcId_ProducesLiveStreamEmbed()
     {
-        const string channelId = "UCtS1N_L0t-q04aAS642vT-A";
+        const string channelId = "UCuH95ifiMkXSCEj5TEdc_Cw";
         var input = "https://www.youtube.com/@dustupstexas/live";
 
         Assert.True(YouTubeUrlHelper.TryResolve(input, muted: false, channelId, out var target, out var error), error);
@@ -42,7 +42,7 @@ public class YouTubeUrlHelperTests
     [Fact]
     public void TryResolve_LiveStreamEmbed_KeepsChannelQuery()
     {
-        const string channelId = "UCtS1N_L0t-q04aAS642vT-A";
+        const string channelId = "UCuH95ifiMkXSCEj5TEdc_Cw";
         var input = $"https://www.youtube.com/embed/live_stream?channel={channelId}";
 
         Assert.True(YouTubeUrlHelper.TryResolve(input, muted: true, channelIdHint: null, out var target, out var error), error);
@@ -67,7 +67,7 @@ public class YouTubeUrlHelperTests
     public void TryExtractVideoId_RejectsReservedEmbedTokens()
     {
         Assert.False(YouTubeUrlHelper.TryExtractVideoId(
-            new Uri("https://www.youtube.com/embed/live_stream?channel=UCtS1N_L0t-q04aAS642vT-A"),
+            new Uri("https://www.youtube.com/embed/live_stream?channel=UCuH95ifiMkXSCEj5TEdc_Cw"),
             out _));
         Assert.False(YouTubeUrlHelper.TryExtractVideoId(
             new Uri("https://www.youtube.com/embed/videoseries?list=PLabcdefghijklmnop"),
@@ -220,7 +220,7 @@ public class YouTubeUrlHelperTests
     [Fact]
     public void ChooseFollowedBroadcast_KeepsTheVideoTheFollowJustFound()
     {
-        const string channel = "UCtS1N_L0t-q04aAS642vT-A";
+        const string channel = "UCuH95ifiMkXSCEj5TEdc_Cw";
         const string other = "UC8NnosPOvXnm0O1u5YnLQiw";
         var found = new YouTubeUrlHelper.LiveBroadcastLookup(true, "ngoZMdZ_jeA");
         var offline = new YouTubeUrlHelper.LiveBroadcastLookup(true, null);
@@ -238,7 +238,7 @@ public class YouTubeUrlHelperTests
     [Fact]
     public void LiveLookup_IsPreparedBeforeTheNavigationLock()
     {
-        const string channel = "UCtS1N_L0t-q04aAS642vT-A";
+        const string channel = "UCuH95ifiMkXSCEj5TEdc_Cw";
         const string other = "UC8NnosPOvXnm0O1u5YnLQiw";
         Assert.True(App.QuitNavigationLockWait < YouTubeUrlHelper.LiveLookupTimeout);
         Assert.True(App.QuitNavigationLockWait >= TimeSpan.FromSeconds(1));
@@ -315,7 +315,7 @@ public class YouTubeUrlHelperTests
         var liveNow = WatchPage(id, "\"isLiveNow\":true");
         Assert.Equal(id, YouTubeUrlHelper.ReadActiveLiveVideoId(liveNow));
 
-        var shell = "<html>ytInitialData<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCtS1N_L0t-q04aAS642vT-A\">";
+        var shell = "<html>ytInitialData<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCuH95ifiMkXSCEj5TEdc_Cw\">";
         Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(shell));
         var shellLookup = YouTubeUrlHelper.ClassifyLiveDocument(shell);
         Assert.False(shellLookup.Completed);

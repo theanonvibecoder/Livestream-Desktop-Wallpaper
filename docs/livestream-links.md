@@ -8,7 +8,7 @@ Default stream: Dust Ups Texas.
 
 ## Wildlife & Habitat Restoration
 
-- Dust Ups Texas (`dustups-texas`) — https://www.youtube.com/@dustupstexas/live
+- Dust Ups Texas (`dustups-texas`) — https://www.youtube.com/@dustupstexas/live (Shaun Overton, Dustups Ranch)
 - explore.org (`explore-org`) — https://www.youtube.com/@explore/live
 - Explore Africa (wildlife cams) (`explore-africa`) — https://www.youtube.com/@ExploreAfrica/live
 - Explore Live Nature Cams (`explore-live-nature-cams`) — https://www.youtube.com/@ExploreLiveNatureCams/live

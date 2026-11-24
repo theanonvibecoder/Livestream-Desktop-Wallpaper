@@ -6,7 +6,7 @@ namespace ActiveWallpaperAppForLivestreams.Tests;
 
 public class StreamCatalogSanitizeTests
 {
-    private const string ValidChannelId = "UCtS1N_L0t-q04aAS642vT-A";
+    private const string ValidChannelId = "UCuH95ifiMkXSCEj5TEdc_Cw";
     private const string ValidLiveUrl = "https://www.youtube.com/@dustupstexas/live";
 
     [Fact]

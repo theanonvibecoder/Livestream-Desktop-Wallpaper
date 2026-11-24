@@ -232,8 +232,8 @@ public sealed class StreamCatalogService
                         Id = "dustups-texas",
                         Name = "Dust Ups Texas",
                         Url = DefaultLiveUrl,
-                        ChannelId = "UCtS1N_L0t-q04aAS642vT-A",
-                        Notes = "West Texas habitat restoration livestreams (fallback catalog)."
+                        ChannelId = RecordedBroadcasts.DustupsRanchChannelId,
+                        Notes = "Shaun Overton's Dustups Ranch (fallback catalog)."
                     }
                 }
             }
