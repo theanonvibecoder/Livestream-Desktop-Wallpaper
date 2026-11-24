@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -181,15 +182,62 @@ public static partial class YouTubeUrlHelper
                && string.Equals(segments[0], "embed", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string PlayerShellNavigationUrl(string embedUrl, string? unavailableMessage = null)
+    internal static string PlayerShellNavigationUrl(
+        string embedUrl,
+        string? unavailableMessage = null,
+        string? loadingMessage = null,
+        int loadingPercent = 0,
+        int loadId = 0)
     {
         var url = $"{PlayerShellOrigin}/player.html?src={Uri.EscapeDataString(embedUrl)}";
-        if (string.IsNullOrWhiteSpace(unavailableMessage))
+        if (!string.IsNullOrWhiteSpace(unavailableMessage))
         {
-            return url;
+            url += "&unavailable=" + Uri.EscapeDataString(unavailableMessage.Trim());
         }
 
-        return url + "&unavailable=" + Uri.EscapeDataString(unavailableMessage.Trim());
+        if (!string.IsNullOrEmpty(loadingMessage) && loadId > 0)
+        {
+            var percent = Math.Clamp(loadingPercent, 0, StreamLoadProgress.PictureCap);
+            url += "&loading=1&loadid=" + loadId.ToString(CultureInfo.InvariantCulture)
+                + "&loadpct=" + percent.ToString(CultureInfo.InvariantCulture)
+                + "&loadtext=" + Uri.EscapeDataString(loadingMessage);
+        }
+
+        return url;
+    }
+
+    /// <summary>Black shell that shows the loading message before the embed URL is known.</summary>
+    internal static string PlayerShellLoadingUrl(string message, int percent, int loadId)
+    {
+        var bounded = Math.Clamp(percent, 0, StreamLoadProgress.PictureCap);
+        var id = loadId > 0 ? loadId : 1;
+        return $"{PlayerShellOrigin}/player.html?loading=1&loadid={id.ToString(CultureInfo.InvariantCulture)}&loadpct={bounded.ToString(CultureInfo.InvariantCulture)}&loadtext={Uri.EscapeDataString(message ?? string.Empty)}";
+    }
+
+    internal static bool ShellShowsLoading(string? url) =>
+        string.Equals(ReadShellQuery(url, "loading"), "1", StringComparison.Ordinal);
+
+    internal static bool ShellHasEmbed(string? url) =>
+        !string.IsNullOrEmpty(ReadShellQuery(url, "src"));
+
+    internal static bool ShellIsNotice(string? url) =>
+        !string.IsNullOrEmpty(ReadShellQuery(url, "notice"));
+
+    internal static bool TryReadLoadingId(string? url, out int loadId)
+    {
+        loadId = 0;
+        var text = ReadShellQuery(url, "loadid");
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out loadId) && loadId > 0;
+    }
+
+    private static string? ReadShellQuery(string? url, string key)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsPlayerShellNavigation(uri))
+        {
+            return null;
+        }
+
+        return GetQueryValue(uri.Query, key);
     }
 
     /// <summary>

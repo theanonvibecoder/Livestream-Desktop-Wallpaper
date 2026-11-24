@@ -32,10 +32,14 @@ public partial class WallpaperHost : Window
     /// <summary>0 = none, 1 = reload in place, 2 = recreate the control. Never downgraded.</summary>
     private int _pendingRecovery;
     private int _playerEpoch;
+    private int _loadingId;
+    private bool _loadingOverlayActive;
     private readonly SemaphoreSlim _playerApply = new(1, 1);
     private bool _webviewSuspended;
     private string? _deferredUrl;
     private string? _deferredUnavailableMessage;
+    private string? _deferredLoadingMessage;
+    private int? _deferredLoadingPercent;
     private string? _embedUnavailableMessage;
     private bool _embedUnavailableOverride;
     private bool _deferredForce;
@@ -43,6 +47,9 @@ public partial class WallpaperHost : Window
 
     /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
+
+    /// <summary>The embed document is up. The picture itself may still be buffering.</summary>
+    public event EventHandler? PictureWaitStarted;
 
     /// <summary>Raised once per failed navigation generation so App can force a single reload.</summary>
     public event EventHandler? NavigationFailedNeedsRetry;
@@ -380,6 +387,10 @@ public partial class WallpaperHost : Window
         html,body{margin:0;height:100%;background:#000;overflow:hidden}
         iframe{border:0;width:100%;height:100%}
         #notice{box-sizing:border-box;min-height:100%;display:flex;align-items:center;justify-content:center;padding:8vh 8vw;color:#f5f5f5;font-family:"Segoe UI",sans-serif;font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;text-align:center}
+        #loading{position:fixed;inset:0;z-index:2;display:none;align-items:center;justify-content:center;padding:8vh 8vw;background:#000;color:#f5f5f5;font-family:"Segoe UI",sans-serif;text-align:center}
+        #loading .label{font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35}
+        #loading .bar{margin:28px auto 0;width:min(640px,70vw);height:10px;background:#333;border-radius:5px;overflow:hidden}
+        #loading .fill{height:100%;width:0;background:#f5f5f5}
         </style>
         </head>
         <body>
@@ -391,8 +402,39 @@ public partial class WallpaperHost : Window
             var frame = document.getElementById('yt');
             if (frame) { frame.removeAttribute('src'); frame.style.display = 'none'; }
           }
+          function hideLoading() {
+            window.__wallpaperPictureReady = true;
+            var node = document.getElementById('loading');
+            if (node) node.style.display = 'none';
+            var shown = document.getElementById('yt');
+            if (shown && shown.getAttribute('src')) shown.style.visibility = 'visible';
+          }
+          function showLoading(text, percent) {
+            if (window.__wallpaperPictureReady === true) return;
+            var node = document.getElementById('loading');
+            if (!node) {
+              node = document.createElement('div');
+              node.id = 'loading';
+              node.setAttribute('role', 'status');
+              node.innerHTML = '<div class="label"></div><div class="bar" aria-hidden="true"><div class="fill"></div></div>';
+              document.body.appendChild(node);
+            }
+            node.style.display = 'flex';
+            var label = node.querySelector('.label');
+            if (label) label.textContent = text || '';
+            var fill = node.querySelector('.fill');
+            var pct = Number(percent);
+            if (!isFinite(pct) || pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+            if (fill) fill.style.width = pct + '%';
+            var hidden = document.getElementById('yt');
+            if (hidden) hidden.style.visibility = 'hidden';
+          }
+          window.wallpaperSetLoading = showLoading;
+          window.wallpaperClearLoading = hideLoading;
           function showNotice(text) {
             if (!text) return;
+            hideLoading();
             var node = document.getElementById('notice');
             if (!node) {
               node = document.createElement('div');
@@ -406,6 +448,16 @@ public partial class WallpaperHost : Window
           if (notice) { showNotice(notice); return; }
           var unavailable = params.get('unavailable') || '';
           window.wallpaperSetUnavailable = function(text) { unavailable = text || ''; };
+          if (params.get('loading') === '1') {
+            var initial = params.get('loadtext') || '';
+            var initialPct = Number(params.get('loadpct'));
+            if (!initial) {
+              var name = params.get('name') || '';
+              initial = name ? 'Loading "' + name + '".' : 'Loading the livestream.';
+            }
+            if (!isFinite(initialPct)) initialPct = 8;
+            showLoading(initial, initialPct);
+          }
           window.addEventListener('message', function(ev) {
             var host = '';
             try { host = new URL(ev.origin).hostname.toLowerCase(); } catch (e) { return; }
@@ -419,10 +471,15 @@ public partial class WallpaperHost : Window
             if (data.event === 'wallpaper-position') {
               var current = Number(data.current);
               var duration = Number(data.duration);
+              var ready = Number(data.ready);
+              var width = Number(data.width);
               window.__wallpaperPosition = {
                 current: isFinite(current) && current >= 0 ? current : null,
                 duration: isFinite(duration) && duration > 0 && duration <= 172800 ? duration : null
               };
+              if ((isFinite(width) && width > 0 && ready >= 2) || (isFinite(current) && current > 0.25)) {
+                hideLoading();
+              }
               return;
             }
             if (data.event !== 'onError') return;
@@ -802,6 +859,23 @@ public partial class WallpaperHost : Window
 
         ScheduleProcessFailureBudgetReset(generation);
         AppLog.Info("WebView2 navigation completed; applying mute/pause preferences.");
+        string? navigatedUrl;
+        lock (_gate)
+        {
+            navigatedUrl = _lastNavigatedUrl;
+        }
+
+        if (YouTubeUrlHelper.ShouldUsePlayerShell(navigatedUrl))
+        {
+            try
+            {
+                PictureWaitStarted?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Picture-wait handler failed: {ex.Message}");
+            }
+        }
         try
         {
             await ApplyPlayerCommandsAsync();
@@ -827,33 +901,44 @@ public partial class WallpaperHost : Window
         }
     }
 
-    public async Task NavigateAsync(
+    public int MintLoadingId()
+    {
+        lock (_gate)
+        {
+            return ++_loadingId;
+        }
+    }
+
+    public async Task<bool> NavigateAsync(
         string url,
         bool muted,
         bool paused,
         bool force = false,
         bool resetFailureBudget = true,
-        string? unavailableMessage = null)
+        string? unavailableMessage = null,
+        string? loadingMessage = null,
+        int? loadingPercent = null)
     {
         if (_disposed)
         {
-            return;
+            return false;
         }
 
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(url))
         {
             AppLog.Error($"Refusing to navigate WebView2 to disallowed URL: {url}");
-            return;
+            return false;
         }
 
         // Opening /embed/ as the top document sends no Referer and YouTube returns error 153.
-        var destination = YouTubeUrlHelper.ShouldUsePlayerShell(url)
+        var useShell = YouTubeUrlHelper.ShouldUsePlayerShell(url);
+        var destination = useShell
             ? YouTubeUrlHelper.PlayerShellNavigationUrl(url, unavailableMessage)
             : url;
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(destination))
         {
             AppLog.Error($"Refusing to navigate WebView2 to disallowed URL: {destination}");
-            return;
+            return false;
         }
 
         try
@@ -862,15 +947,16 @@ public partial class WallpaperHost : Window
         }
         catch (ObjectDisposedException)
         {
-            return;
+            return false;
         }
 
         var skipNavigate = false;
+        var started = false;
         lock (_gate)
         {
             if (_disposed || WebView.CoreWebView2 is null)
             {
-                return;
+                return false;
             }
 
             _desiredMuted = muted;
@@ -883,12 +969,14 @@ public partial class WallpaperHost : Window
             {
                 _deferredUrl = url;
                 _deferredUnavailableMessage = unavailableMessage;
+                _deferredLoadingMessage = loadingMessage;
+                _deferredLoadingPercent = loadingPercent;
                 _deferredForce = force;
                 _deferredResetBudget = resetFailureBudget;
                 // The deferred document carries the sentence. Drop a script override aimed at the old page.
                 _embedUnavailableOverride = false;
                 AppLog.Info("Deferring stream navigation while WebView2 is suspended.");
-                return;
+                return false;
             }
 
             if (!force && string.Equals(_lastNavigatedUrl, url, StringComparison.OrdinalIgnoreCase))
@@ -897,8 +985,24 @@ public partial class WallpaperHost : Window
             }
             else
             {
+                if (useShell && loadingMessage is not null && loadingPercent is int percent)
+                {
+                    var loadId = ++_loadingId;
+                    destination = YouTubeUrlHelper.PlayerShellNavigationUrl(
+                        url,
+                        unavailableMessage,
+                        loadingMessage,
+                        percent,
+                        loadId);
+                }
+                else if (YouTubeUrlHelper.TryReadLoadingId(destination, out var existing) && existing > _loadingId)
+                {
+                    _loadingId = existing;
+                }
+
                 _navigationGeneration++;
                 _lastNavigatedUrl = url;
+                _loadingOverlayActive = YouTubeUrlHelper.ShellShowsLoading(destination);
                 _embedUnavailableOverride = false;
                 // Automatic retries and crash recovery must keep their streaks.
                 // A successful NavigationCompleted clears both.
@@ -911,6 +1015,7 @@ public partial class WallpaperHost : Window
                 ApplyOutputMute(muted);
                 AppLog.Info($"Navigating WebView2 to {destination}");
                 WebView.CoreWebView2.Navigate(destination);
+                started = true;
             }
         }
 
@@ -919,6 +1024,8 @@ public partial class WallpaperHost : Window
             AppLog.Info("Skip navigate — URL unchanged; re-applying mute/pause scripts.");
             await ApplyPlayerCommandsAsync();
         }
+
+        return started;
     }
 
     private async Task ReapplyPlayerCommandsLaterAsync(int generation)
@@ -1025,7 +1132,7 @@ public partial class WallpaperHost : Window
                 window.__wallpaperPositionTimer = setInterval(function() {
                   var el = document.querySelector('video');
                   if (!el) return;
-                  var msg = {event:'wallpaper-position', current: el.currentTime, duration: el.duration};
+                  var msg = {event:'wallpaper-position', current: el.currentTime, duration: el.duration, ready: el.readyState, width: el.videoWidth};
                   try { window.parent.postMessage(msg, '{{origin}}'); } catch (e) {}
                 }, 500);
               }
@@ -1045,6 +1152,25 @@ public partial class WallpaperHost : Window
         "window.wallpaperSetUnavailable && window.wallpaperSetUnavailable("
         + System.Text.Json.JsonSerializer.Serialize(message ?? string.Empty)
         + ");";
+
+    /// <summary>
+    /// Updates the desktop loading sentence. A mismatched load id means this document is the previous page.
+    /// </summary>
+    internal static string BuildLoadingScript(string? message, int percent, int loadId)
+    {
+        var text = System.Text.Json.JsonSerializer.Serialize(message ?? string.Empty);
+        var bounded = Math.Clamp(percent, 0, StreamLoadProgress.PictureCap);
+        var id = loadId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var pct = bounded.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return "(function(){var id=new URLSearchParams(location.search).get('loadid');"
+            + "if(id!=='" + id + "')return 'pending';"
+            + "if(window.__wallpaperPictureReady===true)return 'ready';"
+            + "if(window.wallpaperSetLoading)window.wallpaperSetLoading(" + text + "," + pct + ");"
+            + "return 'loading';})();";
+    }
+
+    internal static bool LoadingScriptReportsReady(string? result) =>
+        result is not null && result.Contains("ready", StringComparison.Ordinal);
 
     internal static string BuildPlayerStateScript(bool muted, bool paused)
     {
@@ -1193,6 +1319,68 @@ public partial class WallpaperHost : Window
         }
 
         await ApplyPlayerCommandsAsync();
+    }
+
+    /// <summary>True when the picture is up and the loading message should come down.</summary>
+    public async Task<bool> UpdateLoadingAsync(string message, int percent)
+    {
+        if (_disposed)
+        {
+            return true;
+        }
+
+        bool active;
+        int loadId;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return true;
+            }
+
+            active = _loadingOverlayActive;
+            loadId = _loadingId;
+        }
+
+        if (!active)
+        {
+            // The next document may still be navigating. Keep the estimate running.
+            return false;
+        }
+
+        if (!await _playerApply.WaitAsync(0))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (_disposed || _webviewSuspended || WebView.CoreWebView2 is null)
+            {
+                return false;
+            }
+
+            var result = await WebView.CoreWebView2.ExecuteScriptAsync(BuildLoadingScript(message, percent, loadId));
+            var ready = LoadingScriptReportsReady(result);
+            if (ready)
+            {
+                lock (_gate)
+                {
+                    _loadingOverlayActive = false;
+                }
+            }
+
+            return ready;
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+        {
+            AppLog.Warn($"Loading message skipped: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            _playerApply.Release();
+        }
     }
 
     /// <summary>
@@ -1523,6 +1711,8 @@ public partial class WallpaperHost : Window
 
             string? deferredUrl;
             string? deferredUnavailable;
+            string? deferredLoading;
+            int? deferredLoadingPercent;
             bool deferredForce;
             bool deferredReset;
             bool muted;
@@ -1531,17 +1721,29 @@ public partial class WallpaperHost : Window
             {
                 deferredUrl = _deferredUrl;
                 deferredUnavailable = _deferredUnavailableMessage;
+                deferredLoading = _deferredLoadingMessage;
+                deferredLoadingPercent = _deferredLoadingPercent;
                 deferredForce = _deferredForce;
                 deferredReset = _deferredResetBudget;
                 _deferredUrl = null;
                 _deferredUnavailableMessage = null;
+                _deferredLoadingMessage = null;
+                _deferredLoadingPercent = null;
                 muted = _desiredMuted;
                 paused = _desiredPaused;
             }
 
             if (deferredUrl is not null)
             {
-                await NavigateAsync(deferredUrl, muted, paused, deferredForce, deferredReset, deferredUnavailable);
+                await NavigateAsync(
+                    deferredUrl,
+                    muted,
+                    paused,
+                    deferredForce,
+                    deferredReset,
+                    deferredUnavailable,
+                    deferredLoading,
+                    deferredLoadingPercent);
             }
             else
             {

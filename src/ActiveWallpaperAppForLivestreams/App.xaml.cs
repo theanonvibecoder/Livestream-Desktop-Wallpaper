@@ -53,6 +53,12 @@ public partial class App : System.Windows.Application
     private DateTime _transportHoldPositionUntil;
     private int _transportPollBusy;
     private int _transportSeekGeneration;
+    private System.Windows.Threading.DispatcherTimer? _loadTimer;
+    private StreamLoadProgress.Phase _loadPhase;
+    private string? _loadName;
+    private DateTime _loadPhaseStartedUtc;
+    private int _loadGeneration;
+    private bool _loadActive;
     private bool _showingUnavailableDesktop;
     private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
     private int _recordedBusy;
@@ -152,6 +158,7 @@ public partial class App : System.Windows.Application
             {
                 ShowActivated = false
             };
+            _host.PictureWaitStarted += (_, _) => OnPictureWaitStarted();
             _host.WebViewNeedsReload += (_, _) =>
             {
                 // The host already coalesced severity. This only serializes the work.
@@ -371,6 +378,131 @@ public partial class App : System.Windows.Application
         });
     }
 
+    private async Task ShowFindingPageAsync()
+    {
+        if (_quitting || _host is null)
+        {
+            return;
+        }
+
+        var name = ResolveCurrentStreamName();
+        var estimate = StreamLoadProgress.EstimateFor(StreamLoadProgress.Phase.FindingBroadcast, TimeSpan.Zero, name);
+        var loadId = _host.MintLoadingId();
+        var started = false;
+        await _navLock.WaitAsync();
+        try
+        {
+            if (_quitting || _host is null)
+            {
+                return;
+            }
+
+            started = await _host.NavigateAsync(
+                YouTubeUrlHelper.PlayerShellLoadingUrl(estimate.Message, estimate.Percent, loadId),
+                _settings.Muted,
+                _settings.Paused,
+                force: true,
+                resetFailureBudget: false);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
+
+        if (started)
+        {
+            BeginLoad(StreamLoadProgress.Phase.FindingBroadcast, name);
+        }
+    }
+
+    private void BeginLoad(StreamLoadProgress.Phase phase, string? name)
+    {
+        _loadGeneration++;
+        _loadActive = true;
+        _loadPhase = phase;
+        _loadName = name;
+        _loadPhaseStartedUtc = DateTime.UtcNow;
+        _loadTimer ??= new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = StreamLoadProgress.SampleInterval
+        };
+        _loadTimer.Tick -= OnLoadTick;
+        _loadTimer.Tick += OnLoadTick;
+        _loadTimer.Start();
+    }
+
+    private void AdvanceLoad(StreamLoadProgress.Phase phase)
+    {
+        if (!_loadActive || _loadPhase == phase)
+        {
+            return;
+        }
+
+        _loadPhase = phase;
+        _loadPhaseStartedUtc = DateTime.UtcNow;
+    }
+
+    private void EnsureOpeningPhase(string? name)
+    {
+        if (!_loadActive)
+        {
+            BeginLoad(StreamLoadProgress.Phase.OpeningPlayer, name);
+            return;
+        }
+
+        if (_loadPhase == StreamLoadProgress.Phase.FindingBroadcast)
+        {
+            AdvanceLoad(StreamLoadProgress.Phase.OpeningPlayer);
+        }
+    }
+
+    private void OnPictureWaitStarted()
+    {
+        if (_quitting)
+        {
+            return;
+        }
+
+        if (!_loadActive)
+        {
+            BeginLoad(StreamLoadProgress.Phase.WaitingForPicture, ResolveCurrentStreamName());
+            return;
+        }
+
+        AdvanceLoad(StreamLoadProgress.Phase.WaitingForPicture);
+    }
+
+    private void EndLoad()
+    {
+        _loadActive = false;
+        _loadTimer?.Stop();
+    }
+
+    private async void OnLoadTick(object? sender, EventArgs e)
+    {
+        if (_quitting || _host is null || !_loadActive)
+        {
+            EndLoad();
+            return;
+        }
+
+        var generation = _loadGeneration;
+        var estimate = StreamLoadProgress.EstimateFor(
+            _loadPhase,
+            DateTime.UtcNow - _loadPhaseStartedUtc,
+            _loadName);
+        var ready = await _host.UpdateLoadingAsync(estimate.Message, estimate.Percent);
+        if (generation != _loadGeneration || !_loadActive)
+        {
+            return;
+        }
+
+        if (ready)
+        {
+            EndLoad();
+        }
+    }
+
     private async Task NavigateCurrentAsync(
         bool force = false,
         bool resetFailureBudget = true,
@@ -404,6 +536,12 @@ public partial class App : System.Windows.Application
         }
         else if (!string.IsNullOrEmpty(lookupChannel))
         {
+            await ShowFindingPageAsync();
+            if (_quitting || _host is null || _settingsService is null)
+            {
+                return;
+            }
+
             lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(lookupChannel, _liveLookupCts.Token);
             lookupChannelId = lookupChannel;
         }
@@ -591,13 +729,34 @@ public partial class App : System.Windows.Application
         var streamUnavailableMessage = _showingUnavailableDesktop || !_settings.ShowUnavailableNotice
             ? null
             : YouTubeUrlHelper.UnavailableStreamMessage(ResolveCurrentStreamName());
-        await _host.NavigateAsync(
+        string? loadingMessage = null;
+        int? loadingPercent = null;
+        var wasLoading = _loadActive;
+        if (_showingUnavailableDesktop)
+        {
+            EndLoad();
+        }
+        else if (YouTubeUrlHelper.ShouldUsePlayerShell(target.Url))
+        {
+            EnsureOpeningPhase(ResolveCurrentStreamName());
+            var opening = StreamLoadProgress.EstimateFor(StreamLoadProgress.Phase.OpeningPlayer, TimeSpan.Zero, _loadName);
+            loadingMessage = opening.Message;
+            loadingPercent = opening.Percent;
+        }
+
+        var started = await _host.NavigateAsync(
             target.Url,
             _settings.Muted,
             _settings.Paused,
             force,
             resetFailureBudget,
-            streamUnavailableMessage);
+            streamUnavailableMessage,
+            loadingMessage,
+            loadingPercent);
+        if (!started && !wasLoading)
+        {
+            EndLoad();
+        }
 
         bool TryResolveVideo(string videoId, out YouTubeUrlHelper.EmbedTarget resolved) =>
             YouTubeUrlHelper.TryResolve(
@@ -1615,6 +1774,7 @@ public partial class App : System.Windows.Application
         }
 
         _quitting = true;
+        EndLoad();
         _liveFollowTimer?.Stop();
         _liveFollowTimer = null;
         _catalogAvailabilityTimer?.Stop();
