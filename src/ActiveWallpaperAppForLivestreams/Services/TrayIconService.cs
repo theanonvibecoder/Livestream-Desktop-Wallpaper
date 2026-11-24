@@ -432,11 +432,17 @@ public sealed class TrayIconService : IDisposable
         ApplyUnavailableNoticeLabel();
     }
 
-    private void ApplyUnavailableNoticeLabel()
+    private void ApplyUnavailableNoticeLabel() =>
+        ApplyUnavailableNoticeMenu(_noticeItem, _showUnavailableNotice);
+
+    /// <summary>
+    /// The caption is the action. A check beside "Hide unavailable message" would look like that action is selected.
+    /// </summary>
+    internal static void ApplyUnavailableNoticeMenu(ToolStripMenuItem item, bool show)
     {
-        _noticeItem.Checked = _showUnavailableNotice;
-        _noticeItem.Text = _showUnavailableNotice ? "Hide unavailable message" : "Show unavailable message";
-        _noticeItem.ToolTipText = _showUnavailableNotice
+        item.Checked = false;
+        item.Text = show ? "Hide unavailable message" : "Show unavailable message";
+        item.ToolTipText = show
             ? "The desktop names the selected livestream when it is offline."
             : "The desktop stays blank when the selected livestream is offline.";
     }

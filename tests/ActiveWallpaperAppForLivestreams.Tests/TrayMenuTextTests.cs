@@ -23,6 +23,17 @@ public class TrayMenuTextTests
         Assert.Equal(applyNow, TrayIconService.ShouldApplyCatalogRebuild(menuOpen));
     }
 
+    [Theory]
+    [InlineData(true, "Hide unavailable message")]
+    [InlineData(false, "Show unavailable message")]
+    public void UnavailableNoticeItem_HasNoCheckMark(bool show, string caption)
+    {
+        using var item = new ToolStripMenuItem("placeholder") { Checked = true };
+        TrayIconService.ApplyUnavailableNoticeMenu(item, show);
+        Assert.False(item.Checked);
+        Assert.Equal(caption, item.Text);
+    }
+
     [Fact]
     public void LeftClick_OpensTheSameMenuAsRightClick()
     {
