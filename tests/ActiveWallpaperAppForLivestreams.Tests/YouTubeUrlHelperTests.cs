@@ -370,6 +370,17 @@ public class YouTubeUrlHelperTests
         Assert.Contains("textContent", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("get('notice')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("get('unavailable')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("wallpaperSetUnavailable", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("else hideFrame();", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.DoesNotContain("|| 'Livestream is unavailable.'", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Equal(
+            "window.wallpaperSetUnavailable && window.wallpaperSetUnavailable(\"\");",
+            WallpaperHost.BuildUnavailableMessageScript(null));
+        Assert.Equal(
+            "window.wallpaperSetUnavailable && window.wallpaperSetUnavailable("
+            + System.Text.Json.JsonSerializer.Serialize("Livestream \"A & B\" is unavailable.")
+            + ");",
+            WallpaperHost.BuildUnavailableMessageScript("Livestream \"A & B\" is unavailable."));
 
         var shown = YouTubeUrlHelper.DesktopUnavailablePage(showNotice: true, "Dust Ups Texas");
         Assert.Equal(notice, shown);

@@ -36,6 +36,8 @@ public partial class WallpaperHost : Window
     private bool _webviewSuspended;
     private string? _deferredUrl;
     private string? _deferredUnavailableMessage;
+    private string? _embedUnavailableMessage;
+    private bool _embedUnavailableOverride;
     private bool _deferredForce;
     private bool _deferredResetBudget;
 
@@ -385,6 +387,10 @@ public partial class WallpaperHost : Window
         <script>
         (function(){
           var params = new URLSearchParams(location.search);
+          function hideFrame() {
+            var frame = document.getElementById('yt');
+            if (frame) { frame.removeAttribute('src'); frame.style.display = 'none'; }
+          }
           function showNotice(text) {
             if (!text) return;
             var node = document.getElementById('notice');
@@ -394,12 +400,12 @@ public partial class WallpaperHost : Window
               document.body.appendChild(node);
             }
             node.textContent = text;
-            var frame = document.getElementById('yt');
-            if (frame) { frame.removeAttribute('src'); frame.style.display = 'none'; }
+            hideFrame();
           }
           var notice = params.get('notice') || '';
           if (notice) { showNotice(notice); return; }
-          var unavailable = params.get('unavailable') || 'Livestream is unavailable.';
+          var unavailable = params.get('unavailable') || '';
+          window.wallpaperSetUnavailable = function(text) { unavailable = text || ''; };
           window.addEventListener('message', function(ev) {
             var host = '';
             try { host = new URL(ev.origin).hostname.toLowerCase(); } catch (e) { return; }
@@ -411,7 +417,10 @@ public partial class WallpaperHost : Window
             if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
             if (!data || data.event !== 'onError') return;
             var code = Number(data.info);
-            if (code === 100 || code === 101 || code === 150) showNotice(unavailable);
+            if (code === 100 || code === 101 || code === 150) {
+              if (unavailable) showNotice(unavailable);
+              else hideFrame();
+            }
           });
           var src = params.get('src') || '';
           var url;
@@ -866,6 +875,8 @@ public partial class WallpaperHost : Window
                 _deferredUnavailableMessage = unavailableMessage;
                 _deferredForce = force;
                 _deferredResetBudget = resetFailureBudget;
+                // The deferred document carries the sentence. Drop a script override aimed at the old page.
+                _embedUnavailableOverride = false;
                 AppLog.Info("Deferring stream navigation while WebView2 is suspended.");
                 return;
             }
@@ -878,6 +889,7 @@ public partial class WallpaperHost : Window
             {
                 _navigationGeneration++;
                 _lastNavigatedUrl = url;
+                _embedUnavailableOverride = false;
                 // Automatic retries and crash recovery must keep their streaks.
                 // A successful NavigationCompleted clears both.
                 if (resetFailureBudget)
@@ -998,6 +1010,14 @@ public partial class WallpaperHost : Window
     /// <summary>
     /// One script carries both mute and pause so an older half cannot land after the newer half.
     /// </summary>
+    /// <summary>
+    /// Updates the sentence already loaded in the player shell. A missing sentence stays blank.
+    /// </summary>
+    internal static string BuildUnavailableMessageScript(string? message) =>
+        "window.wallpaperSetUnavailable && window.wallpaperSetUnavailable("
+        + System.Text.Json.JsonSerializer.Serialize(message ?? string.Empty)
+        + ");";
+
     internal static string BuildPlayerStateScript(bool muted, bool paused)
     {
         var muteFunc = muted ? "mute" : "unMute";
@@ -1098,6 +1118,85 @@ public partial class WallpaperHost : Window
         }
 
         await ApplyPlayerCommandsAsync();
+    }
+
+    /// <summary>
+    /// The playing page already has its error sentence. Change that sentence without reloading the video.
+    /// A suspended embed remembers it until resume. A deferred navigation keeps the sentence on that navigation.
+    /// </summary>
+    public async Task SetEmbedUnavailableMessageAsync(string? message)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var applyNow = false;
+        lock (_gate)
+        {
+            _embedUnavailableMessage = message;
+            _embedUnavailableOverride = true;
+            if (_deferredUrl is not null && YouTubeUrlHelper.ShouldUsePlayerShell(_deferredUrl))
+            {
+                _deferredUnavailableMessage = message;
+            }
+
+            applyNow = !_webviewSuspended && YouTubeUrlHelper.ShouldUsePlayerShell(_lastNavigatedUrl);
+        }
+
+        if (applyNow)
+        {
+            await ApplyEmbedUnavailableOverrideAsync();
+        }
+    }
+
+    private async Task ApplyEmbedUnavailableOverrideAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await EnsureWebViewAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        await _playerApply.WaitAsync();
+        try
+        {
+            string? script;
+            lock (_gate)
+            {
+                if (_disposed
+                    || _webviewSuspended
+                    || WebView.CoreWebView2 is null
+                    || !_embedUnavailableOverride
+                    || !YouTubeUrlHelper.ShouldUsePlayerShell(_lastNavigatedUrl))
+                {
+                    return;
+                }
+
+                script = BuildUnavailableMessageScript(_embedUnavailableMessage);
+            }
+
+            try
+            {
+                await WebView.CoreWebView2.ExecuteScriptAsync(script);
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+            {
+                AppLog.Warn($"Could not update the unavailable message: {ex.Message}");
+            }
+        }
+        finally
+        {
+            _playerApply.Release();
+        }
     }
 
     /// <summary>
@@ -1311,6 +1410,7 @@ public partial class WallpaperHost : Window
             else
             {
                 await ApplyPlayerCommandsAsync();
+                await ApplyEmbedUnavailableOverrideAsync();
             }
         }
         catch (ObjectDisposedException)

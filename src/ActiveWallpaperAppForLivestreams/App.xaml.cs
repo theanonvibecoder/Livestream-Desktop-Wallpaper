@@ -1215,29 +1215,32 @@ public partial class App : System.Windows.Application
         _settingsService.Save(_settings);
         RefreshTrayStatus();
 
-        if (!_showingUnavailableDesktop)
-        {
-            return;
-        }
+        var message = _settings.ShowUnavailableNotice
+            ? YouTubeUrlHelper.UnavailableStreamMessage(ResolveCurrentStreamName())
+            : null;
 
         await _navLock.WaitAsync();
         try
         {
-            if (_quitting || _host is null || !_showingUnavailableDesktop)
+            if (_quitting || _host is null)
             {
                 return;
             }
 
-            var page = YouTubeUrlHelper.DesktopUnavailablePage(
-                _settings.ShowUnavailableNotice,
-                ResolveCurrentStreamName());
-            await _host.NavigateAsync(
-                page,
-                _settings.Muted,
-                _settings.Paused,
-                force: true,
-                resetFailureBudget: false,
-                unavailableMessage: null);
+            if (_showingUnavailableDesktop)
+            {
+                var page = YouTubeUrlHelper.DesktopUnavailablePage(_settings.ShowUnavailableNotice, ResolveCurrentStreamName());
+                await _host.NavigateAsync(
+                    page,
+                    _settings.Muted,
+                    _settings.Paused,
+                    force: true,
+                    resetFailureBudget: false,
+                    unavailableMessage: null);
+                return;
+            }
+
+            await _host.SetEmbedUnavailableMessageAsync(message);
         }
         finally
         {

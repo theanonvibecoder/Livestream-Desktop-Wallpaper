@@ -103,7 +103,11 @@ public class CatalogMenuLayoutTests
             frequency,
             StringComparison.Ordinal);
         Assert.Contains(
-            $"The first sweep waits {CatalogAvailability.FormatDuration(CatalogAvailability.InitialProbeDelay)} after startup.",
+            $"The first sweep waits {CatalogAvailability.FormatDuration(CatalogAvailability.InitialProbeDelay)} after startup when a stream is due.",
+            frequency,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "When every saved check is still fresh, it waits until the soonest one expires.",
             frequency,
             StringComparison.Ordinal);
     }

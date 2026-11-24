@@ -35,7 +35,8 @@ internal static class CatalogAvailability
             pace,
             $"Each stream is checked again after {FormatDuration(RefreshInterval)}.",
             $"The next sweep starts {FormatDuration(RefreshInterval)} after the last one.",
-            $"The first sweep waits {FormatDuration(InitialProbeDelay)} after startup.",
+            $"The first sweep waits {FormatDuration(InitialProbeDelay)} after startup when a stream is due.",
+            "When every saved check is still fresh, it waits until the soonest one expires.",
             "Opening this window does not change this schedule.");
     }
 
