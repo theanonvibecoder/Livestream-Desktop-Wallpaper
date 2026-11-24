@@ -17,12 +17,13 @@ public partial class CatalogPickerDialog : Window
     public CatalogPickerDialog(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId = null,
-        IReadOnlyDictionary<string, bool>? availability = null)
+        IReadOnlyDictionary<string, bool>? availability = null,
+        bool availabilitySweepRunning = false)
     {
         InitializeComponent();
 
         var any = false;
-        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability))
+        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability, availabilitySweepRunning))
         {
             var categoryNode = new TreeViewItem
             {

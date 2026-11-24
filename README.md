@@ -44,7 +44,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 | --- | --- |
 | `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, starts the app so the livestream wallpaper is up. Idempotent if already running (skips republish/restart). |
 | `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings and the availability log), or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. |
-| `test` | **Run tests** — `dotnet test` on the solution (URL resolve + catalog sanitize coverage). |
+| `test` | **Run tests** — `dotnet test` on the solution (URL resolve, catalog, availability schedule, and playback helpers). |
 
 Also: `dotnet test` from the repo root.
 
@@ -110,6 +110,8 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 
 ## Tray menu
 
+Left-click or right-click the leaf icon to open the menu. Choosing a stream does not show a balloon.
+
 - **Set YouTube URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
 - **Browse catalog…** / **Family Friendly streams** — pick a curated stream
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation
@@ -120,7 +122,7 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 ## Known limitations
 
 - **YouTube ToS / embedding:** playback uses the official YouTube embed (or channel live page when needed). Respect YouTube’s Terms of Service; some streams block embedding or require interaction.
-- **Channel `/live` URLs:** when a UC channel id is known, the app uses `embed/live_stream?channel=…`. Otherwise it opens the live page in WebView2.
+- **Channel `/live` URLs:** when a UC channel id is known, the app looks up the current broadcast and plays that video. A finished lookup with nothing on air shows `Livestream "Name" is unavailable.` A failed lookup keeps the previous broadcast instead of treating the channel as offline. The background catalog check asks one stream at a time, recently live streams first, and does not repeat a completed check until 15 minutes have passed.
 - **Pause/resume:** not guaranteed across all YouTube page variants; treat as optional convenience.
 - **Multi-monitor:** primary monitor only in this cut.
 - **Performance:** full-screen WebView2 uses GPU/CPU; session lock attempts WebView2 suspend; quit or pause when idle.

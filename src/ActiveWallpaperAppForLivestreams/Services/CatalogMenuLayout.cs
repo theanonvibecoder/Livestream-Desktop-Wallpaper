@@ -21,7 +21,8 @@ internal static class CatalogMenuLayout
     internal static IReadOnlyList<Folder> Build(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId,
-        IReadOnlyDictionary<string, bool>? availability)
+        IReadOnlyDictionary<string, bool>? availability,
+        bool sweepInProgress = false)
     {
         var family = categories.Where(category => category.FamilyFriendly).ToList();
         var liveRows = new List<Row>();
@@ -41,7 +42,7 @@ internal static class CatalogMenuLayout
 
         IReadOnlyList<Row> liveFolderRows = liveRows.Count > 0
             ? liveRows
-            : new List<Row> { new(Placeholder(availability), null, Placeholder(availability)) };
+            : new List<Row> { new(Placeholder(availability, sweepInProgress), null, Placeholder(availability, sweepInProgress)) };
 
         var folders = new List<Folder>
         {
@@ -62,9 +63,10 @@ internal static class CatalogMenuLayout
         return folders;
     }
 
-    internal static string Placeholder(IReadOnlyDictionary<string, bool>? availability)
+    internal static string Placeholder(IReadOnlyDictionary<string, bool>? availability, bool sweepInProgress = false)
     {
-        if (availability is null)
+        if (availability is null
+            || (sweepInProgress && !availability.Any(pair => pair.Value)))
         {
             return CheckingMessage;
         }

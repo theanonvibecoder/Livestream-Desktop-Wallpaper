@@ -25,6 +25,7 @@ public sealed class TrayIconService : IDisposable
     private IReadOnlyList<StreamCategory>? _deferredCategories;
     private string? _deferredSelectedStreamId;
     private IReadOnlyDictionary<string, bool>? _deferredAvailability;
+    private bool _deferredSweepRunning;
 
     private static readonly MethodInfo? ShowContextMenuMethod =
         typeof(NotifyIcon).GetMethod(
@@ -165,7 +166,8 @@ public sealed class TrayIconService : IDisposable
     public void RebuildCatalogMenu(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId,
-        IReadOnlyDictionary<string, bool>? availability = null)
+        IReadOnlyDictionary<string, bool>? availability = null,
+        bool availabilitySweepRunning = false)
     {
         if (_disposed)
         {
@@ -180,10 +182,11 @@ public sealed class TrayIconService : IDisposable
             _deferredCategories = categories as IReadOnlyList<StreamCategory> ?? categories.ToList();
             _deferredSelectedStreamId = selectedStreamId;
             _deferredAvailability = availability;
+            _deferredSweepRunning = availabilitySweepRunning;
             return;
         }
 
-        ApplyCatalogRebuild(categories, selectedStreamId, availability);
+        ApplyCatalogRebuild(categories, selectedStreamId, availability, availabilitySweepRunning);
     }
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
@@ -205,10 +208,12 @@ public sealed class TrayIconService : IDisposable
         var categories = _deferredCategories;
         var selected = _deferredSelectedStreamId;
         var availability = _deferredAvailability;
+        var sweepRunning = _deferredSweepRunning;
         _catalogRebuildDeferred = false;
         _deferredCategories = null;
         _deferredAvailability = null;
-        ApplyCatalogRebuild(categories, selected, availability);
+        _deferredSweepRunning = false;
+        ApplyCatalogRebuild(categories, selected, availability, sweepRunning);
     }
 
     private bool IsCatalogMenuOpen()
@@ -242,7 +247,8 @@ public sealed class TrayIconService : IDisposable
     private void ApplyCatalogRebuild(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId,
-        IReadOnlyDictionary<string, bool>? availability)
+        IReadOnlyDictionary<string, bool>? availability,
+        bool availabilitySweepRunning)
     {
         if (_disposed)
         {
@@ -251,7 +257,7 @@ public sealed class TrayIconService : IDisposable
 
         DisposeDropDownItems(_catalogRoot);
 
-        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability))
+        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability, availabilitySweepRunning))
         {
             var categoryItem = new ToolStripMenuItem(EscapeMenuText(folder.Name));
             foreach (var row in folder.Rows)

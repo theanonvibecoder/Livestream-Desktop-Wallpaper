@@ -69,6 +69,19 @@ public class CatalogMenuLayoutTests
     }
 
     [Fact]
+    public void Build_StaysOnCheckingUntilTheSweepFinishes()
+    {
+        var category = new[] { Category(Stream("a", "A")) };
+        var partial = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase) { ["a"] = false };
+
+        var during = CatalogMenuLayout.Build(category, null, partial, sweepInProgress: true);
+        Assert.Equal(CatalogMenuLayout.CheckingMessage, Assert.Single(during[0].Rows).Label);
+
+        var done = CatalogMenuLayout.Build(category, null, partial, sweepInProgress: false);
+        Assert.Equal(CatalogMenuLayout.NoneLiveMessage, Assert.Single(done[0].Rows).Label);
+    }
+
+    [Fact]
     public void AvailabilityProbe_StaysOffTheUiLock()
     {
         Assert.InRange(CatalogAvailability.RefreshInterval, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(20));

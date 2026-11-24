@@ -41,6 +41,7 @@ public partial class App : System.Windows.Application
     private CancellationTokenSource? _catalogProbeCts;
     private readonly CancellationTokenSource _liveLookupCts = new();
     private int _catalogProbeBusy;
+    private bool _catalogSweepRunning;
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
     private AvailabilityLog? _availabilityLog;
 
@@ -480,6 +481,11 @@ public partial class App : System.Windows.Application
                 lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId, _liveLookupCts.Token);
             }
 
+            if (lookup.Completed && !string.IsNullOrEmpty(channelId))
+            {
+                RememberChannelCheck(channelId, available: !string.IsNullOrEmpty(lookup.VideoId));
+            }
+
             var playbackId = YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(
                 lookup,
                 previousVideoId,
@@ -564,7 +570,8 @@ public partial class App : System.Windows.Application
         _tray?.RebuildCatalogMenu(
             _catalogService.FamilyFriendlyCategories,
             _settings.SelectedStreamId,
-            _streamAvailability);
+            _streamAvailability,
+            _catalogSweepRunning);
     }
 
     /// <summary>
@@ -647,7 +654,18 @@ public partial class App : System.Windows.Application
             var recent = due.Count(stream => _availabilityLog.Find(stream.Id) is { Available: true });
             AppLog.Info($"Catalog availability: checking {due.Count} due streams, {recent} recently available first.");
             var token = _catalogProbeCts?.Token ?? CancellationToken.None;
-            var availability = await CatalogAvailability.ProbeAsync(due, token, RecordProbeResult).ConfigureAwait(true);
+            _catalogSweepRunning = true;
+            PublishAvailabilityMenu();
+            IReadOnlyDictionary<string, bool> availability;
+            try
+            {
+                availability = await CatalogAvailability.ProbeAsync(due, token, RecordProbeResult).ConfigureAwait(true);
+            }
+            finally
+            {
+                _catalogSweepRunning = false;
+            }
+
             if (_quitting)
             {
                 return;
@@ -939,7 +957,8 @@ public partial class App : System.Windows.Application
             var dialog = new CatalogPickerDialog(
                 _catalogService.FamilyFriendlyCategories,
                 _settings.SelectedStreamId,
-                _streamAvailability)
+                _streamAvailability,
+                _catalogSweepRunning)
             {
                 ShowActivated = true
             };
