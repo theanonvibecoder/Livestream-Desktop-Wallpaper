@@ -372,6 +372,12 @@ public class YouTubeUrlHelperTests
         Assert.Contains("get('unavailable')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("wallpaperSetUnavailable", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("else hideFrame();", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        var hideFrameAt = WallpaperHost.PlayerShellDocument.IndexOf("function hideFrame()", StringComparison.Ordinal);
+        var hideLoadingAt = WallpaperHost.PlayerShellDocument.IndexOf("function hideLoading()", StringComparison.Ordinal);
+        Assert.True(hideFrameAt >= 0 && hideLoadingAt > hideFrameAt);
+        var hideFrame = WallpaperHost.PlayerShellDocument[hideFrameAt..hideLoadingAt];
+        Assert.Contains("removeAttribute('src')", hideFrame, StringComparison.Ordinal);
+        Assert.Contains("hideLoading();", hideFrame, StringComparison.Ordinal);
         Assert.DoesNotContain("|| 'Livestream is unavailable.'", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Equal(
             "window.wallpaperSetUnavailable && window.wallpaperSetUnavailable(\"\");",

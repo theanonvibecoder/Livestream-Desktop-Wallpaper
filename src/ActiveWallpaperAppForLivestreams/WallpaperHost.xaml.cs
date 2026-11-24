@@ -406,6 +406,7 @@ public partial class WallpaperHost : Window
           function hideFrame() {
             var frame = document.getElementById('yt');
             if (frame) { frame.removeAttribute('src'); frame.style.display = 'none'; }
+            hideLoading();
           }
           function hideLoading() {
             window.__wallpaperPictureReady = true;
@@ -481,7 +482,6 @@ public partial class WallpaperHost : Window
           window.wallpaperClearLoading = hideLoading;
           function showNotice(text) {
             if (!text) return;
-            hideLoading();
             var node = document.getElementById('notice');
             if (!node) {
               node = document.createElement('div');
