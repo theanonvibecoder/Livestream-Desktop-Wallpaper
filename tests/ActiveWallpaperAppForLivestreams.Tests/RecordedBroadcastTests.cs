@@ -21,6 +21,7 @@ public class RecordedBroadcastTests
             "contentId":"bbbbbbbbbbb","contentType":"LOCKUP_CONTENT_TYPE_VIDEO"
             "thumbnailBadgeViewModel":{"text":"1:58:06","badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT","animationActivationTargetId":"ccccccccccc"}
             "lockupMetadataViewModel":{"title":{"content":"SafariLIVE Sunrise \u0026 repeat"}
+            "title":{"content":"Share"}
             "contentId":"ccccccccccc","contentType":"LOCKUP_CONTENT_TYPE_VIDEO"
             </html>
             """;
@@ -51,7 +52,7 @@ public class RecordedBroadcastTests
             var id = "video" + i.ToString("00") + "xxxx";
             html.Append(
                 $"\"text\":\"{i + 1}:00\",\"badgeStyle\":\"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT\",\"animationActivationTargetId\":\"{id}\"");
-            html.Append($"\"title\":{{\"content\":\"Recording {i}\"");
+            html.Append($"\"lockupMetadataViewModel\":{{\"title\":{{\"content\":\"Recording {i}\"");
             html.Append($"\"contentId\":\"{id}\",\"contentType\":\"LOCKUP_CONTENT_TYPE_VIDEO\"");
         }
 

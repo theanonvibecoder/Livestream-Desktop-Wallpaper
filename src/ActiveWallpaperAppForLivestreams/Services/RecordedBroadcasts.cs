@@ -93,6 +93,8 @@ internal static partial class RecordedBroadcasts
             }
 
             var window = html.Substring(windowStart, item.Index - windowStart);
+            // The Share button's title is the last "title" before contentId. The video name is the
+            // lockup metadata title earlier in the same item.
             var titleMatches = TitlePattern().Matches(window);
             var title = titleMatches.Count == 0
                 ? "Pre-recorded stream"
@@ -345,7 +347,7 @@ internal static partial class RecordedBroadcasts
     [GeneratedRegex(@"""contentId"":""(?<id>[\w-]{11})"",""contentType"":""LOCKUP_CONTENT_TYPE_VIDEO""", RegexOptions.CultureInvariant)]
     private static partial Regex ContentPattern();
 
-    [GeneratedRegex(@"""title"":\{""content"":""(?<title>(?:\\.|[^""\\])*)""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"""lockupMetadataViewModel"":\{""title"":\{""content"":""(?<title>(?:\\.|[^""\\])*)""", RegexOptions.CultureInvariant)]
     private static partial Regex TitlePattern();
 
     [GeneratedRegex(@"^\d+:\d{2}(?::\d{2})?$", RegexOptions.CultureInvariant)]
