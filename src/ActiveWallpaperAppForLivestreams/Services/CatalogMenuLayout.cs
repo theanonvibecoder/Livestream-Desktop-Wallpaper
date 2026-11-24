@@ -76,6 +76,49 @@ internal static class CatalogMenuLayout
         return folders;
     }
 
+    /// <summary>
+    /// The first Family Friendly catalog stream that a check marked live, in catalog order.
+    /// Pre-recorded links are not catalog streams and are skipped if one is passed in.
+    /// </summary>
+    internal static CatalogStream? FirstAvailableLiveStream(
+        IEnumerable<StreamCategory> categories,
+        IReadOnlyDictionary<string, bool>? availability)
+    {
+        if (availability is null)
+        {
+            return null;
+        }
+
+        foreach (var category in categories)
+        {
+            if (!category.FamilyFriendly)
+            {
+                continue;
+            }
+
+            foreach (var stream in category.Streams)
+            {
+                if (string.IsNullOrWhiteSpace(stream.Id)
+                    || stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (availability.TryGetValue(stream.Id, out var live) && live)
+                {
+                    return stream;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The switch is offered when a live stream exists and it is not the one already selected.</summary>
+    internal static bool ShouldOfferFirstAvailableSwitch(CatalogStream? first, string? selectedStreamId) =>
+        first is not null
+        && !string.Equals(first.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
+
     private static Folder PreRecordedFolder(RecordedBroadcasts.Menu recorded, string? selectedRecordingUrl)
     {
         var categories = new List<Folder>();

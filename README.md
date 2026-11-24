@@ -115,6 +115,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 
 - **Set YouTube URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
 - **Browse catalog…** / **Family Friendly streams** — pick a curated stream
+- **Switch to first available livestream** — plays the first catalog stream a check has marked live, in catalog order. Pre-recorded links are skipped. The item stays disabled when none are known to be live, or when that stream is already playing.
 - **Livestream Checks Progress Log…** — a window that lists each catalog availability check as it finishes, including when the next check starts. The check frequency is shown in its own area at the top. Opening it does not check more often.
 - **Hide unavailable message** / **Show unavailable message** — the desktop sentence is on by default. Hiding it leaves a black desktop when the selected stream has nothing on air, including when the player reports that the video is unavailable. A playing video is not reloaded. The choice is saved in `settings.json`.
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation

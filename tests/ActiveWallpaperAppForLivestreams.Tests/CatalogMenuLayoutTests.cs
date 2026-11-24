@@ -44,6 +44,45 @@ public class CatalogMenuLayoutTests
     }
 
     [Fact]
+    public void FirstAvailableLiveStream_SkipsOfflineUnknownAndPreRecorded()
+    {
+        var recording = Stream(RecordedBroadcasts.IdPrefix + "abcdefghijk", "Saved broadcast");
+        var later = Stream("later", "Later Cam");
+        var categories = new[]
+        {
+            new StreamCategory
+            {
+                Name = "Other",
+                FamilyFriendly = false,
+                Streams = { Stream("hidden-live", "Hidden") }
+            },
+            new StreamCategory
+            {
+                Name = "Habitat",
+                FamilyFriendly = true,
+                Streams = { Stream("offline", "Offline Cam"), recording, later }
+            },
+            Category(Stream("next-category", "Next Cam"))
+        };
+        var availability = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["hidden-live"] = true,
+            ["offline"] = false,
+            [recording.Id] = true,
+            ["later"] = true,
+            ["next-category"] = true
+        };
+
+        Assert.Null(CatalogMenuLayout.FirstAvailableLiveStream(categories, availability: null));
+        var first = CatalogMenuLayout.FirstAvailableLiveStream(categories, availability);
+        Assert.Equal("later", first?.Id);
+        Assert.False(CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, "later"));
+        Assert.True(CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, "offline"));
+        Assert.True(CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, null));
+        Assert.False(CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(null, null));
+    }
+
+    [Fact]
     public void Build_ShowsCheckingUntilAResultExists()
     {
         var folders = CatalogMenuLayout.Build(

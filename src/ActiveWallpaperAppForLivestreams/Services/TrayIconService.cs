@@ -15,6 +15,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _noticeItem;
     private readonly ToolStripMenuItem _catalogRoot;
+    private readonly ToolStripMenuItem _firstAvailableItem;
     private readonly SynchronizationContext? _ui;
     private Icon? _ownedIcon;
     private int _iconSlot;
@@ -44,6 +45,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? MuteToggled;
     public event EventHandler? PauseToggled;
     public event EventHandler? ChecksRequested;
+    public event EventHandler? FirstAvailableRequested;
     public event EventHandler? UnavailableNoticeToggled;
     public event EventHandler? ReloadRequested;
     public event EventHandler? QuitRequested;
@@ -84,6 +86,11 @@ public sealed class TrayIconService : IDisposable
         };
 
         _catalogRoot = new ToolStripMenuItem("Family Friendly streams");
+        _firstAvailableItem = CreateItem(
+            "Switch to first available livestream",
+            () => FirstAvailableRequested?.Invoke(this, EventArgs.Empty));
+        _firstAvailableItem.Enabled = false;
+        _firstAvailableItem.ToolTipText = "No livestream is known to be available yet.";
 
         _menu = new ContextMenuStrip
         {
@@ -95,6 +102,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_catalogRoot);
+        _menu.Items.Add(_firstAvailableItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem(CheckProgressLog.WindowTitle + "…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_noticeItem);
@@ -338,10 +346,12 @@ public sealed class TrayIconService : IDisposable
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
 
+        var categoryList = categories as IReadOnlyList<StreamCategory> ?? categories.ToList();
+        ApplyFirstAvailableItem(categoryList, selectedStreamId, availability);
         DisposeDropDownItems(_catalogRoot);
 
         foreach (var folder in CatalogMenuLayout.Build(
-            categories,
+            categoryList,
             selectedStreamId,
             availability,
             availabilitySweepRunning,
@@ -359,6 +369,21 @@ public sealed class TrayIconService : IDisposable
         {
             _catalogRoot.DropDownItems.Add(new ToolStripMenuItem("(no Family Friendly streams)") { Enabled = false });
         }
+    }
+
+    private void ApplyFirstAvailableItem(
+        IEnumerable<StreamCategory> categories,
+        string? selectedStreamId,
+        IReadOnlyDictionary<string, bool>? availability)
+    {
+        var first = CatalogMenuLayout.FirstAvailableLiveStream(categories, availability);
+        var offer = CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, selectedStreamId);
+        _firstAvailableItem.Enabled = offer;
+        _firstAvailableItem.ToolTipText = first is null
+            ? "No livestream is known to be available yet."
+            : offer
+                ? $"Play {first.Name}. Pre-recorded streams are skipped."
+                : "Already playing the first available livestream.";
     }
 
     public void ShowInfo(string title, string text)

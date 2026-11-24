@@ -195,6 +195,7 @@ public partial class App : System.Windows.Application
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPickerAsync);
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
+            _tray.FirstAvailableRequested += (_, _) => QueueUi(SwitchToFirstAvailableAsync);
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
             _tray.ChecksRequested += (_, _) => QueueUi(() =>
@@ -1146,6 +1147,24 @@ public partial class App : System.Windows.Application
         await NavigateCurrentAsync(force: true);
         _host?.YieldFocusToDesktop();
         // The tray status already names the stream. A balloon tip also plays the Windows alert chime.
+    }
+
+    private async Task SwitchToFirstAvailableAsync()
+    {
+        if (_quitting || _catalogService is null)
+        {
+            return;
+        }
+
+        var first = CatalogMenuLayout.FirstAvailableLiveStream(
+            _catalogService.FamilyFriendlyCategories,
+            _streamAvailability);
+        if (first is null || !CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, _settings.SelectedStreamId))
+        {
+            return;
+        }
+
+        await ApplyCatalogStreamAsync(first);
     }
 
     private async Task ToggleMuteAsync()
