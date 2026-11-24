@@ -253,6 +253,61 @@ function Remove-AppxIfPresent {
     }
 }
 
+function Register-WindowsUninstall {
+    param(
+        [string]$ExePath = $portableExe,
+        [string]$InstallDirectory = $portableDir,
+        [string]$RegistryPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ActiveWallpaperAppForLivestreams",
+        [string]$VersionFile = $(Join-Path $root "VERSION")
+    )
+
+    if (-not (Test-Path -LiteralPath $ExePath)) {
+        throw "Cannot register Windows uninstall; exe missing: $ExePath"
+    }
+
+    $version = "0.0.0.0"
+    if (Test-Path -LiteralPath $VersionFile) {
+        $version = (Get-Content -LiteralPath $VersionFile -Raw).Trim()
+        if ($version.StartsWith("v") -or $version.StartsWith("V")) {
+            $version = $version.Substring(1)
+        }
+    }
+
+    New-Item -Path $RegistryPath -Force | Out-Null
+    $quoted = "`"$ExePath`" --uninstall"
+    Set-ItemProperty -Path $RegistryPath -Name DisplayName -Value "Active Wallpaper App for Livestreams"
+    Set-ItemProperty -Path $RegistryPath -Name DisplayVersion -Value $version
+    Set-ItemProperty -Path $RegistryPath -Name Publisher -Value "The Active Wallpaper App For Livestreams authors"
+    Set-ItemProperty -Path $RegistryPath -Name InstallLocation -Value $InstallDirectory
+    Set-ItemProperty -Path $RegistryPath -Name UninstallString -Value $quoted
+    Set-ItemProperty -Path $RegistryPath -Name QuietUninstallString -Value $quoted
+    Set-ItemProperty -Path $RegistryPath -Name DisplayIcon -Value $ExePath
+    Set-ItemProperty -Path $RegistryPath -Name NoModify -Type DWord -Value 1
+    Set-ItemProperty -Path $RegistryPath -Name NoRepair -Type DWord -Value 1
+
+    $bytes = (Get-ChildItem -LiteralPath $InstallDirectory -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+    if ($bytes -gt 0) {
+        $kb = [int][Math]::Ceiling($bytes / 1kb)
+        Set-ItemProperty -Path $RegistryPath -Name EstimatedSize -Type DWord -Value $kb
+    }
+
+    Write-Host "Windows uninstall entry: $RegistryPath"
+}
+
+function Remove-WindowsUninstallRegistration {
+    param(
+        [string]$RegistryPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ActiveWallpaperAppForLivestreams"
+    )
+
+    if (Test-Path -LiteralPath $RegistryPath) {
+        Remove-Item -LiteralPath $RegistryPath -Recurse -Force
+        Write-Host "Removed Windows uninstall entry."
+        return
+    }
+
+    Write-Host "No Windows uninstall entry to remove."
+}
+
 function Invoke-Install {
     Write-Step "Quick Install (portable preferred)"
     Ensure-PortablePublish
@@ -264,8 +319,10 @@ function Invoke-Install {
     else {
         Ensure-LogonShortcut
     }
+    Register-WindowsUninstall
     Start-AppIfNeeded
     Write-Host "Quick Install done. Tray icon controls the livestream wallpaper."
+    Write-Host "Windows Settings can uninstall this portable copy. Settings stay in $settingsDir."
 }
 
 function Invoke-Uninstall {
@@ -274,6 +331,7 @@ function Invoke-Uninstall {
     Remove-StartMenuLinks
     Remove-LogonShortcut
     Remove-AppxIfPresent
+    Remove-WindowsUninstallRegistration
 
     if ($Purge) {
         Write-Step "Purge install folder + user settings (-Purge)"
@@ -326,12 +384,15 @@ Active Wallpaper developer CLI
   install     Publish portable bits if needed, ensure Start menu shortcut, start app (idempotent).
               Also puts a shortcut in the per-user Startup folder so the tray and wallpaper load
               at the next Windows sign-in. That is on by default.
+              Registers the portable app in Windows Settings so Uninstall there can remove it.
   install -NoStartAtLogon
               Same install, without the sign-in shortcut. Removes one left by an earlier install.
   uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts, the sign-in shortcut,
-              and AppX if present.
+              the Windows Settings entry, and AppX if present.
               Default keeps the portable folder, the %AppData% settings, availability log, and pre-recorded links,
               and %LocalAppData% WebView data. Use -Purge to remove all of those files.
+              Windows Settings -> Apps runs the portable exe with --uninstall, which removes the
+              portable program folder and keeps the settings folder.
   test        Run solution tests (dotnet test).
 
 Examples:

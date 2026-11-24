@@ -16,6 +16,19 @@
 
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- The tray app quits on a named event, not WM_CLOSE. Signal that before files are removed. -->
+    <CustomAction
+        Id="SignalWallpaperQuit"
+        Directory="INSTALLFOLDER"
+        ExeCommand="ActiveWallpaperAppForLivestreams.exe --signal-quit"
+        Execute="immediate"
+        Impersonate="yes"
+        Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="SignalWallpaperQuit" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+
     <Feature
         Id="Main"
         Title="Active Wallpaper"

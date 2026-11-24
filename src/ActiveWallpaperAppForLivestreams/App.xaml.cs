@@ -53,6 +53,18 @@ public partial class App : System.Windows.Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        if (WindowsUninstall.IsSignalQuit(e.Args))
+        {
+            WindowsUninstall.SignalRunningInstanceAndWait();
+            Environment.Exit(0);
+        }
+
+        if (WindowsUninstall.IsProductUninstall(e.Args))
+        {
+            WindowsUninstall.RemoveInstalledProduct(AppContext.BaseDirectory);
+            Environment.Exit(0);
+        }
+
         base.OnStartup(e);
 
         DispatcherUnhandledException += (_, args) =>
