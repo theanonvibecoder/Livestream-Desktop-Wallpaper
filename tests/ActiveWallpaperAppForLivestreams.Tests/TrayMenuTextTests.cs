@@ -23,6 +23,12 @@ public class TrayMenuTextTests
         Assert.Equal(applyNow, TrayIconService.ShouldApplyCatalogRebuild(menuOpen));
     }
 
+    [Fact]
+    public void CatalogRebuild_DoesNotRunOnTheMenuClosedStack()
+    {
+        Assert.False(TrayIconService.RebuildCatalogOnMenuClosedStack());
+    }
+
     [Theory]
     [InlineData(true, "Hide unavailable message")]
     [InlineData(false, "Show unavailable message")]

@@ -104,7 +104,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Quit Active Wallpaper", () => QuitRequested?.Invoke(this, EventArgs.Empty)));
-        _menu.Closed += (_, _) => ApplyDeferredCatalogRebuild();
+        _menu.Closed += (_, _) => QueueCatalogRebuild();
 
         ApplyMutePauseLabels();
         ApplyUnavailableNoticeLabel();
@@ -215,15 +215,60 @@ public sealed class TrayIconService : IDisposable
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
     internal static bool ShouldApplyCatalogRebuild(bool menuOpen) => !menuOpen;
 
+    /// <summary>
+    /// Menu Closed runs while the click is still hiding the dropdown. Rebuilding on that stack
+    /// disposes the dropdown and WinForms throws ObjectDisposedException.
+    /// </summary>
+    internal static bool RebuildCatalogOnMenuClosedStack() => false;
+
     /// <summary>Right-click is handled by <see cref="NotifyIcon"/>. Left-click needs the same menu.</summary>
     internal static bool ShouldOpenMenuOnMouseUp(MouseButtons button) => button == MouseButtons.Left;
 
     /// <summary><see cref="NotifyIcon"/> keeps the real menu opener internal.</summary>
     internal static bool NotifyIconShowsContextMenu => ShowContextMenuMethod is not null;
 
+    private void QueueCatalogRebuild()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (RebuildCatalogOnMenuClosedStack())
+        {
+            ApplyDeferredCatalogRebuild();
+            return;
+        }
+
+        if (_ui is not null)
+        {
+            _ui.Post(static state => ((TrayIconService)state!).ApplyDeferredCatalogRebuild(), this);
+            return;
+        }
+
+        try
+        {
+            if (_menu.IsHandleCreated)
+            {
+                _menu.BeginInvoke(new Action(ApplyDeferredCatalogRebuild));
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            AppLog.Warn($"Could not queue the catalog menu refresh: {ex.Message}");
+        }
+    }
+
     private void ApplyDeferredCatalogRebuild()
     {
         if (_disposed || !_catalogRebuildDeferred || _deferredCategories is null)
+        {
+            return;
+        }
+
+        // The menu can be open again before this queued refresh runs.
+        if (!ShouldApplyCatalogRebuild(IsCatalogMenuOpen()))
         {
             return;
         }
@@ -283,6 +328,15 @@ public sealed class TrayIconService : IDisposable
         {
             return;
         }
+
+        // This rebuild is newer than a snapshot taken while the menu was open.
+        _catalogRebuildDeferred = false;
+        _deferredCategories = null;
+        _deferredSelectedStreamId = null;
+        _deferredAvailability = null;
+        _deferredSweepRunning = false;
+        _deferredRecorded = null;
+        _deferredRecordingUrl = null;
 
         DisposeDropDownItems(_catalogRoot);
 
@@ -569,16 +623,23 @@ public sealed class TrayIconService : IDisposable
 
     private static void DisposeDropDownItems(ToolStripMenuItem root)
     {
-        while (root.DropDownItems.Count > 0)
+        try
         {
-            var item = root.DropDownItems[0];
-            root.DropDownItems.RemoveAt(0);
-            if (item is ToolStripMenuItem nested)
+            while (root.DropDownItems.Count > 0)
             {
-                DisposeDropDownItems(nested);
-            }
+                var item = root.DropDownItems[0];
+                root.DropDownItems.RemoveAt(0);
+                if (item is ToolStripMenuItem nested)
+                {
+                    DisposeDropDownItems(nested);
+                }
 
-            item.Dispose();
+                item.Dispose();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // The click that closed the menu may already be tearing this dropdown down.
         }
     }
 }
