@@ -321,7 +321,11 @@ public partial class App : System.Windows.Application
         });
     }
 
-    private async Task NavigateCurrentAsync(bool force = false, bool resetFailureBudget = true)
+    private async Task NavigateCurrentAsync(
+        bool force = false,
+        bool resetFailureBudget = true,
+        string? justFoundVideoId = null,
+        string? justFoundChannelId = null)
     {
         if (_host is null || _settingsService is null || _quitting)
         {
@@ -331,7 +335,7 @@ public partial class App : System.Windows.Application
         await _navLock.WaitAsync();
         try
         {
-            await NavigateCurrentUnderLockAsync(force, resetFailureBudget);
+            await NavigateCurrentUnderLockAsync(force, resetFailureBudget, justFoundVideoId, justFoundChannelId);
         }
         finally
         {
@@ -339,7 +343,11 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private async Task NavigateCurrentUnderLockAsync(bool force, bool resetFailureBudget = true)
+    private async Task NavigateCurrentUnderLockAsync(
+        bool force,
+        bool resetFailureBudget = true,
+        string? justFoundVideoId = null,
+        string? justFoundChannelId = null)
     {
         if (_host is null || _settingsService is null || _quitting)
         {
@@ -375,24 +383,34 @@ public partial class App : System.Windows.Application
             _followedChannelId = string.IsNullOrEmpty(channelId) ? null : channelId;
 
             var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId);
-            if (lookup.Completed
-                && lookup.VideoId is not null
-                && TryResolveVideo(lookup.VideoId, out var liveTarget))
+            var playbackId = YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(
+                lookup,
+                previousVideoId,
+                channelId,
+                justFoundChannelId,
+                justFoundVideoId);
+            if (playbackId is not null && TryResolveVideo(playbackId, out var liveTarget))
             {
-                AppLog.Info($"Channel {channelId} is live as video {lookup.VideoId}.");
-                _followedVideoId = lookup.VideoId;
+                if (lookup.Completed && string.Equals(lookup.VideoId, playbackId, StringComparison.Ordinal))
+                {
+                    AppLog.Info($"Channel {channelId} is live as video {lookup.VideoId}.");
+                }
+                else if (string.Equals(playbackId, previousVideoId, StringComparison.Ordinal))
+                {
+                    AppLog.Info($"Live lookup failed for channel {channelId}; keeping video {previousVideoId}.");
+                }
+                else
+                {
+                    AppLog.Info($"Live lookup failed for channel {channelId}; playing the broadcast just found ({playbackId}).");
+                }
+
+                _followedVideoId = playbackId;
                 target = liveTarget;
             }
             else if (lookup.Completed)
             {
                 _followedVideoId = null;
                 AppLog.Info($"No active broadcast found for channel {channelId}; using the live embed.");
-            }
-            else if (previousVideoId is not null && TryResolveVideo(previousVideoId, out var keepTarget))
-            {
-                AppLog.Info($"Live lookup failed for channel {channelId}; keeping video {previousVideoId}.");
-                _followedVideoId = previousVideoId;
-                target = keepTarget;
             }
             else
             {
@@ -554,7 +572,7 @@ public partial class App : System.Windows.Application
             }
 
             AppLog.Info($"Channel {channelId} broadcast changed from {_followedVideoId ?? "(none)"} to {lookup.VideoId}.");
-            await NavigateCurrentAsync();
+            await NavigateCurrentAsync(justFoundVideoId: lookup.VideoId, justFoundChannelId: channelId);
         }
         catch (Exception ex)
         {

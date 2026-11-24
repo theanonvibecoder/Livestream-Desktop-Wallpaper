@@ -249,6 +249,35 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
+    /// Navigation looks the channel up again after the follow timer already found a broadcast.
+    /// That second request can fail. Keep the id the follow just found, or the video already on
+    /// screen, so a blip does not put the unavailable live_stream embed back up. A completed
+    /// offline answer still wins: the broadcast ended between the two checks. A video id remembered
+    /// for a different channel is ignored.
+    /// </summary>
+    internal static string? ChooseFollowedBroadcastVideoId(
+        LiveBroadcastLookup lookup,
+        string? showingVideoId,
+        string? currentChannelId,
+        string? justFoundChannelId,
+        string? justFoundVideoId)
+    {
+        if (lookup.Completed)
+        {
+            return IsPlayableVideoId(lookup.VideoId) ? lookup.VideoId : null;
+        }
+
+        if (IsPlayableVideoId(showingVideoId))
+        {
+            return showingVideoId;
+        }
+
+        var sameChannel = !string.IsNullOrEmpty(currentChannelId)
+            && string.Equals(currentChannelId, justFoundChannelId, StringComparison.Ordinal);
+        return sameChannel && IsPlayableVideoId(justFoundVideoId) ? justFoundVideoId : null;
+    }
+
+    /// <summary>
     /// True when that catalog target is broadcasting now, false when the page loaded and it is not,
     /// and null when the check itself failed.
     /// A fixed video and a channel /live URL both use the watch document, not oEmbed.

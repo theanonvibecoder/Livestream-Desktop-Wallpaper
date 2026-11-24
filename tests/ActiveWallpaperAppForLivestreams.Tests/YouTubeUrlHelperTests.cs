@@ -216,6 +216,24 @@ public class YouTubeUrlHelperTests
     }
 
     [Fact]
+    public void ChooseFollowedBroadcast_KeepsTheVideoTheFollowJustFound()
+    {
+        const string channel = "UCtS1N_L0t-q04aAS642vT-A";
+        const string other = "UC8NnosPOvXnm0O1u5YnLQiw";
+        var found = new YouTubeUrlHelper.LiveBroadcastLookup(true, "ngoZMdZ_jeA");
+        var offline = new YouTubeUrlHelper.LiveBroadcastLookup(true, null);
+        var failed = new YouTubeUrlHelper.LiveBroadcastLookup(false, null);
+
+        Assert.Equal("ngoZMdZ_jeA", YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(found, "abcdefghijk", channel, channel, "zzzzzzzzzzz"));
+        Assert.Null(YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(offline, null, channel, channel, "ngoZMdZ_jeA"));
+        Assert.Equal("abcdefghijk", YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, "abcdefghijk", channel, channel, "ngoZMdZ_jeA"));
+        Assert.Equal("ngoZMdZ_jeA", YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, null, channel, channel, "ngoZMdZ_jeA"));
+        Assert.Null(YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, null, channel, other, "ngoZMdZ_jeA"));
+        Assert.Null(YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, null, channel, channel, "live_stream"));
+        Assert.Null(YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, null, channel, channel, null));
+    }
+
+    [Fact]
     public void ReadActiveLiveVideoId_RequiresTheCanonicalVideoToBeOnAir()
     {
         const string id = "ngoZMdZ_jeA";
