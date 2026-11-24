@@ -587,7 +587,22 @@ public partial class App : System.Windows.Application
             }
         };
         _catalogAvailabilityTimer.Start();
-        _ = ProbeCatalogAvailabilityAsync();
+        _ = ProbeCatalogAvailabilityAfterDelayAsync();
+    }
+
+    private async Task ProbeCatalogAvailabilityAfterDelayAsync()
+    {
+        try
+        {
+            await Task.Delay(CatalogAvailability.InitialProbeDelay, _catalogProbeCts?.Token ?? CancellationToken.None)
+                .ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await ProbeCatalogAvailabilityAsync().ConfigureAwait(true);
     }
 
     private async Task ProbeCatalogAvailabilityAsync()

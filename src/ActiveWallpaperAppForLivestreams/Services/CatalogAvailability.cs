@@ -9,8 +9,18 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 /// </summary>
 internal static class CatalogAvailability
 {
-    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(10);
-    internal const int ProbeParallelism = 3;
+    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// One document at a time. A burst of channel pages is what YouTube answers with a shell
+    /// that still looks like a YouTube document and then gets recorded as "not live".
+    /// </summary>
+    internal const int ProbeParallelism = 1;
+
+    internal static readonly TimeSpan ProbeGap = TimeSpan.FromSeconds(2);
+
+    /// <summary>Let the selected stream's own lookup finish before the catalog sweep starts.</summary>
+    internal static readonly TimeSpan InitialProbeDelay = TimeSpan.FromSeconds(20);
 
     internal static async Task<IReadOnlyDictionary<string, bool>> ProbeAsync(
         IEnumerable<CatalogStream> streams,
@@ -50,6 +60,8 @@ internal static class CatalogAvailability
             {
                 results[stream.Id] = value;
             }
+
+            await Task.Delay(ProbeGap, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

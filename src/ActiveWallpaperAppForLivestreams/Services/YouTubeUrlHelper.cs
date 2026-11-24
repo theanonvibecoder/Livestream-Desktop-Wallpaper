@@ -385,7 +385,8 @@ public static partial class YouTubeUrlHelper
             if (!response.IsSuccessStatusCode)
             {
                 var code = (int)response.StatusCode;
-                return code is 401 or 403 or 404 ? false : null;
+                // 403 is how a block shows up. It is not proof that this video is offline.
+                return code == 404 ? false : null;
             }
 
             var html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -430,10 +431,13 @@ public static partial class YouTubeUrlHelper
         return string.Equals(lookup.VideoId, videoId, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A player response is the page the live check can trust. ytInitialData alone is also present
+    /// on a consent or soft-block shell, and that shell has no broadcast.
+    /// </summary>
     internal static bool IsYouTubeDocument(string? html) =>
         !string.IsNullOrEmpty(html)
-        && (html.Contains("ytInitialPlayerResponse", StringComparison.Ordinal)
-            || html.Contains("ytInitialData", StringComparison.Ordinal));
+        && html.Contains("ytInitialPlayerResponse", StringComparison.Ordinal);
 
     /// <summary>
     /// The active broadcast is the canonical watch video only when that video's own

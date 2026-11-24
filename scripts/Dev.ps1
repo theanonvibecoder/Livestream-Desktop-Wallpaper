@@ -30,6 +30,7 @@ $packageFamilyHint = "ActiveWallpaperAppForLivestreams"
 $startMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $startMenuShortcut = Join-Path $startMenuDir "Active Wallpaper App for Livestreams.lnk"
 $settingsDir = Join-Path $env:APPDATA "ActiveWallpaperAppForLivestreams"
+$localAppDir = Join-Path $env:LOCALAPPDATA "ActiveWallpaperAppForLivestreams"
 
 function Write-Step([string]$msg) { Write-Host "== $msg ==" -ForegroundColor Cyan }
 
@@ -238,11 +239,16 @@ function Invoke-Uninstall {
             Remove-Item $settingsDir -Recurse -Force
             Write-Host "Removed settings: $settingsDir"
         }
+        if (Test-Path $localAppDir) {
+            Remove-Item $localAppDir -Recurse -Force
+            Write-Host "Removed local app data: $localAppDir"
+        }
     }
     else {
-        Write-Host "Left install folder and user settings in place (default)."
+        Write-Host "Left install folder and user data in place (default)."
         Write-Host "  Portable: $portableDir"
         Write-Host "  Settings: $settingsDir"
+        Write-Host "  Local data: $localAppDir"
         Write-Host "Pass -Purge to also delete those."
     }
 
@@ -263,7 +269,8 @@ Active Wallpaper developer CLI
 
   install     Publish portable bits if needed, ensure Start menu shortcut, start app (idempotent).
   uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts and AppX if present.
-              Default keeps portable folder and %AppData% settings. Use -Purge to delete those.
+              Default keeps the portable folder, %AppData% settings, and %LocalAppData% WebView data.
+              Use -Purge to delete those.
   test        Run solution tests (dotnet test).
 
 Examples:

@@ -71,8 +71,10 @@ public class CatalogMenuLayoutTests
     [Fact]
     public void AvailabilityProbe_StaysOffTheUiLock()
     {
-        Assert.InRange(CatalogAvailability.RefreshInterval, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(20));
-        Assert.InRange(CatalogAvailability.ProbeParallelism, 3, 6);
+        Assert.InRange(CatalogAvailability.RefreshInterval, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(20));
+        Assert.Equal(1, CatalogAvailability.ProbeParallelism);
+        Assert.InRange(CatalogAvailability.ProbeGap, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3));
+        Assert.InRange(CatalogAvailability.InitialProbeDelay, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30));
     }
 
     private static StreamCategory Category(CatalogStream stream) => new()

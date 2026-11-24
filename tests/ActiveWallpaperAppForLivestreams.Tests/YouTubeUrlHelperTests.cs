@@ -315,11 +315,11 @@ public class YouTubeUrlHelperTests
         var liveNow = WatchPage(id, "\"isLiveNow\":true");
         Assert.Equal(id, YouTubeUrlHelper.ReadActiveLiveVideoId(liveNow));
 
-        var offline = "<html>ytInitialData<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCtS1N_L0t-q04aAS642vT-A\">";
-        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(offline));
-        var offlineLookup = YouTubeUrlHelper.ClassifyLiveDocument(offline);
-        Assert.True(offlineLookup.Completed);
-        Assert.Null(offlineLookup.VideoId);
+        var shell = "<html>ytInitialData<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCtS1N_L0t-q04aAS642vT-A\">";
+        Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(shell));
+        var shellLookup = YouTubeUrlHelper.ClassifyLiveDocument(shell);
+        Assert.False(shellLookup.Completed);
+        Assert.Null(shellLookup.VideoId);
 
         Assert.Null(YouTubeUrlHelper.ReadActiveLiveVideoId(null));
         Assert.False(YouTubeUrlHelper.ClassifyLiveDocument("enable javascript").Completed);
