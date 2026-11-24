@@ -14,49 +14,26 @@ public partial class CatalogPickerDialog : Window
 
     public CatalogStream? SelectedStream { get; private set; }
 
-    public CatalogPickerDialog(
+    internal CatalogPickerDialog(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId = null,
         IReadOnlyDictionary<string, bool>? availability = null,
-        bool availabilitySweepRunning = false)
+        bool availabilitySweepRunning = false,
+        RecordedBroadcasts.Menu? recorded = null,
+        string? selectedRecordingUrl = null)
     {
         InitializeComponent();
 
         var any = false;
-        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability, availabilitySweepRunning))
+        foreach (var folder in CatalogMenuLayout.Build(
+            categories,
+            selectedStreamId,
+            availability,
+            availabilitySweepRunning,
+            recorded,
+            selectedRecordingUrl))
         {
-            var categoryNode = new TreeViewItem
-            {
-                Header = folder.Name,
-                IsExpanded = folder.Name == CatalogMenuLayout.LiveNowFolderName,
-                Focusable = true
-            };
-
-            foreach (var row in folder.Rows)
-            {
-                if (row.Stream is null)
-                {
-                    categoryNode.Items.Add(new TreeViewItem
-                    {
-                        Header = row.Label,
-                        IsEnabled = false,
-                        Focusable = false
-                    });
-                    continue;
-                }
-
-                any = true;
-                var isCurrent = string.Equals(row.Stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
-                categoryNode.Items.Add(new TreeViewItem
-                {
-                    Header = row.Label,
-                    Tag = row.Stream,
-                    IsSelected = isCurrent,
-                    ToolTip = row.ToolTip
-                });
-            }
-
-            CatalogTree.Items.Add(categoryNode);
+            CatalogTree.Items.Add(CreateNode(folder, selectedStreamId, selectedRecordingUrl, ref any));
         }
 
         if (!any)
@@ -80,6 +57,55 @@ public partial class CatalogPickerDialog : Window
             Activate();
             CatalogTree.Focus();
         };
+    }
+
+    private static TreeViewItem CreateNode(
+        CatalogMenuLayout.Folder folder,
+        string? selectedStreamId,
+        string? selectedRecordingUrl,
+        ref bool any)
+    {
+        var node = new TreeViewItem
+        {
+            Header = folder.Name,
+            IsExpanded = folder.Name == CatalogMenuLayout.LiveNowFolderName,
+            Focusable = true
+        };
+
+        foreach (var child in folder.Children)
+        {
+            node.Items.Add(CreateNode(child, selectedStreamId, selectedRecordingUrl, ref any));
+        }
+
+        foreach (var row in folder.Rows)
+        {
+            if (row.Stream is null)
+            {
+                node.Items.Add(new TreeViewItem
+                {
+                    Header = row.Label,
+                    IsEnabled = false,
+                    Focusable = false
+                });
+                continue;
+            }
+
+            any = true;
+            var recording = row.Stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal);
+            var isCurrent = string.Equals(row.Stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase)
+                || (recording
+                    && selectedRecordingUrl is not null
+                    && string.Equals(row.Stream.Url, selectedRecordingUrl, StringComparison.Ordinal));
+            node.Items.Add(new TreeViewItem
+            {
+                Header = row.Label,
+                Tag = row.Stream,
+                IsSelected = isCurrent,
+                ToolTip = row.ToolTip
+            });
+        }
+
+        return node;
     }
 
     private void CatalogTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)

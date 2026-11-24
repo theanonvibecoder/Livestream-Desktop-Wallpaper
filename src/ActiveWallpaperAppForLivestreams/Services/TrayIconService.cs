@@ -26,6 +26,8 @@ public sealed class TrayIconService : IDisposable
     private string? _deferredSelectedStreamId;
     private IReadOnlyDictionary<string, bool>? _deferredAvailability;
     private bool _deferredSweepRunning;
+    private RecordedBroadcasts.Menu? _deferredRecorded;
+    private string? _deferredRecordingUrl;
 
     private static readonly MethodInfo? ShowContextMenuMethod =
         typeof(NotifyIcon).GetMethod(
@@ -163,11 +165,13 @@ public sealed class TrayIconService : IDisposable
         _notifyIcon.Text = BuildTooltip();
     }
 
-    public void RebuildCatalogMenu(
+    internal void RebuildCatalogMenu(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId,
         IReadOnlyDictionary<string, bool>? availability = null,
-        bool availabilitySweepRunning = false)
+        bool availabilitySweepRunning = false,
+        RecordedBroadcasts.Menu? recorded = null,
+        string? selectedRecordingUrl = null)
     {
         if (_disposed)
         {
@@ -183,10 +187,12 @@ public sealed class TrayIconService : IDisposable
             _deferredSelectedStreamId = selectedStreamId;
             _deferredAvailability = availability;
             _deferredSweepRunning = availabilitySweepRunning;
+            _deferredRecorded = recorded;
+            _deferredRecordingUrl = selectedRecordingUrl;
             return;
         }
 
-        ApplyCatalogRebuild(categories, selectedStreamId, availability, availabilitySweepRunning);
+        ApplyCatalogRebuild(categories, selectedStreamId, availability, availabilitySweepRunning, recorded, selectedRecordingUrl);
     }
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
@@ -209,11 +215,15 @@ public sealed class TrayIconService : IDisposable
         var selected = _deferredSelectedStreamId;
         var availability = _deferredAvailability;
         var sweepRunning = _deferredSweepRunning;
+        var recorded = _deferredRecorded;
+        var recordingUrl = _deferredRecordingUrl;
         _catalogRebuildDeferred = false;
         _deferredCategories = null;
         _deferredAvailability = null;
         _deferredSweepRunning = false;
-        ApplyCatalogRebuild(categories, selected, availability, sweepRunning);
+        _deferredRecorded = null;
+        _deferredRecordingUrl = null;
+        ApplyCatalogRebuild(categories, selected, availability, sweepRunning, recorded, recordingUrl);
     }
 
     private bool IsCatalogMenuOpen()
@@ -248,7 +258,9 @@ public sealed class TrayIconService : IDisposable
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId,
         IReadOnlyDictionary<string, bool>? availability,
-        bool availabilitySweepRunning)
+        bool availabilitySweepRunning,
+        RecordedBroadcasts.Menu? recorded,
+        string? selectedRecordingUrl)
     {
         if (_disposed)
         {
@@ -257,38 +269,15 @@ public sealed class TrayIconService : IDisposable
 
         DisposeDropDownItems(_catalogRoot);
 
-        foreach (var folder in CatalogMenuLayout.Build(categories, selectedStreamId, availability, availabilitySweepRunning))
+        foreach (var folder in CatalogMenuLayout.Build(
+            categories,
+            selectedStreamId,
+            availability,
+            availabilitySweepRunning,
+            recorded,
+            selectedRecordingUrl))
         {
-            var categoryItem = new ToolStripMenuItem(EscapeMenuText(folder.Name));
-            foreach (var row in folder.Rows)
-            {
-                var item = new ToolStripMenuItem(EscapeMenuText(row.Label))
-                {
-                    Checked = row.Stream is not null
-                        && string.Equals(row.Stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase),
-                    Enabled = row.Stream is not null,
-                    Tag = row.Stream,
-                    ToolTipText = row.ToolTip
-                };
-                if (row.Stream is not null)
-                {
-                    item.Click += (_, _) =>
-                    {
-                        if (_disposed)
-                        {
-                            return;
-                        }
-
-                        if (item.Tag is CatalogStream selected)
-                        {
-                            CatalogStreamSelected?.Invoke(this, selected);
-                        }
-                    };
-                }
-
-                categoryItem.DropDownItems.Add(item);
-            }
-
+            var categoryItem = CreateFolderItem(folder, selectedStreamId, selectedRecordingUrl);
             if (categoryItem.DropDownItems.Count > 0)
             {
                 _catalogRoot.DropDownItems.Add(categoryItem);
@@ -459,6 +448,58 @@ public sealed class TrayIconService : IDisposable
     }
 
     /// <summary>ToolStrip mnemonics treat a single ampersand as an access key and hide it.</summary>
+    private ToolStripMenuItem CreateFolderItem(
+        CatalogMenuLayout.Folder folder,
+        string? selectedStreamId,
+        string? selectedRecordingUrl)
+    {
+        var categoryItem = new ToolStripMenuItem(EscapeMenuText(folder.Name));
+        foreach (var child in folder.Children)
+        {
+            var nested = CreateFolderItem(child, selectedStreamId, selectedRecordingUrl);
+            if (nested.DropDownItems.Count > 0)
+            {
+                categoryItem.DropDownItems.Add(nested);
+            }
+        }
+
+        foreach (var row in folder.Rows)
+        {
+            var recording = row.Stream is not null
+                && row.Stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal);
+            var item = new ToolStripMenuItem(EscapeMenuText(row.Label))
+            {
+                Checked = row.Stream is not null
+                    && (string.Equals(row.Stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase)
+                        || (recording
+                            && selectedRecordingUrl is not null
+                            && string.Equals(row.Stream.Url, selectedRecordingUrl, StringComparison.Ordinal))),
+                Enabled = row.Stream is not null,
+                Tag = row.Stream,
+                ToolTipText = row.ToolTip
+            };
+            if (row.Stream is not null)
+            {
+                item.Click += (_, _) =>
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    if (item.Tag is CatalogStream selected)
+                    {
+                        CatalogStreamSelected?.Invoke(this, selected);
+                    }
+                };
+            }
+
+            categoryItem.DropDownItems.Add(item);
+        }
+
+        return categoryItem;
+    }
+
     internal static string EscapeMenuText(string text) =>
         text.Replace("&", "&&", StringComparison.Ordinal);
 

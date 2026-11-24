@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 | Command | What it does |
 | --- | --- |
 | `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, starts the app so the livestream wallpaper is up. Idempotent if already running (skips republish/restart). |
-| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings and the availability log), or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. |
+| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings, the availability log, and pre-recorded links), or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. |
 | `test` | **Run tests** — `dotnet test` on the solution (URL resolve, catalog, availability schedule, and playback helpers). |
 
 Also: `dotnet test` from the repo root.
@@ -106,6 +106,7 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 - MVP ships only **Family Friendly** content
 - Categories: **Wildlife & Habitat Restoration**, **Aquariums**, **Zoos**, and **Conservation Organizations** (explore.org, aquariums, zoos, national parks, and conservation groups). Dust Ups Texas stays the default.
 - Tray and **Browse catalog…** share the same list. A background check adds a **Live now** folder, marks playable streams with **●**, and sorts those to the top of each category. A failed check is left unmarked. Streams that were recently live are checked first. The last completed check is saved in `%AppData%\ActiveWallpaperAppForLivestreams\availability-log.json` and kept across uninstall unless you pass `-Purge`. A stream is not asked again until the check interval has passed.
+- **Pre-recorded** lists links to recent completed livestreams from those channels. The app does not download the videos. It reads one channel's Streams page at a time, about every 3 minutes, and skips that channel for 12 hours after a successful check. The links are saved in `%AppData%\ActiveWallpaperAppForLivestreams\prerecorded.json` and kept across uninstall unless you pass `-Purge`.
 - Selecting a stream persists it; custom **Set YouTube URL…** also persists
 
 ## Tray menu
@@ -123,6 +124,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 
 - **YouTube ToS / embedding:** playback uses the official YouTube embed (or channel live page when needed). Respect YouTube’s Terms of Service; some streams block embedding or require interaction.
 - **Channel `/live` URLs:** when a UC channel id is known, the app looks up the current broadcast and plays that video. A finished lookup with nothing on air shows `Livestream "Name" is unavailable.` A failed lookup keeps the previous broadcast instead of treating the channel as offline. The background catalog check asks one stream at a time, recently live streams first, and does not repeat a completed check until 15 minutes have passed.
+- **Pre-recorded links:** a channel that stays live around the clock may have few saved recordings on its Streams page. Choosing a recording plays that video and does not follow the channel's next live broadcast.
 - **Pause/resume:** not guaranteed across all YouTube page variants; treat as optional convenience.
 - **Multi-monitor:** primary monitor only in this cut.
 - **Performance:** full-screen WebView2 uses GPU/CPU; session lock attempts WebView2 suspend; quit or pause when idle.

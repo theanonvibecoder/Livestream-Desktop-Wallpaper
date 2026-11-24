@@ -44,6 +44,9 @@ public partial class App : System.Windows.Application
     private bool _catalogSweepRunning;
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
     private AvailabilityLog? _availabilityLog;
+    private RecordedBroadcastLog? _recordedLog;
+    private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
+    private int _recordedBusy;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -96,6 +99,8 @@ public partial class App : System.Windows.Application
             _catalogService = new StreamCatalogService();
             _availabilityLog = AvailabilityLog.CreateDefault();
             _availabilityLog.Load();
+            _recordedLog = RecordedBroadcastLog.CreateDefault();
+            _recordedLog.Load();
             _settings = _settingsService.Load();
             // A corrupt file is not a first launch. The unreadable copy was moved to settings.json.bad.
             _isFirstRun = !_settingsService.HadPersistedSettings && !_settingsService.HadUnreadableSettings;
@@ -195,6 +200,7 @@ public partial class App : System.Windows.Application
             await NavigateCurrentAsync(force: true);
             StartLiveFollowTimer();
             StartCatalogAvailabilityTimer();
+            StartRecordedBroadcastTimer();
             _host?.YieldFocusToDesktop();
             RefreshTrayStatus();
 
@@ -571,8 +577,23 @@ public partial class App : System.Windows.Application
             _catalogService.FamilyFriendlyCategories,
             _settings.SelectedStreamId,
             _streamAvailability,
-            _catalogSweepRunning);
+            _catalogSweepRunning,
+            CurrentRecordedMenu(),
+            SelectedRecordingUrl());
     }
+
+    private RecordedBroadcasts.Menu CurrentRecordedMenu() =>
+        RecordedBroadcasts.ToMenu(
+            RecordedChannels(),
+            channelId => _recordedLog?.Find(channelId));
+
+    private IReadOnlyList<RecordedBroadcasts.ChannelSlot> RecordedChannels() =>
+        _catalogService is null
+            ? Array.Empty<RecordedBroadcasts.ChannelSlot>()
+            : RecordedBroadcasts.DistinctChannels(_catalogService.FamilyFriendlyCategories);
+
+    private string? SelectedRecordingUrl() =>
+        string.IsNullOrWhiteSpace(_settings.SelectedStreamId) ? _settings.LastUrl : null;
 
     /// <summary>
     /// Live now is filled in the background. The menu stays usable while the checks run.
@@ -618,6 +639,90 @@ public partial class App : System.Windows.Application
 
         _catalogAvailabilityTimer.Interval = delay;
         _catalogAvailabilityTimer.Start();
+    }
+
+    private void StartRecordedBroadcastTimer()
+    {
+        if (_recordedBroadcastTimer is not null || _catalogService is null || _recordedLog is null)
+        {
+            return;
+        }
+
+        _recordedBroadcastTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = RecordedBroadcasts.InitialDelay
+        };
+        _recordedBroadcastTimer.Tick += (_, _) =>
+        {
+            if (_quitting || _recordedBroadcastTimer is null)
+            {
+                return;
+            }
+
+            _recordedBroadcastTimer.Interval = RecordedBroadcasts.LookupGap;
+            if (Volatile.Read(ref _catalogProbeBusy) != 0 || _catalogSweepRunning)
+            {
+                return;
+            }
+
+            _ = LookupNextRecordedBroadcastAsync();
+        };
+        _recordedBroadcastTimer.Start();
+    }
+
+    private async Task LookupNextRecordedBroadcastAsync()
+    {
+        if (_quitting || _recordedLog is null || Volatile.Read(ref _catalogProbeBusy) != 0 || _catalogSweepRunning)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _recordedBusy, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var next = RecordedBroadcasts.ChooseNext(RecordedChannels(), _recordedLog.Find, DateTimeOffset.UtcNow);
+            if (next is not { } channel)
+            {
+                return;
+            }
+
+            AppLog.Info($"Pre-recorded list: checking {channel.Name}.");
+            var html = await YouTubeUrlHelper.TryFetchDocumentAsync(
+                RecordedBroadcasts.StreamsPageUrl(channel.ChannelId),
+                _liveLookupCts.Token);
+            if (_quitting)
+            {
+                return;
+            }
+
+            var parsed = RecordedBroadcasts.Read(html);
+            if (!parsed.Completed)
+            {
+                _recordedLog.RecordFailure(channel.ChannelId, DateTimeOffset.UtcNow);
+                AppLog.Info($"Pre-recorded list: {channel.Name} could not be checked.");
+                return;
+            }
+
+            _recordedLog.Record(channel.ChannelId, parsed.Videos, DateTimeOffset.UtcNow);
+            AppLog.Info($"Pre-recorded list: {channel.Name} has {parsed.Videos.Count} completed livestreams.");
+            RebuildCatalogMenu();
+        }
+        catch (OperationCanceledException)
+        {
+            // Quit cancelled the check.
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Pre-recorded list check failed.", ex);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _recordedBusy, 0);
+        }
     }
 
     private async Task RunScheduledCatalogProbeAsync()
@@ -958,7 +1063,9 @@ public partial class App : System.Windows.Application
                 _catalogService.FamilyFriendlyCategories,
                 _settings.SelectedStreamId,
                 _streamAvailability,
-                _catalogSweepRunning)
+                _catalogSweepRunning,
+                CurrentRecordedMenu(),
+                SelectedRecordingUrl())
             {
                 ShowActivated = true
             };
@@ -986,16 +1093,26 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (!_catalogService.IsFamilyFriendlyStream(stream))
+        var recording = RecordedBroadcasts.IsAllowed(stream, _catalogService.FamilyFriendlyCategories);
+        if (!_catalogService.IsFamilyFriendlyStream(stream) && !recording)
         {
             AppLog.Warn($"Rejected non–Family Friendly or unknown catalog stream '{stream.Id}'.");
             return;
         }
 
-        var canonical = _catalogService.FindById(stream.Id) ?? stream;
-        _settings.LastUrl = canonical.Url;
-        _settings.SelectedStreamId = canonical.Id;
-        _channelIdHint = canonical.ChannelId;
+        if (recording)
+        {
+            _settings.LastUrl = stream.Url;
+            _settings.SelectedStreamId = null;
+            _channelIdHint = null;
+        }
+        else
+        {
+            var canonical = _catalogService.FindById(stream.Id) ?? stream;
+            _settings.LastUrl = canonical.Url;
+            _settings.SelectedStreamId = canonical.Id;
+            _channelIdHint = canonical.ChannelId;
+        }
         _settings.Paused = false;
         _settingsService?.Save(_settings);
         RebuildCatalogMenu();
@@ -1075,6 +1192,12 @@ public partial class App : System.Windows.Application
             {
                 return named.Name;
             }
+        }
+
+        var recordedTitle = _recordedLog?.FindTitle(_settings.LastUrl);
+        if (!string.IsNullOrWhiteSpace(recordedTitle))
+        {
+            return recordedTitle;
         }
 
         var byUrl = _catalogService?.FindByUrl(_settings.LastUrl);
@@ -1188,6 +1311,8 @@ public partial class App : System.Windows.Application
         _liveFollowTimer = null;
         _catalogAvailabilityTimer?.Stop();
         _catalogAvailabilityTimer = null;
+        _recordedBroadcastTimer?.Stop();
+        _recordedBroadcastTimer = null;
         try
         {
             _catalogProbeCts?.Cancel();

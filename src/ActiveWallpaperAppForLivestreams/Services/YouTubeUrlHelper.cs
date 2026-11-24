@@ -265,6 +265,35 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
+    /// The channel Streams page, when it is a real YouTube document. Null when the request failed
+    /// or the body is only a consent or bot shell.
+    /// </summary>
+    internal static async Task<string?> TryFetchDocumentAsync(
+        string url,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(LiveLookupTimeout);
+            using var response = await LiveLookup.GetAsync(url, timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var html = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            return IsYouTubeDocument(html) ? html : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool IsCatalogChannelId(string? id) => IsValidChannelId(id);
+
+    /// <summary>
     /// Switch only to a different live video. A failed request and an offline channel both leave the
     /// current player up so a blip does not replace a broadcast with the unavailable embed.
     /// </summary>

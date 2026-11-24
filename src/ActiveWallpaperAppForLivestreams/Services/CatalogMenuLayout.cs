@@ -13,8 +13,14 @@ internal static class CatalogMenuLayout
     internal const string CheckingMessage = "Checking which streams are live…";
     internal const string NoneLiveMessage = "None are live right now";
     internal const string CheckFailedMessage = "Could not check which streams are live";
+    internal const string PreRecordedFolderName = "Pre-recorded";
+    internal const string PreRecordedLookingMessage = "Looking for pre-recorded streams…";
+    internal const string PreRecordedNoneMessage = "No pre-recorded streams found yet";
 
-    internal readonly record struct Folder(string Name, IReadOnlyList<Row> Rows);
+    internal readonly record struct Folder(string Name, IReadOnlyList<Row> Rows)
+    {
+        public IReadOnlyList<Folder> Children { get; init; } = Array.Empty<Folder>();
+    }
 
     internal readonly record struct Row(string Label, CatalogStream? Stream, string ToolTip);
 
@@ -22,7 +28,9 @@ internal static class CatalogMenuLayout
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId,
         IReadOnlyDictionary<string, bool>? availability,
-        bool sweepInProgress = false)
+        bool sweepInProgress = false,
+        RecordedBroadcasts.Menu? recorded = null,
+        string? selectedRecordingUrl = null)
     {
         var family = categories.Where(category => category.FamilyFriendly).ToList();
         var liveRows = new List<Row>();
@@ -60,7 +68,47 @@ internal static class CatalogMenuLayout
             }
         }
 
+        if (recorded is not null)
+        {
+            folders.Add(PreRecordedFolder(recorded, selectedRecordingUrl));
+        }
+
         return folders;
+    }
+
+    private static Folder PreRecordedFolder(RecordedBroadcasts.Menu recorded, string? selectedRecordingUrl)
+    {
+        var categories = new List<Folder>();
+        foreach (var group in recorded.Channels.GroupBy(channel => channel.CategoryName))
+        {
+            var channels = group
+                .Select(channel => new Folder(channel.ChannelName, RecordingRows(channel, selectedRecordingUrl)))
+                .ToList();
+            if (channels.Count > 0)
+            {
+                categories.Add(new Folder(group.Key, Array.Empty<Row>()) { Children = channels });
+            }
+        }
+
+        if (categories.Count > 0)
+        {
+            return new Folder(PreRecordedFolderName, Array.Empty<Row>()) { Children = categories };
+        }
+
+        var message = recorded.ScanFinished ? PreRecordedNoneMessage : PreRecordedLookingMessage;
+        return new Folder(PreRecordedFolderName, new[] { new Row(message, null, message) });
+    }
+
+    private static IReadOnlyList<Row> RecordingRows(RecordedBroadcasts.MenuChannel channel, string? selectedRecordingUrl)
+    {
+        var rows = new List<Row>(channel.Recordings.Count);
+        foreach (var stream in channel.Recordings)
+        {
+            var notes = string.IsNullOrWhiteSpace(stream.Notes) ? stream.Url : stream.Notes + "\n" + stream.Url;
+            rows.Add(new Row(LabelFor(stream, selectedStreamId: null, live: false, selectedRecordingUrl), stream, notes));
+        }
+
+        return rows;
     }
 
     internal static string Placeholder(IReadOnlyDictionary<string, bool>? availability, bool sweepInProgress = false)
@@ -89,10 +137,18 @@ internal static class CatalogMenuLayout
             .ToList();
     }
 
-    internal static string LabelFor(CatalogStream stream, string? selectedStreamId, bool live)
+    internal static string LabelFor(
+        CatalogStream stream,
+        string? selectedStreamId,
+        bool live,
+        string? selectedRecordingUrl = null)
     {
         var label = live ? LiveMark + stream.Name : stream.Name;
-        if (string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase))
+        var current = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase)
+            || (selectedRecordingUrl is not null
+                && stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal)
+                && string.Equals(stream.Url, selectedRecordingUrl, StringComparison.Ordinal));
+        if (current)
         {
             label += "  (current)";
         }
