@@ -181,8 +181,32 @@ public static partial class YouTubeUrlHelper
                && string.Equals(segments[0], "embed", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string PlayerShellNavigationUrl(string embedUrl) =>
-        $"{PlayerShellOrigin}/player.html?src={Uri.EscapeDataString(embedUrl)}";
+    internal static string PlayerShellNavigationUrl(string embedUrl, string? unavailableMessage = null)
+    {
+        var url = $"{PlayerShellOrigin}/player.html?src={Uri.EscapeDataString(embedUrl)}";
+        if (string.IsNullOrWhiteSpace(unavailableMessage))
+        {
+            return url;
+        }
+
+        return url + "&unavailable=" + Uri.EscapeDataString(unavailableMessage.Trim());
+    }
+
+    /// <summary>
+    /// Shown instead of YouTube's "This video is unavailable" page, which does not name the stream.
+    /// </summary>
+    internal static string UnavailableStreamMessage(string? streamName)
+    {
+        var name = string.IsNullOrWhiteSpace(streamName)
+            ? null
+            : string.Join(' ', streamName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return name is null
+            ? "The selected livestream is unavailable."
+            : $"{name} is selected, but this livestream is unavailable.";
+    }
+
+    internal static string PlayerShellNoticeUrl(string message) =>
+        $"{PlayerShellOrigin}/player.html?notice={Uri.EscapeDataString(message)}";
 
     /// <summary>
     /// Lets the shell frame an embed when YouTube's frame-ancestors header would otherwise refuse it.

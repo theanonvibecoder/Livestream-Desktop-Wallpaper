@@ -1,4 +1,5 @@
 using System.Net.Http;
+using ActiveWallpaperAppForLivestreams;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
 using App = ActiveWallpaperAppForLivestreams.App;
@@ -342,6 +343,33 @@ public class YouTubeUrlHelperTests
         Assert.False(YouTubeUrlHelper.IsAllowedWebViewNavigation("http://wallpaper.invalid/player.html"));
         Assert.Equal("https://wallpaper.invalid", YouTubeUrlHelper.EmbedFrameAncestor(embed));
         Assert.Null(YouTubeUrlHelper.EmbedFrameAncestor("https://www.youtube.com/@dustupstexas/live"));
+    }
+
+    [Fact]
+    public void UnavailableStreamMessage_NamesTheSelectedStream()
+    {
+        const string named = "Dust Ups Texas is selected, but this livestream is unavailable.";
+        Assert.Equal(named, YouTubeUrlHelper.UnavailableStreamMessage("Dust Ups Texas"));
+        Assert.Equal(
+            "U.S. Fish & Wildlife Service is selected, but this livestream is unavailable.",
+            YouTubeUrlHelper.UnavailableStreamMessage("  U.S. Fish & Wildlife Service \n"));
+        Assert.Equal(
+            "The selected livestream is unavailable.",
+            YouTubeUrlHelper.UnavailableStreamMessage("   "));
+
+        var notice = YouTubeUrlHelper.PlayerShellNoticeUrl(named);
+        Assert.StartsWith("https://wallpaper.invalid/player.html?notice=", notice, StringComparison.Ordinal);
+        Assert.Contains(Uri.EscapeDataString("Dust Ups Texas"), notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("<", notice, StringComparison.Ordinal);
+        Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(notice));
+
+        var shell = YouTubeUrlHelper.PlayerShellNavigationUrl(
+            "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1",
+            named);
+        Assert.Contains("&unavailable=", shell, StringComparison.Ordinal);
+        Assert.Contains("textContent", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("get('notice')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("get('unavailable')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
     }
 
     [Theory]

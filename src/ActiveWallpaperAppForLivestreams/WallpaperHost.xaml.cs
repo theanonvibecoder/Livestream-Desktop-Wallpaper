@@ -35,6 +35,7 @@ public partial class WallpaperHost : Window
     private readonly SemaphoreSlim _playerApply = new(1, 1);
     private bool _webviewSuspended;
     private string? _deferredUrl;
+    private string? _deferredUnavailableMessage;
     private bool _deferredForce;
     private bool _deferredResetBudget;
 
@@ -373,20 +374,53 @@ public partial class WallpaperHost : Window
         <head>
         <meta charset="utf-8">
         <meta name="referrer" content="strict-origin-when-cross-origin">
-        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>
+        <style>
+        html,body{margin:0;height:100%;background:#000;overflow:hidden}
+        iframe{border:0;width:100%;height:100%}
+        #notice{box-sizing:border-box;min-height:100%;display:flex;align-items:center;justify-content:center;padding:8vh 8vw;color:#f5f5f5;font-family:"Segoe UI",sans-serif;font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;text-align:center}
+        </style>
         </head>
         <body>
         <iframe id="yt" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <script>
         (function(){
-          var src = new URLSearchParams(location.search).get('src') || '';
+          var params = new URLSearchParams(location.search);
+          function showNotice(text) {
+            if (!text) return;
+            var node = document.getElementById('notice');
+            if (!node) {
+              node = document.createElement('div');
+              node.id = 'notice';
+              document.body.appendChild(node);
+            }
+            node.textContent = text;
+            var frame = document.getElementById('yt');
+            if (frame) { frame.removeAttribute('src'); frame.style.display = 'none'; }
+          }
+          var notice = params.get('notice') || '';
+          if (notice) { showNotice(notice); return; }
+          var unavailable = params.get('unavailable') || 'The selected livestream is unavailable.';
+          window.addEventListener('message', function(ev) {
+            var host = '';
+            try { host = new URL(ev.origin).hostname.toLowerCase(); } catch (e) { return; }
+            var youtube = host === 'www.youtube.com' || host === 'youtube.com'
+              || host === 'www.youtube-nocookie.com' || host === 'youtube-nocookie.com'
+              || host.endsWith('.youtube.com') || host.endsWith('.youtube-nocookie.com');
+            if (!youtube) return;
+            var data = ev.data;
+            if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
+            if (!data || data.event !== 'onError') return;
+            var code = Number(data.info);
+            if (code === 100 || code === 101 || code === 150) showNotice(unavailable);
+          });
+          var src = params.get('src') || '';
           var url;
           try { url = new URL(src); } catch (e) { return; }
-          var host = url.hostname.toLowerCase();
-          var youtube = host === 'www.youtube.com' || host === 'youtube.com'
-            || host === 'www.youtube-nocookie.com' || host === 'youtube-nocookie.com'
-            || host.endsWith('.youtube.com') || host.endsWith('.youtube-nocookie.com');
-          if (url.protocol !== 'https:' || !youtube || url.pathname.indexOf('/embed/') !== 0) return;
+          var frameHost = url.hostname.toLowerCase();
+          var frameYouTube = frameHost === 'www.youtube.com' || frameHost === 'youtube.com'
+            || frameHost === 'www.youtube-nocookie.com' || frameHost === 'youtube-nocookie.com'
+            || frameHost.endsWith('.youtube.com') || frameHost.endsWith('.youtube-nocookie.com');
+          if (url.protocol !== 'https:' || !frameYouTube || url.pathname.indexOf('/embed/') !== 0) return;
           document.getElementById('yt').src = url.toString();
         })();
         </script>
@@ -779,7 +813,8 @@ public partial class WallpaperHost : Window
         bool muted,
         bool paused,
         bool force = false,
-        bool resetFailureBudget = true)
+        bool resetFailureBudget = true,
+        string? unavailableMessage = null)
     {
         if (_disposed)
         {
@@ -794,7 +829,7 @@ public partial class WallpaperHost : Window
 
         // Opening /embed/ as the top document sends no Referer and YouTube returns error 153.
         var destination = YouTubeUrlHelper.ShouldUsePlayerShell(url)
-            ? YouTubeUrlHelper.PlayerShellNavigationUrl(url)
+            ? YouTubeUrlHelper.PlayerShellNavigationUrl(url, unavailableMessage)
             : url;
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(destination))
         {
@@ -828,6 +863,7 @@ public partial class WallpaperHost : Window
             if (_webviewSuspended)
             {
                 _deferredUrl = url;
+                _deferredUnavailableMessage = unavailableMessage;
                 _deferredForce = force;
                 _deferredResetBudget = resetFailureBudget;
                 AppLog.Info("Deferring stream navigation while WebView2 is suspended.");
@@ -1251,6 +1287,7 @@ public partial class WallpaperHost : Window
             }
 
             string? deferredUrl;
+            string? deferredUnavailable;
             bool deferredForce;
             bool deferredReset;
             bool muted;
@@ -1258,16 +1295,18 @@ public partial class WallpaperHost : Window
             lock (_gate)
             {
                 deferredUrl = _deferredUrl;
+                deferredUnavailable = _deferredUnavailableMessage;
                 deferredForce = _deferredForce;
                 deferredReset = _deferredResetBudget;
                 _deferredUrl = null;
+                _deferredUnavailableMessage = null;
                 muted = _desiredMuted;
                 paused = _desiredPaused;
             }
 
             if (deferredUrl is not null)
             {
-                await NavigateAsync(deferredUrl, muted, paused, deferredForce, deferredReset);
+                await NavigateAsync(deferredUrl, muted, paused, deferredForce, deferredReset, deferredUnavailable);
             }
             else
             {

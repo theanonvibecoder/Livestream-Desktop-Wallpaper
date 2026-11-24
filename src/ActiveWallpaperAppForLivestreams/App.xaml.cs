@@ -504,7 +504,12 @@ public partial class App : System.Windows.Application
             else if (lookup.Completed)
             {
                 _followedVideoId = null;
-                AppLog.Info($"No active broadcast found for channel {channelId}; using the live embed.");
+                var unavailableMessage = YouTubeUrlHelper.UnavailableStreamMessage(ResolveCurrentStreamName());
+                AppLog.Info($"No active broadcast found for channel {channelId}; {unavailableMessage}");
+                target = new YouTubeUrlHelper.EmbedTarget(
+                    YouTubeUrlHelper.PlayerShellNoticeUrl(unavailableMessage),
+                    IsOfficialEmbed: false,
+                    Kind: "unavailable-notice");
             }
             else
             {
@@ -525,7 +530,16 @@ public partial class App : System.Windows.Application
         }
 
         AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
-        await _host.NavigateAsync(target.Url, _settings.Muted, _settings.Paused, force, resetFailureBudget);
+        var streamUnavailableMessage = target.Kind == "unavailable-notice"
+            ? null
+            : YouTubeUrlHelper.UnavailableStreamMessage(ResolveCurrentStreamName());
+        await _host.NavigateAsync(
+            target.Url,
+            _settings.Muted,
+            _settings.Paused,
+            force,
+            resetFailureBudget,
+            streamUnavailableMessage);
 
         bool TryResolveVideo(string videoId, out YouTubeUrlHelper.EmbedTarget resolved) =>
             YouTubeUrlHelper.TryResolve(
