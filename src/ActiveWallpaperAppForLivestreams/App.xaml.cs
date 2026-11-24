@@ -852,7 +852,7 @@ public partial class App : System.Windows.Application
         RefreshTrayStatus();
         await NavigateCurrentAsync(force: true);
         _host?.YieldFocusToDesktop();
-        _tray?.ShowInfo("Active Wallpaper", $"Now playing: {canonical.Name}");
+        // The tray status already names the stream. A balloon tip also plays the Windows alert chime.
     }
 
     private async Task ToggleMuteAsync()
