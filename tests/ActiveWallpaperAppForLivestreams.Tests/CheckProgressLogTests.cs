@@ -5,6 +5,12 @@ namespace ActiveWallpaperAppForLivestreams.Tests;
 
 public class CheckProgressLogTests
 {
+    [Fact]
+    public void WindowTitle_NamesTheProgressLog()
+    {
+        Assert.Equal("Livestream Checks Progress Log", CheckProgressLog.WindowTitle);
+    }
+
     [Theory]
     [InlineData("Dust Ups Texas", true, "Dust Ups Texas — live")]
     [InlineData("Oregon Zoo", false, "Oregon Zoo — not live")]

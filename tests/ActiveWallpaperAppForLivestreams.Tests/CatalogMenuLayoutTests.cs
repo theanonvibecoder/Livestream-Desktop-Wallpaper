@@ -88,6 +88,37 @@ public class CatalogMenuLayoutTests
         Assert.Equal(1, CatalogAvailability.ProbeParallelism);
         Assert.InRange(CatalogAvailability.ProbeGap, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3));
         Assert.InRange(CatalogAvailability.InitialProbeDelay, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30));
+
+        var frequency = CatalogAvailability.FormatCheckFrequency();
+        Assert.Contains(
+            $"One stream at a time, {CatalogAvailability.FormatDuration(CatalogAvailability.ProbeGap)} apart.",
+            frequency,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"Each stream is checked again after {CatalogAvailability.FormatDuration(CatalogAvailability.RefreshInterval)}.",
+            frequency,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"The next sweep starts {CatalogAvailability.FormatDuration(CatalogAvailability.RefreshInterval)} after the last one.",
+            frequency,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"The first sweep waits {CatalogAvailability.FormatDuration(CatalogAvailability.InitialProbeDelay)} after startup.",
+            frequency,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0, "1 second")]
+    [InlineData(2, 0, 0, "2 seconds")]
+    [InlineData(20, 0, 0, "20 seconds")]
+    [InlineData(0, 1, 0, "1 minute")]
+    [InlineData(0, 15, 0, "15 minutes")]
+    [InlineData(0, 0, 1, "1 hour")]
+    public void FormatDuration_UsesWholeUnits(int seconds, int minutes, int hours, string expected)
+    {
+        var span = new TimeSpan(hours, minutes, seconds);
+        Assert.Equal(expected, CatalogAvailability.FormatDuration(span));
     }
 
     private static StreamCategory Category(CatalogStream stream) => new()

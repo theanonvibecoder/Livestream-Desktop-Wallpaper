@@ -7,6 +7,8 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 /// </summary>
 internal sealed class CheckProgressLog
 {
+    internal const string WindowTitle = "Livestream Checks Progress Log";
+
     internal const int MaxLines = 300;
 
     private readonly object _gate = new();

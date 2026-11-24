@@ -96,7 +96,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_catalogRoot);
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(CreateItem("Livestream checks…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(CreateItem(CheckProgressLog.WindowTitle + "…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_noticeItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_muteItem);

@@ -23,6 +23,44 @@ internal static class CatalogAvailability
     internal static readonly TimeSpan InitialProbeDelay = TimeSpan.FromSeconds(20);
 
     /// <summary>
+    /// Plain-language schedule for the checks window. The numbers come from the probe settings above.
+    /// </summary>
+    internal static string FormatCheckFrequency()
+    {
+        var pace = ProbeParallelism == 1
+            ? $"One stream at a time, {FormatDuration(ProbeGap)} apart."
+            : $"{ProbeParallelism} streams at a time, {FormatDuration(ProbeGap)} apart.";
+        return string.Join(
+            Environment.NewLine,
+            pace,
+            $"Each stream is checked again after {FormatDuration(RefreshInterval)}.",
+            $"The next sweep starts {FormatDuration(RefreshInterval)} after the last one.",
+            $"The first sweep waits {FormatDuration(InitialProbeDelay)} after startup.",
+            "Opening this window does not change this schedule.");
+    }
+
+    internal static string FormatDuration(TimeSpan span)
+    {
+        if (span.TotalHours >= 1
+            && span.Minutes == 0
+            && span.Seconds == 0
+            && span.Milliseconds == 0)
+        {
+            var hours = (int)span.TotalHours;
+            return hours == 1 ? "1 hour" : $"{hours} hours";
+        }
+
+        if (span.TotalMinutes >= 1 && span.Seconds == 0 && span.Milliseconds == 0)
+        {
+            var minutes = (int)span.TotalMinutes;
+            return minutes == 1 ? "1 minute" : $"{minutes} minutes";
+        }
+
+        var seconds = (int)Math.Round(span.TotalSeconds);
+        return seconds == 1 ? "1 second" : $"{seconds} seconds";
+    }
+
+    /// <summary>
     /// A saved "available" mark can still be shown for one extra interval while its recheck waits its turn.
     /// </summary>
     internal static readonly TimeSpan DisplayFreshness = RefreshInterval + RefreshInterval;

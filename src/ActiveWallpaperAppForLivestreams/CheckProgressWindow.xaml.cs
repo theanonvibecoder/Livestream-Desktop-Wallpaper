@@ -13,6 +13,9 @@ public partial class CheckProgressWindow : Window
     {
         _log = log;
         InitializeComponent();
+        Title = CheckProgressLog.WindowTitle;
+        System.Windows.Automation.AutomationProperties.SetName(this, CheckProgressLog.WindowTitle);
+        FrequencyText.Text = CatalogAvailability.FormatCheckFrequency();
 
         var lines = _log.Subscribe(OnLineAdded);
         if (lines.Length == 0)

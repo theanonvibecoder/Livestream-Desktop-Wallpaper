@@ -1,7 +1,7 @@
 <Window x:Class="ActiveWallpaperAppForLivestreams.CheckProgressWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Livestream checks"
+        Title="Livestream Checks Progress Log"
         Width="720"
         Height="480"
         MinWidth="420"
@@ -12,12 +12,25 @@
         ShowActivated="True"
         Topmost="False"
         Style="{StaticResource DialogWindow}"
-        AutomationProperties.Name="Livestream checks">
+        AutomationProperties.Name="Livestream Checks Progress Log">
   <DockPanel Margin="16">
-    <TextBlock DockPanel.Dock="Top"
-               TextWrapping="Wrap"
-               Margin="0,0,0,12"
-               Text="Each catalog stream is listed as its availability check finishes. Opening this window does not check more often."/>
+    <Border DockPanel.Dock="Top"
+            Margin="0,0,0,12"
+            Padding="10,8"
+            Background="{DynamicResource {x:Static SystemColors.MenuBrushKey}}"
+            BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
+            BorderThickness="1"
+            AutomationProperties.Name="Check frequency">
+      <StackPanel>
+        <TextBlock Text="Check frequency"
+                   FontWeight="SemiBold"
+                   Margin="0,0,0,4"
+                   Foreground="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"/>
+        <TextBlock x:Name="FrequencyText"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"/>
+      </StackPanel>
+    </Border>
     <TextBox x:Name="LogBox"
              IsReadOnly="True"
              IsReadOnlyCaretVisible="True"
@@ -30,6 +43,6 @@
              Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
              Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
              TextWrapping="NoWrap"
-             AutomationProperties.Name="Livestream check progress"/>
+             AutomationProperties.Name="Check progress"/>
   </DockPanel>
 </Window>

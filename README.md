@@ -115,7 +115,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 
 - **Set YouTube URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
 - **Browse catalog…** / **Family Friendly streams** — pick a curated stream
-- **Livestream checks…** — a window that lists each catalog availability check as it finishes, including when the next check starts. Opening it does not check more often.
+- **Livestream Checks Progress Log…** — a window that lists each catalog availability check as it finishes, including when the next check starts. The check frequency is shown in its own area at the top. Opening it does not check more often.
 - **Hide unavailable message** / **Show unavailable message** — the desktop sentence is on by default. Hiding it leaves a black desktop when the selected stream has nothing on air. The choice is saved in `settings.json`.
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
@@ -125,7 +125,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 ## Known limitations
 
 - **YouTube ToS / embedding:** playback uses the official YouTube embed (or channel live page when needed). Respect YouTube’s Terms of Service; some streams block embedding or require interaction.
-- **Channel `/live` URLs:** when a UC channel id is known, the app looks up the current broadcast and plays that video. A finished lookup with nothing on air shows `Livestream "Name" is unavailable.` **Hide unavailable message** leaves that desktop black instead. A failed lookup keeps the previous broadcast instead of treating the channel as offline. The background catalog check asks one stream at a time, recently live streams first, and does not repeat a completed check until 15 minutes have passed. **Livestream checks…** shows that progress.
+- **Channel `/live` URLs:** when a UC channel id is known, the app looks up the current broadcast and plays that video. A finished lookup with nothing on air shows `Livestream "Name" is unavailable.` **Hide unavailable message** leaves that desktop black instead. A failed lookup keeps the previous broadcast instead of treating the channel as offline. The background catalog check asks one stream at a time, recently live streams first, and does not repeat a completed check until 15 minutes have passed. **Livestream Checks Progress Log…** shows that progress and the check frequency.
 - **Pre-recorded links:** a channel that stays live around the clock may have few saved recordings on its Streams page. Choosing a recording plays that video and does not follow the channel's next live broadcast.
 - **Pause/resume:** not guaranteed across all YouTube page variants; treat as optional convenience.
 - **Multi-monitor:** primary monitor only in this cut.
