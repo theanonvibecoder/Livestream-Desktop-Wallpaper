@@ -817,7 +817,8 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// Live now is filled in the background. The menu stays usable while the checks run.
+    /// Live now gains a stream when that stream's check finishes. The sweep keeps going,
+    /// and an open tray menu keeps its rows until it closes.
     /// </summary>
     private void StartCatalogAvailabilityTimer()
     {
@@ -1031,7 +1032,7 @@ public partial class App : System.Windows.Application
         }
 
         var changed = _availabilityLog.Record(stream.Id, stream.ChannelId, available, DateTimeOffset.UtcNow);
-        if (!changed)
+        if (!CatalogAvailability.ShouldRefreshMenuAfterProbe(changed))
         {
             return;
         }

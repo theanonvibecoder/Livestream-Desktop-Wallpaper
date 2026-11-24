@@ -181,6 +181,19 @@ internal static class CatalogAvailability
         return map;
     }
 
+    /// <summary>
+    /// Live now is rebuilt after every finished probe, including when the live/offline flag did not change.
+    /// The menu omits a check older than <see cref="DisplayFreshness"/>. A later probe that finds the same
+    /// answer has to put that stream back before the rest of the catalog is checked.
+    /// </summary>
+    internal static bool ShouldRefreshMenuAfterProbe(bool availableFlagChanged)
+    {
+        // availableFlagChanged is false when YouTube repeats the stored answer. That stream
+        // can still be missing from Live now, so both answers refresh the menu.
+        _ = availableFlagChanged;
+        return true;
+    }
+
     internal readonly record struct ChannelCheckUpdate(string StreamId, string Name, string? ChannelId, bool Available);
 
     /// <summary>

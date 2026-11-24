@@ -108,6 +108,29 @@ public class CatalogMenuLayoutTests
     }
 
     [Fact]
+    public void Build_ShowsALiveStreamBeforeTheSweepFinishes()
+    {
+        var category = new[]
+        {
+            new StreamCategory
+            {
+                Name = "Habitat",
+                FamilyFriendly = true,
+                Streams = { Stream("a", "A"), Stream("b", "B") }
+            }
+        };
+        var partial = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase) { ["a"] = true };
+
+        var during = CatalogMenuLayout.Build(category, null, partial, sweepInProgress: true);
+
+        var live = Assert.Single(during[0].Rows);
+        Assert.Equal("a", live.Stream?.Id);
+        Assert.StartsWith(CatalogMenuLayout.LiveMark, live.Label);
+        Assert.True(CatalogAvailability.ShouldRefreshMenuAfterProbe(availableFlagChanged: false));
+        Assert.True(CatalogAvailability.ShouldRefreshMenuAfterProbe(availableFlagChanged: true));
+    }
+
+    [Fact]
     public void Build_StaysOnCheckingUntilTheSweepFinishes()
     {
         var category = new[] { Category(Stream("a", "A")) };
