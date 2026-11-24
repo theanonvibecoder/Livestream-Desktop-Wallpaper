@@ -59,6 +59,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 | --- | --- |
 | Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64.msi` |
 | Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.8-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
@@ -87,7 +88,17 @@ The MSIX uses desktop-bridge / `runFullTrust` layout suitable for a future Store
 
 ### Portable run
 
-Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `ActiveWallpaperAppForLivestreams.exe`. Requires .NET 8 Desktop + WebView2 on the machine.
+Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `ActiveWallpaperAppForLivestreams.exe`. Requires .NET 8 Desktop + WebView2 on the machine. The zip includes `LICENSE` and `NOTICE`.
+
+### Install the MSI
+
+The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line:
+
+```powershell
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64.msi REMOVE=StartAtLogon
+```
+
+Uninstall from Windows Settings, or `msiexec /x` with the same file. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.
 
 ## First-run default
 
@@ -140,7 +151,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 ActiveWallpaperAppForLivestreams.sln
 LICENSE / NOTICE / VERSION
 scripts/Dev.ps1     # Quick Install / Uninstall / test
-packaging/          # MSIX manifest, cert + build scripts
+packaging/          # MSIX manifest, MSI authoring, cert + build scripts
 src/ActiveWallpaperAppForLivestreams/
   WallpaperHost.xaml(.cs)
   Services/...

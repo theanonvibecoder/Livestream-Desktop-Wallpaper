@@ -1,4 +1,4 @@
-# Publishes portable bits and builds a self-signed MSIX for Windows 11 sideload.
+# Publishes portable bits, a zip, a per-machine MSI, and a self-signed MSIX for Windows 11 sideload.
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
@@ -11,6 +11,8 @@ $proj = Join-Path $root "src\ActiveWallpaperAppForLivestreams\ActiveWallpaperApp
 $artifacts = Join-Path $root "artifacts"
 $portableDir = Join-Path $artifacts "portable\win-x64"
 $portableZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64-portable.zip"
+$msiPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64.msi"
+$msiProj = Join-Path $PSScriptRoot "msi\ActiveWallpaper.wixproj"
 $msixLayout = Join-Path $artifacts "msix-layout"
 $msixPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.8-sideload.msix"
 $certsDir = Join-Path $PSScriptRoot "certs"
@@ -46,7 +48,13 @@ if (-not (Test-Path $pfx)) {
 
 Write-Host "== Publish portable (framework-dependent win-x64) =="
 New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
-if (Test-Path $portableDir) { Remove-Item $portableDir -Recurse -Force }
+$packageDir = $portableDir
+$running = @(Get-Process -Name "ActiveWallpaperAppForLivestreams" -ErrorAction SilentlyContinue)
+if ($running.Count -gt 0) {
+    Write-Host "App is running; packaging uses a staging folder and leaves the running copy in place."
+    $packageDir = Join-Path $artifacts "package-layout\win-x64"
+}
+if (Test-Path $packageDir) { Remove-Item $packageDir -Recurse -Force }
 dotnet publish $proj `
     -c $Configuration `
     -r $Runtime `
@@ -54,12 +62,32 @@ dotnet publish $proj `
     -p:PublishSingleFile=false `
     -p:DebugType=None `
     -p:DebugSymbols=false `
-    -o $portableDir | Out-Host
+    -o $packageDir | Out-Host
+
+Copy-Item (Join-Path $root "LICENSE") (Join-Path $packageDir "LICENSE") -Force
+Copy-Item (Join-Path $root "NOTICE") (Join-Path $packageDir "NOTICE") -Force
 
 if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
-Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $portableZip -Force
-Write-Host "Portable folder: $portableDir"
+Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $portableZip -Force
+Write-Host "Portable folder: $packageDir"
 Write-Host "Portable zip:    $portableZip"
+
+Write-Host "== Build MSI =="
+$publishArg = $packageDir.TrimEnd('\') + '\'
+dotnet build $msiProj -c $Configuration "-p:PublishDir=$publishArg" --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw "WiX MSI build failed with exit $LASTEXITCODE" }
+$builtMsi = Get-ChildItem -Path (Join-Path $PSScriptRoot "msi") -Recurse -Filter "ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64.msi" |
+    Where-Object { $_.FullName -notmatch '\\obj\\' } |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
+if (-not $builtMsi) { throw "MSI build did not produce ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64.msi." }
+if (Test-Path $msiPath) { Remove-Item $msiPath -Force }
+Copy-Item $builtMsi.FullName $msiPath -Force
+$signtool = Find-SdkTool "signtool.exe"
+Write-Host "== Sign MSI (self-signed) =="
+& $signtool sign /fd SHA256 /a /f $pfx /p $pfxPassword /v $msiPath | Out-Host
+if ($LASTEXITCODE -ne 0) { throw "signtool failed for the MSI with exit $LASTEXITCODE" }
+Write-Host "MSI: $msiPath"
 
 if ($SkipMsix) {
     Write-Host "Skipping MSIX (-SkipMsix)."
@@ -69,7 +97,7 @@ if ($SkipMsix) {
 Write-Host "== Stage MSIX layout =="
 if (Test-Path $msixLayout) { Remove-Item $msixLayout -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $msixLayout | Out-Null
-Copy-Item -Path (Join-Path $portableDir "*") -Destination $msixLayout -Recurse -Force
+Copy-Item -Path (Join-Path $packageDir "*") -Destination $msixLayout -Recurse -Force
 Copy-Item -Path (Join-Path $PSScriptRoot "Package.appxmanifest") -Destination (Join-Path $msixLayout "AppxManifest.xml") -Force
 $layoutAssets = Join-Path $msixLayout "Assets"
 New-Item -ItemType Directory -Force -Path $layoutAssets | Out-Null
@@ -90,7 +118,6 @@ foreach ($name in $required) {
 }
 
 $makeappx = Find-SdkTool "makeappx.exe"
-$signtool = Find-SdkTool "signtool.exe"
 
 Write-Host "== Pack MSIX =="
 if (Test-Path $msixPath) { Remove-Item $msixPath -Force }
@@ -99,10 +126,11 @@ if ($LASTEXITCODE -ne 0) { throw "makeappx failed with exit $LASTEXITCODE" }
 
 Write-Host "== Sign MSIX (self-signed) =="
 & $signtool sign /fd SHA256 /a /f $pfx /p $pfxPassword /v $msixPath | Out-Host
-if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "signtool failed for the MSIX with exit $LASTEXITCODE" }
 
 Write-Host ""
 Write-Host "Done."
+Write-Host "  MSI:      $msiPath"
 Write-Host "  MSIX:     $msixPath"
 Write-Host "  CER:      $cer"
 Write-Host "  Portable: $portableZip"

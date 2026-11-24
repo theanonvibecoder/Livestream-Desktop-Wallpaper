@@ -286,6 +286,11 @@ function Invoke-Uninstall {
             Remove-Item $zip -Force
             Write-Host "Removed portable zip: $zip"
         }
+        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64.msi"
+        if (Test-Path $msi) {
+            Remove-Item $msi -Force
+            Write-Host "Removed MSI: $msi"
+        }
         if (Test-Path $settingsDir) {
             Remove-Item $settingsDir -Recurse -Force
             Write-Host "Removed settings: $settingsDir"

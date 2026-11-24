@@ -44,6 +44,9 @@ _pkginfo.txt
 artifacts/
 packaging/.tools/bin/
 packaging/.tools/obj/
+packaging/msi/bin/
+packaging/msi/obj/
+*.msi
 packaging/certs/*.pfx
 packaging/certs/*.pvk
 packaging/certs/*.pwd
