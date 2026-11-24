@@ -387,8 +387,13 @@ public partial class WallpaperHost : Window
         html,body{margin:0;height:100%;background:#000;overflow:hidden}
         iframe{border:0;width:100%;height:100%}
         #notice{box-sizing:border-box;min-height:100%;display:flex;align-items:center;justify-content:center;padding:8vh 8vw;color:#f5f5f5;font-family:"Segoe UI",sans-serif;font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;text-align:center}
-        #loading{position:fixed;inset:0;z-index:2;display:none;align-items:center;justify-content:center;padding:8vh 8vw;background:#000;color:#f5f5f5;font-family:"Segoe UI",sans-serif;text-align:center}
-        #loading .label{font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35}
+        #loading{position:fixed;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;padding:8vh 8vw;background:#000;color:#f5f5f5;font-family:"Segoe UI",sans-serif;text-align:center}
+        #loading .label{font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+        #loading .status{white-space:nowrap}
+        #loading .pct{display:inline-block;width:5ch;text-align:right;vertical-align:baseline;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+        #loading .phase{display:inline-grid;vertical-align:baseline;text-align:left}
+        #loading .phase span{grid-area:1/1}
+        #loading .phase .sizer{visibility:hidden}
         #loading .bar{margin:28px auto 0;width:min(640px,70vw);height:10px;background:#333;border-radius:5px;overflow:hidden}
         #loading .fill{height:100%;width:0;background:#f5f5f5}
         </style>
@@ -409,6 +414,48 @@ public partial class WallpaperHost : Window
             var shown = document.getElementById('yt');
             if (shown && shown.getAttribute('src')) shown.style.visibility = 'visible';
           }
+          function placeLoadingText(label, text) {
+            var source = text || '';
+            var match = /^(.*) About (\d{1,3})% — (.*)$/.exec(source);
+            if (!match) { label.textContent = source; return; }
+            var title = label.querySelector('.title');
+            var pct = label.querySelector('.pct');
+            var phase = label.querySelector('.phase');
+            if (!title || !pct || !phase) {
+              label.textContent = '';
+              title = document.createElement('span');
+              title.className = 'title';
+              var status = document.createElement('span');
+              status.className = 'status';
+              var about = document.createElement('span');
+              about.className = 'about';
+              about.textContent = ' About ';
+              pct = document.createElement('span');
+              pct.className = 'pct';
+              phase = document.createElement('span');
+              phase.className = 'phase';
+              ['finding the livestream.', 'opening the player.', 'waiting for the picture.'].forEach(function(phrase) {
+                var sizer = document.createElement('span');
+                sizer.className = 'sizer';
+                sizer.textContent = ' — ' + phrase;
+                phase.appendChild(sizer);
+              });
+              var shownPhase = document.createElement('span');
+              shownPhase.className = 'current';
+              phase.appendChild(shownPhase);
+              status.appendChild(about);
+              status.appendChild(pct);
+              status.appendChild(phase);
+              label.appendChild(title);
+              label.appendChild(status);
+            }
+            if (title.textContent !== match[1]) title.textContent = match[1];
+            var shown = match[2] + '%';
+            if (pct.textContent !== shown) pct.textContent = shown;
+            var tail = ' — ' + match[3];
+            var current = phase.querySelector('.current');
+            if (current && current.textContent !== tail) current.textContent = tail;
+          }
           function showLoading(text, percent) {
             if (window.__wallpaperPictureReady === true) return;
             var node = document.getElementById('loading');
@@ -421,7 +468,7 @@ public partial class WallpaperHost : Window
             }
             node.style.display = 'flex';
             var label = node.querySelector('.label');
-            if (label) label.textContent = text || '';
+            if (label) placeLoadingText(label, text);
             var fill = node.querySelector('.fill');
             var pct = Number(percent);
             if (!isFinite(pct) || pct < 0) pct = 0;

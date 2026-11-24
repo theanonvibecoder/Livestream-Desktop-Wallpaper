@@ -85,6 +85,14 @@ public class StreamLoadProgressTests
 
         Assert.Contains("wallpaperSetLoading", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("id = 'loading'", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("flex-direction:column", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("tabular-nums", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains(".pct{display:inline-block;width:5ch;text-align:right", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("placeLoadingText", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("white-space:nowrap", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains(".phase{display:inline-grid", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("finding the livestream.", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("waiting for the picture.", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("ready >= 2", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("current > 0.25", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.DoesNotContain("|| 'Livestream is unavailable.'", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
