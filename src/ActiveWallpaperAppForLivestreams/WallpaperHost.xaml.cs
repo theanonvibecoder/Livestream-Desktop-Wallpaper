@@ -415,7 +415,17 @@ public partial class WallpaperHost : Window
             if (!youtube) return;
             var data = ev.data;
             if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
-            if (!data || data.event !== 'onError') return;
+            if (!data) return;
+            if (data.event === 'wallpaper-position') {
+              var current = Number(data.current);
+              var duration = Number(data.duration);
+              window.__wallpaperPosition = {
+                current: isFinite(current) && current >= 0 ? current : null,
+                duration: isFinite(duration) && duration > 0 && duration <= 172800 ? duration : null
+              };
+              return;
+            }
+            if (data.event !== 'onError') return;
             var code = Number(data.info);
             if (code === 100 || code === 101 || code === 150) {
               if (unavailable) showNotice(unavailable);
@@ -995,12 +1005,30 @@ public partial class WallpaperHost : Window
               window.addEventListener('message', function(ev) {
                 if (ev.origin !== '{{origin}}') return;
                 var data = ev.data;
-                if (!data || data.event !== 'wallpaper-state') return;
+                if (!data) return;
+                if (data.event === 'wallpaper-seek') {
+                  var seconds = Number(data.seconds);
+                  if (!isFinite(seconds) || seconds < 0) return;
+                  document.querySelectorAll('video').forEach(function(el) {
+                    try { el.currentTime = seconds; } catch (e) {}
+                    if (window.__wallpaperPaused === true) { try { el.pause(); } catch (e2) {} }
+                  });
+                  return;
+                }
+                if (data.event !== 'wallpaper-state') return;
                 window.__wallpaperReady = true;
                 window.__wallpaperMuted = data.muted === true;
                 window.__wallpaperPaused = data.paused === true;
                 window.__wallpaperEnforce();
               });
+              if (!window.__wallpaperPositionTimer) {
+                window.__wallpaperPositionTimer = setInterval(function() {
+                  var el = document.querySelector('video');
+                  if (!el) return;
+                  var msg = {event:'wallpaper-position', current: el.currentTime, duration: el.duration};
+                  try { window.parent.postMessage(msg, '{{origin}}'); } catch (e) {}
+                }, 500);
+              }
             }
             window.__wallpaperTimer = setInterval(window.__wallpaperEnforce, 2000);
           })();
@@ -1056,6 +1084,53 @@ public partial class WallpaperHost : Window
               });
               return '{{muteFunc}}+{{pauseFunc}}';
             } catch (e) { return 'error:' + e; }
+          })();
+          """;
+    }
+
+    /// <summary>
+    /// The shell stores the latest time reported by the YouTube frame. Web messages stay off.
+    /// </summary>
+    internal const string PositionReadScript =
+        "(function(){var p=window.__wallpaperPosition;if(!p)return null;return {current:p.current,duration:p.duration};})();";
+
+    /// <summary>
+    /// Moves a pre-recorded embed. A paused recording stays paused, because seekTo often starts playback.
+    /// </summary>
+    internal static string? BuildSeekScript(double seconds, bool remainPaused)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0)
+        {
+            return null;
+        }
+
+        var literal = seconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var pauseCall = remainPaused
+            ? "var pauseMsg = JSON.stringify({event:'command', func:'pauseVideo', args:[]});"
+            : "var pauseMsg = null;";
+        return $$"""
+          (function(){
+            var seconds = {{literal}};
+            var prev = window.__wallpaperPosition || {};
+            window.__wallpaperPosition = {current: seconds, duration: prev.duration || null};
+            var seek = JSON.stringify({event:'command', func:'seekTo', args:[seconds, true]});
+            var direct = {event:'wallpaper-seek', seconds: seconds};
+            {{pauseCall}}
+            function send(win) {
+              try { win.postMessage(seek, 'https://www.youtube.com'); } catch (e) {}
+              try { win.postMessage(seek, '*'); } catch (e) {}
+              try { win.postMessage(direct, 'https://www.youtube.com'); } catch (e) {}
+              try { win.postMessage(direct, '*'); } catch (e) {}
+              if (pauseMsg) {
+                try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (e) {}
+                try { win.postMessage(pauseMsg, '*'); } catch (e) {}
+              }
+            }
+            send(window);
+            document.querySelectorAll('iframe').forEach(function(frame) {
+              if (frame.contentWindow) send(frame.contentWindow);
+            });
+            return 'seek';
           })();
           """;
     }
@@ -1118,6 +1193,67 @@ public partial class WallpaperHost : Window
         }
 
         await ApplyPlayerCommandsAsync();
+    }
+
+    /// <summary>
+    /// Null means a command was already using the player, so the caller keeps the time it already has.
+    /// </summary>
+    public async Task<RecordingTransport.PlaybackSample?> TryReadPositionAsync()
+    {
+        if (_disposed || !await _playerApply.WaitAsync(0))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (_disposed || _webviewSuspended || WebView.CoreWebView2 is null
+                || !YouTubeUrlHelper.ShouldUsePlayerShell(_lastNavigatedUrl))
+            {
+                return RecordingTransport.PlaybackSample.Missing;
+            }
+
+            var json = await WebView.CoreWebView2.ExecuteScriptAsync(PositionReadScript);
+            return RecordingTransport.ParseSample(json);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+        {
+            AppLog.Warn($"Playback position read skipped: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            _playerApply.Release();
+        }
+    }
+
+    public async Task SeekAsync(double seconds, bool remainPaused)
+    {
+        var script = BuildSeekScript(seconds, remainPaused);
+        if (_disposed || script is null)
+        {
+            return;
+        }
+
+        await _playerApply.WaitAsync();
+        try
+        {
+            if (_disposed || _webviewSuspended || WebView.CoreWebView2 is null
+                || !YouTubeUrlHelper.ShouldUsePlayerShell(_lastNavigatedUrl))
+            {
+                return;
+            }
+
+            await WebView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+        {
+            AppLog.Warn($"Seek skipped: {ex.Message}");
+        }
+        finally
+        {
+            _playerApply.Release();
+        }
     }
 
     /// <summary>

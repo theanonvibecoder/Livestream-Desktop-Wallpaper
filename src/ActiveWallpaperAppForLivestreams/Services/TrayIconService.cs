@@ -45,6 +45,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? MuteToggled;
     public event EventHandler? PauseToggled;
     public event EventHandler? ChecksRequested;
+    public event EventHandler? TransportRequested;
     public event EventHandler? FirstAvailableRequested;
     public event EventHandler? UnavailableNoticeToggled;
     public event EventHandler? ReloadRequested;
@@ -105,6 +106,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_firstAvailableItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem(CheckProgressLog.WindowTitle + "…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(CreateItem(RecordingTransport.WindowTitle + "…", () => TransportRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_noticeItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_muteItem);

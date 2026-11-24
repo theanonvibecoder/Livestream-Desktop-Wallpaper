@@ -47,6 +47,12 @@ public partial class App : System.Windows.Application
     private RecordedBroadcastLog? _recordedLog;
     private readonly CheckProgressLog _checkProgress = new();
     private CheckProgressWindow? _checksWindow;
+    private RecordingTransportWindow? _transportWindow;
+    private System.Windows.Threading.DispatcherTimer? _transportTimer;
+    private RecordingTransport.PlaybackSample _transportSample;
+    private DateTime _transportHoldPositionUntil;
+    private int _transportPollBusy;
+    private int _transportSeekGeneration;
     private bool _showingUnavailableDesktop;
     private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
     private int _recordedBusy;
@@ -215,6 +221,11 @@ public partial class App : System.Windows.Application
                 ShowChecksWindow();
                 return Task.CompletedTask;
             });
+            _tray.TransportRequested += (_, _) => QueueUi(() =>
+            {
+                ShowTransportWindow();
+                return Task.CompletedTask;
+            });
             _tray.UnavailableNoticeToggled += (_, _) => QueueUi(ToggleUnavailableNoticeAsync);
             _tray.ReloadRequested += (_, _) => QueueUi(ReloadAsync);
             _tray.QuitRequested += (_, _) => QueueUi(QuitAsync, isQuit: true);
@@ -371,6 +382,12 @@ public partial class App : System.Windows.Application
         if (_host is null || _settingsService is null || _quitting)
         {
             return;
+        }
+
+        if (force)
+        {
+            _transportSample = default;
+            PushTransportState();
         }
 
         // The document fetch stays outside the navigation lock. Quit waits less time than that
@@ -1229,6 +1246,7 @@ public partial class App : System.Windows.Application
         _settings.Paused = !_settings.Paused;
         _settingsService?.Save(_settings);
         RefreshTrayStatus();
+        PushTransportState();
 
         await _navLock.WaitAsync();
         try
@@ -1322,6 +1340,149 @@ public partial class App : System.Windows.Application
         };
         _checksWindow = window;
         window.Show();
+    }
+
+    private void ShowTransportWindow()
+    {
+        if (_quitting)
+        {
+            return;
+        }
+
+        if (_transportWindow is { IsVisible: true })
+        {
+            _transportWindow.Activate();
+            PushTransportState();
+            return;
+        }
+
+        var window = new RecordingTransportWindow();
+        window.PauseRequested += (_, _) => QueueUi(TogglePauseAsync);
+        window.SeekRequested += (_, seconds) => QueueUi(() => SeekRecordingAsync(seconds));
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_transportWindow, window))
+            {
+                _transportWindow = null;
+                _transportTimer?.Stop();
+            }
+
+            try
+            {
+                _host?.YieldFocusToDesktop();
+            }
+            catch
+            {
+                // Quit may already be tearing the wallpaper window down.
+            }
+        };
+        _transportWindow = window;
+        window.Show();
+        PushTransportState();
+        _transportTimer ??= new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = RecordingTransport.SampleInterval
+        };
+        _transportTimer.Tick -= OnTransportTick;
+        _transportTimer.Tick += OnTransportTick;
+        _transportTimer.Start();
+    }
+
+    private async void OnTransportTick(object? sender, EventArgs e)
+    {
+        if (_quitting || _host is null || _transportWindow is not { IsVisible: true })
+        {
+            _transportTimer?.Stop();
+            return;
+        }
+
+        if (!IsRecordingPlayback())
+        {
+            _transportSample = default;
+            PushTransportState();
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _transportPollBusy, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var sample = await _host.TryReadPositionAsync();
+            if (_quitting || sample is null || _transportWindow is not { IsVisible: true })
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow < _transportHoldPositionUntil && _transportSample.CurrentSeconds is not null)
+            {
+                _transportSample = new RecordingTransport.PlaybackSample(
+                    _transportSample.CurrentSeconds,
+                    sample.Value.DurationSeconds ?? _transportSample.DurationSeconds);
+            }
+            else if (sample.Value.CurrentSeconds is not null || sample.Value.DurationSeconds is not null)
+            {
+                _transportSample = sample.Value;
+            }
+
+            PushTransportState();
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _transportPollBusy, 0);
+        }
+    }
+
+    private async Task SeekRecordingAsync(double seconds)
+    {
+        if (_quitting || _host is null || !IsRecordingPlayback())
+        {
+            return;
+        }
+
+        var generation = Interlocked.Increment(ref _transportSeekGeneration);
+        var target = RecordingTransport.ClampSeconds(seconds, _transportSample.DurationSeconds);
+        _transportSample = new RecordingTransport.PlaybackSample(target, _transportSample.DurationSeconds);
+        _transportHoldPositionUntil = DateTime.UtcNow.AddMilliseconds(900);
+        PushTransportState();
+
+        await _navLock.WaitAsync();
+        try
+        {
+            if (_quitting || _host is null || !IsRecordingPlayback() || generation != Volatile.Read(ref _transportSeekGeneration))
+            {
+                return;
+            }
+
+            await _host.SeekAsync(target, _settings.Paused);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
+    }
+
+    private bool IsRecordingPlayback() =>
+        !_showingUnavailableDesktop
+        && RecordingTransport.OffersTimeline(
+            _settings.SelectedStreamId,
+            _recordedLog?.FindTitle(_settings.LastUrl) is not null);
+
+    private void PushTransportState()
+    {
+        if (_transportWindow is not { IsVisible: true })
+        {
+            return;
+        }
+
+        var available = IsRecordingPlayback();
+        _transportWindow.Apply(RecordingTransport.Create(
+            available ? ResolveCurrentStreamName() : null,
+            _settings.Paused,
+            available,
+            available ? _transportSample : default));
     }
 
     private void RefreshTrayStatus()
