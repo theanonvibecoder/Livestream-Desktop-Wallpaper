@@ -1,6 +1,6 @@
 # Active Wallpaper App for Livestreams
 
-**Version:** `v0.0.0.2` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.0.0.3` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -56,9 +56,9 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.2-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.3-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.2-sideload.msix` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.3-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.2-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.3-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
