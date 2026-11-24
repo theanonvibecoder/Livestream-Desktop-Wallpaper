@@ -1,6 +1,7 @@
 ﻿# Developer CLI for Active Wallpaper App for Livestreams.
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
+#   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoStartAtLogon
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall [-Purge]
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 #
@@ -13,6 +14,9 @@ param(
     [string]$Command,
 
     [switch]$Purge,
+
+    # Sign-in startup is on unless this switch is passed. It adds a per-user Startup shortcut.
+    [switch]$NoStartAtLogon,
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64"
 )
@@ -29,6 +33,7 @@ $processName = "ActiveWallpaperAppForLivestreams"
 $packageFamilyHint = "ActiveWallpaperAppForLivestreams"
 $startMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $startMenuShortcut = Join-Path $startMenuDir "Active Wallpaper App for Livestreams.lnk"
+$logonShortcut = Join-Path ([Environment]::GetFolderPath("Startup")) "Active Wallpaper App for Livestreams.lnk"
 $settingsDir = Join-Path $env:APPDATA "ActiveWallpaperAppForLivestreams"
 $localAppDir = Join-Path $env:LOCALAPPDATA "ActiveWallpaperAppForLivestreams"
 
@@ -95,6 +100,44 @@ function Ensure-StartMenuShortcut {
     $shortcut.Description = "Active Wallpaper App for Livestreams (portable)"
     $shortcut.Save()
     Write-Host "Start menu shortcut: $startMenuShortcut"
+}
+
+function Ensure-LogonShortcut {
+    param(
+        [string]$ExePath = $portableExe,
+        [string]$ShortcutPath = $logonShortcut,
+        [string]$WorkingDirectory = $portableDir
+    )
+
+    if (-not (Test-Path -LiteralPath $ExePath)) {
+        throw "Cannot add the sign-in shortcut because the app exe is missing: $ExePath"
+    }
+
+    $startupDir = Split-Path -Parent $ShortcutPath
+    if ([string]::IsNullOrWhiteSpace($startupDir)) {
+        throw "Windows did not provide a folder for the sign-in shortcut."
+    }
+
+    New-Item -ItemType Directory -Force -Path $startupDir | Out-Null
+    $wsh = New-Object -ComObject WScript.Shell
+    $shortcut = $wsh.CreateShortcut($ShortcutPath)
+    $shortcut.TargetPath = $ExePath
+    $shortcut.WorkingDirectory = $WorkingDirectory
+    $shortcut.Description = "Start the livestream wallpaper when you sign in to Windows"
+    $shortcut.Save()
+    Write-Host "Sign-in shortcut: $ShortcutPath"
+}
+
+function Remove-LogonShortcut {
+    param([string]$ShortcutPath = $logonShortcut)
+
+    if ([string]::IsNullOrWhiteSpace($ShortcutPath) -or -not (Test-Path -LiteralPath $ShortcutPath)) {
+        Write-Host "No sign-in shortcut to remove."
+        return
+    }
+
+    Remove-Item -LiteralPath $ShortcutPath -Force
+    Write-Host "Removed sign-in shortcut: $ShortcutPath"
 }
 
 function Start-AppIfNeeded {
@@ -214,6 +257,13 @@ function Invoke-Install {
     Write-Step "Quick Install (portable preferred)"
     Ensure-PortablePublish
     Ensure-StartMenuShortcut
+    if ($NoStartAtLogon) {
+        Remove-LogonShortcut
+        Write-Host "Sign-in startup is off."
+    }
+    else {
+        Ensure-LogonShortcut
+    }
     Start-AppIfNeeded
     Write-Host "Quick Install done. Tray icon controls the livestream wallpaper."
 }
@@ -222,6 +272,7 @@ function Invoke-Uninstall {
     Write-Step "Quick Uninstall"
     Stop-AppGracefully
     Remove-StartMenuLinks
+    Remove-LogonShortcut
     Remove-AppxIfPresent
 
     if ($Purge) {
@@ -268,22 +319,31 @@ function Show-Help {
 Active Wallpaper developer CLI
 
   install     Publish portable bits if needed, ensure Start menu shortcut, start app (idempotent).
-  uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts and AppX if present.
+              Also puts a shortcut in the per-user Startup folder so the tray and wallpaper load
+              at the next Windows sign-in. That is on by default.
+  install -NoStartAtLogon
+              Same install, without the sign-in shortcut. Removes one left by an earlier install.
+  uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts, the sign-in shortcut,
+              and AppX if present.
               Default keeps the portable folder, the %AppData% settings, availability log, and pre-recorded links,
               and %LocalAppData% WebView data. Use -Purge to remove all of those files.
   test        Run solution tests (dotnet test).
 
 Examples:
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
+  powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoStartAtLogon
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall -Purge
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 "@ | Write-Host
 }
 
-switch ($Command) {
-    "install"   { Invoke-Install }
-    "uninstall" { Invoke-Uninstall }
-    "test"      { Invoke-Test }
-    "help"      { Show-Help }
+# Dot-sourcing loads the functions without installing or uninstalling.
+if ($MyInvocation.InvocationName -ne '.') {
+    switch ($Command) {
+        "install"   { Invoke-Install }
+        "uninstall" { Invoke-Uninstall }
+        "test"      { Invoke-Test }
+        "help"      { Show-Help }
+    }
 }

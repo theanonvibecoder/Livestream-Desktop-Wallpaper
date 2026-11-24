@@ -35,6 +35,7 @@ Fast local workflow via `scripts\Dev.ps1` (portable publish preferred over MSIX)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
+powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoStartAtLogon
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall -Purge
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
@@ -42,8 +43,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 
 | Command | What it does |
 | --- | --- |
-| `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, starts the app so the livestream wallpaper is up. Idempotent if already running (skips republish/restart). |
-| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings, the availability log, and pre-recorded links), or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. |
+| `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, and starts the app so the livestream wallpaper is up. It also adds a shortcut in the per-user Startup folder so the tray icon and wallpaper load the next time you sign in to Windows. That sign-in shortcut is on by default. Pass `-NoStartAtLogon` to leave it out, which also removes one from an earlier install. Idempotent if already running (skips republish/restart). The sign-in shortcut is still updated. |
+| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts, the sign-in Startup shortcut, and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings, the availability log, and pre-recorded links), or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. |
 | `test` | **Run tests** — `dotnet test` on the solution (URL resolve, catalog, availability schedule, and playback helpers). |
 
 Also: `dotnet test` from the repo root.
