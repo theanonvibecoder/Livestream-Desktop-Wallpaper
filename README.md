@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 | Command | What it does |
 | --- | --- |
 | `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, starts the app so the livestream wallpaper is up. Idempotent if already running (skips republish/restart). |
-| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams`, or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. |
+| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings and the availability log), or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. |
 | `test` | **Run tests** — `dotnet test` on the solution (URL resolve + catalog sanitize coverage). |
 
 Also: `dotnet test` from the repo root.
@@ -105,7 +105,7 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 - Categories → streams (`id`, `name`, `url`, optional `channelId`, optional `notes`)
 - MVP ships only **Family Friendly** content
 - Categories: **Wildlife & Habitat Restoration**, **Aquariums**, **Zoos**, and **Conservation Organizations** (explore.org, aquariums, zoos, national parks, and conservation groups). Dust Ups Texas stays the default.
-- Tray and **Browse catalog…** share the same list. A background check adds a **Live now** folder, marks playable streams with **●**, and sorts those to the top of each category. A failed check is left unmarked.
+- Tray and **Browse catalog…** share the same list. A background check adds a **Live now** folder, marks playable streams with **●**, and sorts those to the top of each category. A failed check is left unmarked. Streams that were recently live are checked first. The last completed check is saved in `%AppData%\ActiveWallpaperAppForLivestreams\availability-log.json` and kept across uninstall unless you pass `-Purge`. A stream is not asked again until the check interval has passed.
 - Selecting a stream persists it; custom **Set YouTube URL…** also persists
 
 ## Tray menu

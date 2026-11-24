@@ -42,6 +42,7 @@ public partial class App : System.Windows.Application
     private readonly CancellationTokenSource _liveLookupCts = new();
     private int _catalogProbeBusy;
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
+    private AvailabilityLog? _availabilityLog;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -92,6 +93,8 @@ public partial class App : System.Windows.Application
 
             _settingsService = new SettingsService();
             _catalogService = new StreamCatalogService();
+            _availabilityLog = AvailabilityLog.CreateDefault();
+            _availabilityLog.Load();
             _settings = _settingsService.Load();
             // A corrupt file is not a first launch. The unreadable copy was moved to settings.json.bad.
             _isFirstRun = !_settingsService.HadPersistedSettings && !_settingsService.HadUnreadableSettings;
@@ -178,7 +181,7 @@ public partial class App : System.Windows.Application
             SystemEvents.SessionSwitch += OnSessionSwitch;
 
             _tray = new TrayIconService();
-            RebuildCatalogMenu();
+            PublishAvailabilityMenu();
             RefreshTrayStatus();
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPickerAsync);
@@ -575,57 +578,84 @@ public partial class App : System.Windows.Application
         }
 
         _catalogProbeCts = new CancellationTokenSource();
-        _catalogAvailabilityTimer = new System.Windows.Threading.DispatcherTimer
-        {
-            Interval = CatalogAvailability.RefreshInterval
-        };
+        _catalogAvailabilityTimer = new System.Windows.Threading.DispatcherTimer();
         _catalogAvailabilityTimer.Tick += (_, _) =>
         {
-            if (!_quitting)
+            if (_quitting || _catalogAvailabilityTimer is null)
             {
-                _ = ProbeCatalogAvailabilityAsync();
+                return;
             }
+
+            _catalogAvailabilityTimer.Stop();
+            _ = RunScheduledCatalogProbeAsync();
         };
-        _catalogAvailabilityTimer.Start();
-        _ = ProbeCatalogAvailabilityAfterDelayAsync();
+        ArmCatalogProbe(startup: true);
     }
 
-    private async Task ProbeCatalogAvailabilityAfterDelayAsync()
+    private void ArmCatalogProbe(bool startup)
     {
-        try
-        {
-            await Task.Delay(CatalogAvailability.InitialProbeDelay, _catalogProbeCts?.Token ?? CancellationToken.None)
-                .ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
+        if (_quitting || _catalogAvailabilityTimer is null || _catalogService is null || _availabilityLog is null)
         {
             return;
         }
 
-        await ProbeCatalogAvailabilityAsync().ConfigureAwait(true);
+        var delay = CatalogAvailability.DelayUntilNextProbe(
+            startup,
+            CatalogStreams(),
+            _availabilityLog.Find,
+            DateTimeOffset.UtcNow);
+        if (delay < TimeSpan.FromMilliseconds(1))
+        {
+            delay = TimeSpan.FromMilliseconds(1);
+        }
+
+        _catalogAvailabilityTimer.Interval = delay;
+        _catalogAvailabilityTimer.Start();
+    }
+
+    private async Task RunScheduledCatalogProbeAsync()
+    {
+        try
+        {
+            await ProbeCatalogAvailabilityAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            ArmCatalogProbe(startup: false);
+        }
     }
 
     private async Task ProbeCatalogAvailabilityAsync()
     {
-        if (_quitting || _catalogService is null || Interlocked.Exchange(ref _catalogProbeBusy, 1) != 0)
+        if (_quitting || _catalogService is null || _availabilityLog is null || Interlocked.Exchange(ref _catalogProbeBusy, 1) != 0)
         {
             return;
         }
 
         try
         {
-            var streams = _catalogService.FamilyFriendlyCategories.SelectMany(category => category.Streams).ToList();
+            var streams = CatalogStreams();
+            var now = DateTimeOffset.UtcNow;
+            var due = CatalogAvailability.OrderDueStreams(streams, _availabilityLog.Find, now);
+            if (due.Count == 0)
+            {
+                AppLog.Info("Catalog availability: no streams are due for a check.");
+                PublishAvailabilityMenu();
+                return;
+            }
+
+            var recent = due.Count(stream => _availabilityLog.Find(stream.Id) is { Available: true });
+            AppLog.Info($"Catalog availability: checking {due.Count} due streams, {recent} recently available first.");
             var token = _catalogProbeCts?.Token ?? CancellationToken.None;
-            var availability = await CatalogAvailability.ProbeAsync(streams, token).ConfigureAwait(true);
+            var availability = await CatalogAvailability.ProbeAsync(due, token, RecordProbeResult).ConfigureAwait(true);
             if (_quitting)
             {
                 return;
             }
 
             var live = availability.Count(pair => pair.Value);
-            AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {streams.Count - availability.Count} unknown.");
-            _streamAvailability = availability;
-            RebuildCatalogMenu();
+            AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {due.Count - availability.Count} unknown.");
+            PublishAvailabilityMenu(probeLearnedNothing: availability.Count == 0);
         }
         catch (OperationCanceledException)
         {
@@ -640,6 +670,87 @@ public partial class App : System.Windows.Application
             Interlocked.Exchange(ref _catalogProbeBusy, 0);
         }
     }
+
+    private void RecordProbeResult(CatalogStream stream, bool available)
+    {
+        if (_availabilityLog is null)
+        {
+            return;
+        }
+
+        var changed = _availabilityLog.Record(stream.Id, stream.ChannelId, available, DateTimeOffset.UtcNow);
+        if (!changed)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            PublishAvailabilityMenu();
+            return;
+        }
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!_quitting)
+            {
+                PublishAvailabilityMenu();
+            }
+        }));
+    }
+
+    private void RememberChannelCheck(string channelId, bool available)
+    {
+        if (_availabilityLog is null || _catalogService is null || string.IsNullOrWhiteSpace(channelId))
+        {
+            return;
+        }
+
+        var selectedId = _settings.SelectedStreamId;
+        if (string.IsNullOrWhiteSpace(selectedId))
+        {
+            return;
+        }
+
+        var selected = CatalogStreams().FirstOrDefault(stream =>
+            string.Equals(stream.Id, selectedId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(stream.ChannelId, channelId, StringComparison.Ordinal));
+        if (selected is null)
+        {
+            return;
+        }
+
+        var changed = _availabilityLog.Record(selected.Id, channelId, available, DateTimeOffset.UtcNow);
+
+        if (changed && !_quitting)
+        {
+            PublishAvailabilityMenu();
+        }
+    }
+
+    private void PublishAvailabilityMenu(bool probeLearnedNothing = false)
+    {
+        if (_catalogService is null || _availabilityLog is null)
+        {
+            return;
+        }
+
+        var menu = CatalogAvailability.MenuAvailability(CatalogStreams(), _availabilityLog.Find, DateTimeOffset.UtcNow);
+        if (menu is null && probeLearnedNothing)
+        {
+            _streamAvailability = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        }
+        else
+        {
+            _streamAvailability = menu;
+        }
+
+        RebuildCatalogMenu();
+    }
+
+    private List<CatalogStream> CatalogStreams() =>
+        _catalogService?.FamilyFriendlyCategories.SelectMany(category => category.Streams).ToList()
+        ?? new List<CatalogStream>();
 
     /// <summary>
     /// A channel broadcast id changes when the stream starts or the next one replaces it.
@@ -687,6 +798,11 @@ public partial class App : System.Windows.Application
             if (_quitting || !string.Equals(channelId, _followedChannelId, StringComparison.Ordinal))
             {
                 return;
+            }
+
+            if (lookup.Completed)
+            {
+                RememberChannelCheck(channelId, available: !string.IsNullOrEmpty(lookup.VideoId));
             }
 
             if (!YouTubeUrlHelper.ShouldSwitchLiveBroadcast(_followedVideoId, lookup))

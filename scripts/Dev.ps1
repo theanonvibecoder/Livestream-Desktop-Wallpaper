@@ -245,11 +245,11 @@ function Invoke-Uninstall {
         }
     }
     else {
-        Write-Host "Left install folder and user data in place (default)."
+        Write-Host "Left install files in place (default), including the availability log."
         Write-Host "  Portable: $portableDir"
-        Write-Host "  Settings: $settingsDir"
+        Write-Host "  Settings and availability log: $settingsDir"
         Write-Host "  Local data: $localAppDir"
-        Write-Host "Pass -Purge to also delete those."
+        Write-Host "Pass -Purge to remove all of those files."
     }
 
     Write-Host "Quick Uninstall done."
@@ -269,8 +269,8 @@ Active Wallpaper developer CLI
 
   install     Publish portable bits if needed, ensure Start menu shortcut, start app (idempotent).
   uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts and AppX if present.
-              Default keeps the portable folder, %AppData% settings, and %LocalAppData% WebView data.
-              Use -Purge to delete those.
+              Default keeps the portable folder, the %AppData% availability log and settings,
+              and %LocalAppData% WebView data. Use -Purge to remove all of those files.
   test        Run solution tests (dotnet test).
 
 Examples:

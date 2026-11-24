@@ -22,9 +22,130 @@ internal static class CatalogAvailability
     /// <summary>Let the selected stream's own lookup finish before the catalog sweep starts.</summary>
     internal static readonly TimeSpan InitialProbeDelay = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// A saved "available" mark can still be shown for one extra interval while its recheck waits its turn.
+    /// </summary>
+    internal static readonly TimeSpan DisplayFreshness = RefreshInterval + RefreshInterval;
+
+    /// <summary>
+    /// Streams whose last completed check is still inside <see cref="RefreshInterval"/> are not due.
+    /// Due streams that were recently available come first. The caller still waits <see cref="ProbeGap"/>
+    /// between checks.
+    /// </summary>
+    internal static IReadOnlyList<CatalogStream> OrderDueStreams(
+        IEnumerable<CatalogStream> streams,
+        Func<string, AvailabilityLog.Check?> find,
+        DateTimeOffset now)
+    {
+        var due = new List<(CatalogStream Stream, int Group, DateTimeOffset CheckedAt, int Index)>();
+        var index = 0;
+        foreach (var stream in streams)
+        {
+            if (string.IsNullOrWhiteSpace(stream.Id))
+            {
+                continue;
+            }
+
+            var check = find(stream.Id);
+            if (check is { } saved && now - saved.CheckedAt < RefreshInterval)
+            {
+                index++;
+                continue;
+            }
+
+            var group = check is null ? 1 : check.Value.Available ? 0 : 2;
+            due.Add((stream, group, check?.CheckedAt ?? DateTimeOffset.MinValue, index));
+            index++;
+        }
+
+        return due
+            .OrderBy(row => row.Group)
+            .ThenBy(row => row.CheckedAt)
+            .ThenBy(row => row.Index)
+            .Select(row => row.Stream)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Before the first sweep, wait out a check that is not due yet. When something is already due,
+    /// wait <see cref="InitialProbeDelay"/> so startup does not stack on the playing stream's lookup.
+    /// After a sweep, the next one is a full <see cref="RefreshInterval"/> later even if a check failed.
+    /// </summary>
+    internal static TimeSpan DelayUntilNextProbe(
+        bool startup,
+        IEnumerable<CatalogStream> streams,
+        Func<string, AvailabilityLog.Check?> find,
+        DateTimeOffset now)
+    {
+        if (!startup)
+        {
+            return RefreshInterval;
+        }
+
+        TimeSpan? soonest = null;
+        var anyDue = false;
+        foreach (var stream in streams)
+        {
+            if (string.IsNullOrWhiteSpace(stream.Id))
+            {
+                continue;
+            }
+
+            var check = find(stream.Id);
+            if (check is null || now - check.Value.CheckedAt >= RefreshInterval)
+            {
+                anyDue = true;
+                continue;
+            }
+
+            var remaining = RefreshInterval - (now - check.Value.CheckedAt);
+            if (soonest is null || remaining < soonest)
+            {
+                soonest = remaining;
+            }
+        }
+
+        if (anyDue || soonest is null || soonest < InitialProbeDelay)
+        {
+            return InitialProbeDelay;
+        }
+
+        return soonest.Value;
+    }
+
+    /// <summary>
+    /// Menu marks from checks that are still fresh. Null when nothing has been checked inside that window.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, bool>? MenuAvailability(
+        IEnumerable<CatalogStream> streams,
+        Func<string, AvailabilityLog.Check?> find,
+        DateTimeOffset now)
+    {
+        Dictionary<string, bool>? map = null;
+        foreach (var stream in streams)
+        {
+            if (string.IsNullOrWhiteSpace(stream.Id))
+            {
+                continue;
+            }
+
+            var check = find(stream.Id);
+            if (check is not { } saved || now - saved.CheckedAt >= DisplayFreshness)
+            {
+                continue;
+            }
+
+            map ??= new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            map[stream.Id] = saved.Available;
+        }
+
+        return map;
+    }
+
     internal static async Task<IReadOnlyDictionary<string, bool>> ProbeAsync(
         IEnumerable<CatalogStream> streams,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<CatalogStream, bool>? onCompleted = null)
     {
         var list = streams.Where(stream => !string.IsNullOrWhiteSpace(stream.Id)).ToList();
         var results = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -38,7 +159,8 @@ internal static class CatalogAvailability
             channelChecks,
             videoChecks,
             gate,
-            cancellationToken))).ConfigureAwait(false);
+            cancellationToken,
+            onCompleted))).ConfigureAwait(false);
 
         return results;
     }
@@ -49,7 +171,8 @@ internal static class CatalogAvailability
         ConcurrentDictionary<string, Task<bool?>> channelChecks,
         ConcurrentDictionary<string, Task<bool?>> videoChecks,
         SemaphoreSlim gate,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<CatalogStream, bool>? onCompleted)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -59,6 +182,14 @@ internal static class CatalogAvailability
             if (available is bool value)
             {
                 results[stream.Id] = value;
+                try
+                {
+                    onCompleted?.Invoke(stream, value);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn($"Could not record the availability check for {stream.Id}: {ex.Message}");
+                }
             }
 
             await Task.Delay(ProbeGap, cancellationToken).ConfigureAwait(false);
