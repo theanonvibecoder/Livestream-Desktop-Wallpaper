@@ -126,6 +126,30 @@ public class RecordingTransportTests
     }
 
     [Fact]
+    public void BottomRight_SitsFlushWithTheUsableDesktop()
+    {
+        var corner = RecordingTransport.BottomRight(0, 0, 1920, 1040, 520, 80);
+        Assert.Equal(1400, corner.Left);
+        Assert.Equal(960, corner.Top);
+
+        var taskbarOnTop = RecordingTransport.BottomRight(0, 48, 1920, 1080, 520, 80);
+        Assert.Equal(1400, taskbarOnTop.Left);
+        Assert.Equal(1000, taskbarOnTop.Top);
+
+        var taskbarOnLeft = RecordingTransport.BottomRight(62, 0, 1920, 1040, 520, 80);
+        Assert.Equal(1400, taskbarOnLeft.Left);
+        Assert.Equal(960, taskbarOnLeft.Top);
+
+        var tooBig = RecordingTransport.BottomRight(10, 20, 400, 300, 900, 800);
+        Assert.Equal(10, tooBig.Left);
+        Assert.Equal(20, tooBig.Top);
+
+        var unknown = RecordingTransport.BottomRight(0, 40, 800, 600, double.NaN, -5);
+        Assert.Equal(800, unknown.Left);
+        Assert.Equal(600, unknown.Top);
+    }
+
+    [Fact]
     public void TransportWindow_IsAThinTimeline()
     {
         Exception? failure = null;
@@ -143,11 +167,19 @@ public class RecordingTransportTests
                 window = new RecordingTransportWindow();
                 window.Opacity = 0;
                 window.ShowInTaskbar = false;
-                window.WindowStartupLocation = WindowStartupLocation.Manual;
-                window.Left = -20000;
-                window.Top = -20000;
                 window.Show();
                 window.UpdateLayout();
+
+                var area = SystemParameters.WorkArea;
+                var corner = RecordingTransport.BottomRight(
+                    area.Left,
+                    area.Top,
+                    area.Right,
+                    area.Bottom,
+                    window.ActualWidth,
+                    window.ActualHeight);
+                Assert.Equal(corner.Left, window.Left, precision: 1);
+                Assert.Equal(corner.Top, window.Top, precision: 1);
 
                 Assert.InRange(window.ActualHeight, 48, 150);
                 var slider = FindDescendant<System.Windows.Controls.Slider>(window);

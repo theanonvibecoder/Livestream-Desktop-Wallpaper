@@ -7,6 +7,7 @@ namespace ActiveWallpaperAppForLivestreams;
 public partial class RecordingTransportWindow : Window
 {
     private bool _closed;
+    private bool _placedNearTray;
     private bool _dragging;
     private bool _applying;
     private bool _canSeek;
@@ -31,7 +32,34 @@ public partial class RecordingTransportWindow : Window
         PositionSlider.ValueChanged += OnSliderValueChanged;
         PositionSlider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) => _dragging = true));
         PositionSlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OnDragCompleted));
+        Loaded += (_, _) => PlaceNearSystemTray();
+        ContentRendered += (_, _) => PlaceNearSystemTray();
         Apply(RecordingTransport.Create(null, paused: false, available: false, default));
+    }
+
+    /// <summary>
+    /// Opens flush with the bottom-right of the usable desktop, beside the system tray.
+    /// </summary>
+    internal void PlaceNearSystemTray()
+    {
+        if (_closed || _placedNearTray)
+        {
+            return;
+        }
+
+        UpdateLayout();
+        var width = ActualWidth > 0 ? ActualWidth : Width;
+        var height = ActualHeight;
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        var area = SystemParameters.WorkArea;
+        var corner = RecordingTransport.BottomRight(area.Left, area.Top, area.Right, area.Bottom, width, height);
+        Left = corner.Left;
+        Top = corner.Top;
+        _placedNearTray = true;
     }
 
     internal void Apply(RecordingTransport.TransportView view)

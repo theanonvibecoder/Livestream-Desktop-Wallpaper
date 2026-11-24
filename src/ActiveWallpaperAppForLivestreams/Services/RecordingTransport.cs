@@ -19,6 +19,46 @@ public static class RecordingTransport
 
     public static readonly TimeSpan SampleInterval = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>Top-left of a window pinned to a desktop rectangle's bottom-right corner.</summary>
+    public readonly record struct DesktopCorner(double Left, double Top);
+
+    /// <summary>
+    /// Puts the window's bottom-right on the usable desktop's bottom-right, beside the system tray.
+    /// A window that cannot fit is pulled back so its top-left stays inside that area.
+    /// </summary>
+    public static DesktopCorner BottomRight(
+        double areaLeft,
+        double areaTop,
+        double areaRight,
+        double areaBottom,
+        double windowWidth,
+        double windowHeight)
+    {
+        if (!double.IsFinite(windowWidth) || windowWidth < 0)
+        {
+            windowWidth = 0;
+        }
+
+        if (!double.IsFinite(windowHeight) || windowHeight < 0)
+        {
+            windowHeight = 0;
+        }
+
+        var left = areaRight - windowWidth;
+        var top = areaBottom - windowHeight;
+        if (left < areaLeft)
+        {
+            left = areaLeft;
+        }
+
+        if (top < areaTop)
+        {
+            top = areaTop;
+        }
+
+        return new DesktopCorner(left, top);
+    }
+
     public readonly record struct PlaybackSample(double? CurrentSeconds, double? DurationSeconds)
     {
         public static PlaybackSample Missing => new(null, null);
