@@ -2,7 +2,7 @@
 
 Developer checklist of every stream in `src/ActiveWallpaperAppForLivestreams/Catalog/stream-catalog.json`. The app does not show this file.
 
-Open a link to check that stream by hand. A channel `/live` link opens whatever that channel is broadcasting now. Two entries point at a specific video instead: International Wolf Center (North Cam) and Monterey Bay Aquarium — Jelly Cam.
+Open a link to check that stream by hand. A channel `/live` link opens whatever that channel is broadcasting now. Three entries point at a specific video instead: International Wolf Center (North Cam), Monterey Bay Aquarium — Jelly Cam, and Northern Royal Albatross (Taiaroa Head).
 
 Default stream: Dust Ups Texas.
 
@@ -15,7 +15,7 @@ Default stream: Dust Ups Texas.
 - International Wolf Center (North Cam) (`international-wolf-center-north`) — https://www.youtube.com/watch?v=deRE0lmDDu4
 - International Wolf Center (`international-wolf-center`) — https://www.youtube.com/@intlwolfcenter/live
 - Wolf Conservation Center (`wolf-conservation-center`) — https://www.youtube.com/@nywolforg/live
-- Cornell Lab Bird Cams (`cornell-lab-bird-cams`) — https://www.youtube.com/c/CornellLabBirdCams/live
+- Cornell Lab Bird Cams (`cornell-lab-bird-cams`) — https://www.youtube.com/@CornellBirdCams/live
 - Raptor Resource Project (`raptor-resource-project`) — https://www.youtube.com/@RaptorResourceProject/live
 - Mpala Live (`mpala-live`) — https://www.youtube.com/@MpalaLive/live
 - Ol Pejeta Conservancy (`ol-pejeta`) — https://www.youtube.com/@OlPejeta/live
@@ -30,6 +30,15 @@ Default stream: Dust Ups Texas.
 - NamibiaCam (`namibiacam`) — https://www.youtube.com/@NamibiaCam/live
 - WildEarth (`wildearth`) — https://www.youtube.com/@WildEarth/live
 - American Eagle Foundation (`american-eagle-foundation`) — https://www.youtube.com/@AmericanEagleFoundation/live
+- Phillip Island Nature Parks (`phillip-island-nature-parks`) — https://www.youtube.com/@PIPenguinParade/live
+- Sea-EagleCAM (`sea-eagle-cam`) — https://www.youtube.com/@SeaEagleCAM4/live
+- FalconCam Project (`falconcam-project`) — https://www.youtube.com/@FalconCamProject/live
+- Australian Wildlife Cam (Queensland) (`australian-wildlife-cam-queensland`) — https://www.youtube.com/@AustralianWildlifeCamLive/live
+- Ōamaru Penguins (`oamaru-penguins`) — https://www.youtube.com/channel/UCSlIi8WXERrJUce_les6V6w/live
+- Northern Royal Albatross (Taiaroa Head) (`northern-royal-albatross`) — https://www.youtube.com/watch?v=Mm_zVDDUeNA
+- RSPB (`rspb`) — https://www.youtube.com/@rspbvideo/live
+- Scottish Seabird Centre (`scottish-seabird-centre`) — https://www.youtube.com/@SeabirdCentreScotland/live
+- Explore Great Apes (`explore-great-apes`) — https://www.youtube.com/@ExploreGreatApes/live
 
 ## Aquariums
 

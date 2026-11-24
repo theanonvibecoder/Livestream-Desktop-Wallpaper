@@ -59,9 +59,9 @@
         {
           "id": "cornell-lab-bird-cams",
           "name": "Cornell Lab Bird Cams",
-          "url": "https://www.youtube.com/c/CornellLabBirdCams/live",
-          "channelId": "UC5Lz88Rt3GT75YT2ORAmaMQ",
-          "notes": "Official Cornell Lab nest and feeder cams."
+          "url": "https://www.youtube.com/@CornellBirdCams/live",
+          "channelId": "UCZXZQxS3d6NpR-eH_gdDwYA",
+          "notes": "Cornell Lab Bird Cams. The channel live page follows whichever of their cams is current, including nests in the Americas and the New Zealand royal albatross."
         },
         {
           "id": "raptor-resource-project",
@@ -160,6 +160,69 @@
           "url": "https://www.youtube.com/@AmericanEagleFoundation/live",
           "channelId": "UCWl9BI3rn0-YVCuWS_g2FUw",
           "notes": "American Eagle Foundation nest cameras. Often live through the nesting season."
+        },
+        {
+          "id": "phillip-island-nature-parks",
+          "name": "Phillip Island Nature Parks",
+          "url": "https://www.youtube.com/@PIPenguinParade/live",
+          "channelId": "UCCKSu4XoRcJ6vPF7CLsPJdw",
+          "notes": "Phillip Island, Victoria, Australia (AEST/AEDT). Not-for-profit nature park. Little penguin burrow cam."
+        },
+        {
+          "id": "sea-eagle-cam",
+          "name": "Sea-EagleCAM",
+          "url": "https://www.youtube.com/@SeaEagleCAM4/live",
+          "channelId": "UCZss13TJZLtZ0ones3HpYMQ",
+          "notes": "White-bellied sea-eagle nest at Sydney Olympic Park, New South Wales, Australia (AEST/AEDT), with BirdLife Australia."
+        },
+        {
+          "id": "falconcam-project",
+          "name": "FalconCam Project",
+          "url": "https://www.youtube.com/@FalconCamProject/live",
+          "channelId": "UCNMulUCdUibAMPnaR1e0kEw",
+          "notes": "Peregrine falcon nest box at Charles Sturt University, Orange, New South Wales, Australia (AEST/AEDT)."
+        },
+        {
+          "id": "australian-wildlife-cam-queensland",
+          "name": "Australian Wildlife Cam (Queensland)",
+          "url": "https://www.youtube.com/@AustralianWildlifeCamLive/live",
+          "channelId": "UC2fT5OsZ71PBA-jdq68DyWQ",
+          "notes": "Regional Queensland, Australia (AEST). A 24/7 water and feeding station for wild wallabies, possums, birds, koalas, and dingoes."
+        },
+        {
+          "id": "oamaru-penguins",
+          "name": "Ōamaru Penguins",
+          "url": "https://www.youtube.com/channel/UCSlIi8WXERrJUce_les6V6w/live",
+          "channelId": "UCSlIi8WXERrJUce_les6V6w",
+          "notes": "Ōamaru, New Zealand (NZST/NZDT). Little penguin landing and colony cams with the Urban Wildlife Trust."
+        },
+        {
+          "id": "northern-royal-albatross",
+          "name": "Northern Royal Albatross (Taiaroa Head)",
+          "url": "https://www.youtube.com/watch?v=Mm_zVDDUeNA",
+          "channelId": "UCZXZQxS3d6NpR-eH_gdDwYA",
+          "notes": "Pukekura/Taiaroa Head, Otago Peninsula, New Zealand (NZST/NZDT). 2026/27 breeding-season nest stream from the Department of Conservation and Cornell Lab Bird Cams."
+        },
+        {
+          "id": "rspb",
+          "name": "RSPB",
+          "url": "https://www.youtube.com/@rspbvideo/live",
+          "channelId": "UCl8QdQ9ZaBT65tF1yOmbMBQ",
+          "notes": "Royal Society for the Protection of Birds, United Kingdom (GMT/BST). Live reserve cameras."
+        },
+        {
+          "id": "scottish-seabird-centre",
+          "name": "Scottish Seabird Centre",
+          "url": "https://www.youtube.com/@SeabirdCentreScotland/live",
+          "channelId": "UCPjCF7QU4d6V2SyVcQZRNOw",
+          "notes": "Bass Rock, Scotland (GMT/BST). Live view of the northern gannet colony from the Scottish Seabird Centre."
+        },
+        {
+          "id": "explore-great-apes",
+          "name": "Explore Great Apes",
+          "url": "https://www.youtube.com/@ExploreGreatApes/live",
+          "channelId": "UC8pWwNkJhWfn6dwZB6xdbLQ",
+          "notes": "explore.org great-ape cameras in the Democratic Republic of the Congo (CAT), including Lola ya Bonobo Sanctuary and GRACE gorillas."
         }
       ]
     },
