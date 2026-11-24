@@ -13,6 +13,9 @@ internal static partial class RecordedBroadcasts
     internal const int MaxPerChannel = 8;
     internal const string IdPrefix = "recording:";
 
+    /// <summary>Completed videos from the explore.org channel are not listed under Pre-recorded.</summary>
+    internal const string ExploreOrgChannelId = "UC-zurjw5Z2hYYtBR1cO4FHA";
+
     /// <summary>One Streams page at a time, and not on the live-check cadence.</summary>
     internal static readonly TimeSpan LookupGap = TimeSpan.FromMinutes(3);
 
@@ -139,6 +142,11 @@ internal static partial class RecordedBroadcasts
             foreach (var stream in category.Streams)
             {
                 if (!YouTubeUrlHelper.IsCatalogChannelId(stream.ChannelId) || stream.ChannelId is null)
+                {
+                    continue;
+                }
+
+                if (string.Equals(stream.ChannelId, ExploreOrgChannelId, StringComparison.Ordinal))
                 {
                     continue;
                 }

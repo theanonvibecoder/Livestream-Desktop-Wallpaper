@@ -99,6 +99,24 @@ public class RecordedBroadcastTests
     }
 
     [Fact]
+    public void DistinctChannels_OmitsExploreOrgRecordings()
+    {
+        var service = new StreamCatalogService();
+        var live = service.FamilyFriendlyCategories
+            .SelectMany(category => category.Streams)
+            .Single(stream => stream.Id == "explore-org");
+        Assert.Equal("explore.org", live.Name);
+        Assert.Equal(RecordedBroadcasts.ExploreOrgChannelId, live.ChannelId);
+
+        var slots = RecordedBroadcasts.DistinctChannels(service.FamilyFriendlyCategories);
+
+        Assert.DoesNotContain(slots, slot => slot.ChannelId == live.ChannelId);
+        Assert.Contains(
+            service.FamilyFriendlyCategories.SelectMany(category => category.Streams),
+            stream => stream.Id == "explore-africa");
+    }
+
+    [Fact]
     public void ChooseNext_ChecksNewChannelsBeforeAStaleOne()
     {
         var fresh = Slot("UCaaaaaaaaaaaaaaaaaaaaaa", "Fresh", 0);
