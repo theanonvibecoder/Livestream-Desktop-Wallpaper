@@ -13,8 +13,8 @@ Produces under `artifacts\` (gitignored):
 | Artifact | Path |
 | --- | --- |
 | Portable folder | `artifacts\portable\win-x64\` |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.7-win-x64-portable.zip` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.7-sideload.msix` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.8-win-x64-portable.zip` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.8-sideload.msix` |
 | Public cert | `packaging\certs\ActiveWallpaper-Sideload.cer` |
 | Private PFX | `packaging\certs\ActiveWallpaper-Sideload.pfx` (gitignored) |
 
@@ -44,7 +44,7 @@ Settings → System → For developers → **Sideload apps** or **Developer Mode
 ### Install the MSIX
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.7-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.0.8-sideload.msix
 ```
 
 Uninstall later:
