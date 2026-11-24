@@ -95,6 +95,68 @@ public class AvailabilityLogTests
     }
 
     [Fact]
+    public void ChannelLookup_ClearsPinnedSiblingWhenNothingIsOnAir()
+    {
+        var north = Pinned("international-wolf-center-north", "deRE0lmDDu4", WolfChannel);
+        var channel = ChannelLive("international-wolf-center", WolfChannel);
+        var other = Stream("other");
+        var recording = new CatalogStream
+        {
+            Id = "recording:deRE0lmDDu4",
+            Name = "Old broadcast",
+            Url = "https://www.youtube.com/watch?v=deRE0lmDDu4",
+            ChannelId = WolfChannel
+        };
+        var streams = new[] { north, channel, other, recording };
+
+        var updates = CatalogAvailability.UpdatesForChannelLookup(streams, WolfChannel, liveVideoId: null);
+
+        Assert.Equal(new[] { north.Id, channel.Id }, updates.Select(update => update.StreamId).ToArray());
+        Assert.All(updates, update => Assert.False(update.Available));
+
+        var availability = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            [north.Id] = true,
+            [channel.Id] = true,
+            [other.Id] = true
+        };
+        foreach (var update in updates)
+        {
+            availability[update.StreamId] = update.Available;
+        }
+
+        var categories = new[]
+        {
+            new StreamCategory
+            {
+                Name = "Wildlife",
+                FamilyFriendly = true,
+                Streams = { north, channel, other }
+            }
+        };
+        Assert.Equal("other", CatalogMenuLayout.FirstAvailableLiveStream(categories, availability)?.Id);
+    }
+
+    [Fact]
+    public void ChannelLookup_MarksThePinnedVideoOnlyWhenItIsTheBroadcast()
+    {
+        var north = Pinned("international-wolf-center-north", "deRE0lmDDu4", WolfChannel);
+        var channel = ChannelLive("international-wolf-center", WolfChannel);
+        var streams = new[] { north, channel };
+
+        var sameBroadcast = CatalogAvailability.UpdatesForChannelLookup(streams, WolfChannel, "deRE0lmDDu4");
+        Assert.Equal(new[] { north.Id, channel.Id }, sameBroadcast.Select(update => update.StreamId).ToArray());
+        Assert.All(sameBroadcast, update => Assert.True(update.Available));
+
+        var otherBroadcast = CatalogAvailability.UpdatesForChannelLookup(streams, WolfChannel, "abcdefghijk");
+        var onlyChannel = Assert.Single(otherBroadcast);
+        Assert.Equal(channel.Id, onlyChannel.StreamId);
+        Assert.True(onlyChannel.Available);
+
+        Assert.Empty(CatalogAvailability.UpdatesForChannelLookup(streams, "  ", "deRE0lmDDu4"));
+    }
+
+    [Fact]
     public void Log_SurvivesANewInstanceAndKeepsTheRecentAvailableStream()
     {
         var dir = Path.Combine(Path.GetTempPath(), "aw-availability-" + Guid.NewGuid().ToString("N"));
@@ -124,11 +186,29 @@ public class AvailabilityLogTests
         }
     }
 
+    private const string WolfChannel = "UCzWBhqMNwisIbGJx4HJ6Nyg";
+
     private static CatalogStream Stream(string id) => new()
     {
         Id = id,
         Name = id,
         Url = "https://www.youtube.com/@" + id + "/live",
         ChannelId = "UC-" + id
+    };
+
+    private static CatalogStream ChannelLive(string id, string channelId) => new()
+    {
+        Id = id,
+        Name = id,
+        Url = "https://www.youtube.com/@" + id + "/live",
+        ChannelId = channelId
+    };
+
+    private static CatalogStream Pinned(string id, string videoId, string channelId) => new()
+    {
+        Id = id,
+        Name = id,
+        Url = "https://www.youtube.com/watch?v=" + videoId,
+        ChannelId = channelId
     };
 }

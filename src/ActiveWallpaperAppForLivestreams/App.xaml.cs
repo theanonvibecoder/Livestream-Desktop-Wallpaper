@@ -499,7 +499,7 @@ public partial class App : System.Windows.Application
 
             if (lookup.Completed && !string.IsNullOrEmpty(channelId))
             {
-                RememberChannelCheck(channelId, available: !string.IsNullOrEmpty(lookup.VideoId));
+                RememberChannelCheck(channelId, lookup.VideoId);
             }
 
             var playbackId = YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(
@@ -849,7 +849,7 @@ public partial class App : System.Windows.Application
         _checkProgress.Write(CheckProgressLog.FormatResult(stream.Name, null));
     }
 
-    private void RememberChannelCheck(string channelId, bool available)
+    private void RememberChannelCheck(string channelId, string? liveVideoId)
     {
         if (_availabilityLog is null || _catalogService is null || string.IsNullOrWhiteSpace(channelId))
         {
@@ -862,7 +862,8 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var selected = CatalogStreams().FirstOrDefault(stream =>
+        var catalog = CatalogStreams();
+        var selected = catalog.FirstOrDefault(stream =>
             string.Equals(stream.Id, selectedId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(stream.ChannelId, channelId, StringComparison.Ordinal));
         if (selected is null)
@@ -870,7 +871,17 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var changed = _availabilityLog.Record(selected.Id, channelId, available, DateTimeOffset.UtcNow);
+        var changed = false;
+        foreach (var update in CatalogAvailability.UpdatesForChannelLookup(catalog, channelId, liveVideoId))
+        {
+            if (!_availabilityLog.Record(update.StreamId, update.ChannelId, update.Available, DateTimeOffset.UtcNow))
+            {
+                continue;
+            }
+
+            changed = true;
+            _checkProgress.Write(CheckProgressLog.FormatResult(update.Name, update.Available));
+        }
 
         if (changed && !_quitting)
         {
@@ -952,7 +963,7 @@ public partial class App : System.Windows.Application
 
             if (lookup.Completed)
             {
-                RememberChannelCheck(channelId, available: !string.IsNullOrEmpty(lookup.VideoId));
+                RememberChannelCheck(channelId, lookup.VideoId);
             }
 
             if (!YouTubeUrlHelper.ShouldSwitchLiveBroadcast(_followedVideoId, lookup))

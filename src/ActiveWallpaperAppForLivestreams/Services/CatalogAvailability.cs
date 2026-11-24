@@ -181,6 +181,66 @@ internal static class CatalogAvailability
         return map;
     }
 
+    internal readonly record struct ChannelCheckUpdate(string StreamId, string Name, string? ChannelId, bool Available);
+
+    /// <summary>
+    /// Rows a finished channel lookup should write into the availability log.
+    /// Nothing on air clears every catalog row for that channel, including a pinned watch URL,
+    /// so Switch to first available livestream cannot open a stale sibling of the same channel.
+    /// A broadcast marks channel live rows, and marks a pinned watch URL live only when that
+    /// video is the broadcast. A different pinned video is left unchanged so a second camera
+    /// that is still on air is not cleared. Pre-recorded ids are skipped.
+    /// </summary>
+    internal static IReadOnlyList<ChannelCheckUpdate> UpdatesForChannelLookup(
+        IEnumerable<CatalogStream> streams,
+        string? channelId,
+        string? liveVideoId)
+    {
+        if (string.IsNullOrWhiteSpace(channelId))
+        {
+            return Array.Empty<ChannelCheckUpdate>();
+        }
+
+        var channel = channelId.Trim();
+        var broadcastId = string.IsNullOrWhiteSpace(liveVideoId) ? null : liveVideoId.Trim();
+        var updates = new List<ChannelCheckUpdate>();
+        foreach (var stream in streams)
+        {
+            if (string.IsNullOrWhiteSpace(stream.Id)
+                || stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal)
+                || !string.Equals(stream.ChannelId, channel, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (TryPinnedVideoId(stream, out var pinnedId))
+            {
+                if (broadcastId is null)
+                {
+                    updates.Add(new ChannelCheckUpdate(stream.Id, stream.Name, stream.ChannelId, false));
+                }
+                else if (string.Equals(pinnedId, broadcastId, StringComparison.Ordinal))
+                {
+                    updates.Add(new ChannelCheckUpdate(stream.Id, stream.Name, stream.ChannelId, true));
+                }
+
+                continue;
+            }
+
+            updates.Add(new ChannelCheckUpdate(stream.Id, stream.Name, stream.ChannelId, broadcastId is not null));
+        }
+
+        return updates;
+    }
+
+    private static bool TryPinnedVideoId(CatalogStream stream, out string videoId)
+    {
+        videoId = string.Empty;
+        return !string.IsNullOrWhiteSpace(stream.Url)
+            && Uri.TryCreate(stream.Url, UriKind.Absolute, out var uri)
+            && YouTubeUrlHelper.TryExtractVideoId(uri, out videoId);
+    }
+
     internal static async Task<IReadOnlyDictionary<string, bool>> ProbeAsync(
         IEnumerable<CatalogStream> streams,
         CancellationToken cancellationToken = default,
