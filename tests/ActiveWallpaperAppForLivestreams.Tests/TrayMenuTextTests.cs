@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
 
@@ -20,5 +21,14 @@ public class TrayMenuTextTests
     public void CatalogRebuild_WaitsUntilTheTrayMenuCloses(bool menuOpen, bool applyNow)
     {
         Assert.Equal(applyNow, TrayIconService.ShouldApplyCatalogRebuild(menuOpen));
+    }
+
+    [Fact]
+    public void LeftClick_OpensTheSameMenuAsRightClick()
+    {
+        Assert.True(TrayIconService.NotifyIconShowsContextMenu);
+        Assert.True(TrayIconService.ShouldOpenMenuOnMouseUp(MouseButtons.Left));
+        Assert.False(TrayIconService.ShouldOpenMenuOnMouseUp(MouseButtons.Right));
+        Assert.False(TrayIconService.ShouldOpenMenuOnMouseUp(MouseButtons.Middle));
     }
 }

@@ -202,7 +202,7 @@ public partial class App : System.Windows.Application
                     : " Desktop icons stay clickable if attach fell back to a top-level window; use tray Quit if the desktop looks wrong.";
                 _tray.ShowInfo(
                     "Active Wallpaper",
-                    $"Running from the tray. Playing {name} (muted). Right-click the tray icon for controls.{attachHint}");
+                    $"Running from the tray. Playing {name} (muted). Click the tray icon for controls.{attachHint}");
             }
         }
         catch (Exception ex)

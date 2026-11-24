@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Reflection;
 using System.Windows.Forms;
 using ActiveWallpaperAppForLivestreams.Models;
 using Microsoft.Win32;
@@ -24,6 +25,14 @@ public sealed class TrayIconService : IDisposable
     private IReadOnlyList<StreamCategory>? _deferredCategories;
     private string? _deferredSelectedStreamId;
     private IReadOnlyDictionary<string, bool>? _deferredAvailability;
+
+    private static readonly MethodInfo? ShowContextMenuMethod =
+        typeof(NotifyIcon).GetMethod(
+            "ShowContextMenu",
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            Type.EmptyTypes,
+            modifiers: null);
 
     public event EventHandler? SetUrlRequested;
     public event EventHandler? PickStreamRequested;
@@ -91,11 +100,13 @@ public sealed class TrayIconService : IDisposable
         ApplyLeafIcon();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
-        _notifyIcon.DoubleClick += (_, _) =>
+        // Right-click already opens ContextMenuStrip. Left-click uses the same internal path
+        // so the menu appears above the icon instead of flashing and closing.
+        _notifyIcon.MouseUp += (_, e) =>
         {
-            if (!_disposed)
+            if (!_disposed && ShouldOpenMenuOnMouseUp(e.Button))
             {
-                PickStreamRequested?.Invoke(this, EventArgs.Empty);
+                OpenMenu();
             }
         };
 
@@ -177,6 +188,12 @@ public sealed class TrayIconService : IDisposable
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
     internal static bool ShouldApplyCatalogRebuild(bool menuOpen) => !menuOpen;
+
+    /// <summary>Right-click is handled by <see cref="NotifyIcon"/>. Left-click needs the same menu.</summary>
+    internal static bool ShouldOpenMenuOnMouseUp(MouseButtons button) => button == MouseButtons.Left;
+
+    /// <summary><see cref="NotifyIcon"/> keeps the real menu opener internal.</summary>
+    internal static bool NotifyIconShowsContextMenu => ShowContextMenuMethod is not null;
 
     private void ApplyDeferredCatalogRebuild()
     {
@@ -355,6 +372,29 @@ public sealed class TrayIconService : IDisposable
         catch
         {
             // ignore
+        }
+    }
+
+    private void OpenMenu()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (ShowContextMenuMethod is null)
+        {
+            AppLog.Warn("NotifyIcon.ShowContextMenu is missing; a left click cannot open the tray menu.");
+            return;
+        }
+
+        try
+        {
+            ShowContextMenuMethod.Invoke(_notifyIcon, null);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not open the tray menu from a left click: {ex.Message}");
         }
     }
 
