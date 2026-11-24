@@ -13,4 +13,12 @@ public class TrayMenuTextTests
     {
         Assert.Equal(expected, TrayIconService.EscapeMenuText(input));
     }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void CatalogRebuild_WaitsUntilTheTrayMenuCloses(bool menuOpen, bool applyNow)
+    {
+        Assert.Equal(applyNow, TrayIconService.ShouldApplyCatalogRebuild(menuOpen));
+    }
 }

@@ -20,6 +20,10 @@ public sealed class TrayIconService : IDisposable
     private bool _muted = true;
     private bool _paused;
     private string _statusText = "Starting…";
+    private bool _catalogRebuildDeferred;
+    private IReadOnlyList<StreamCategory>? _deferredCategories;
+    private string? _deferredSelectedStreamId;
+    private IReadOnlyDictionary<string, bool>? _deferredAvailability;
 
     public event EventHandler? SetUrlRequested;
     public event EventHandler? PickStreamRequested;
@@ -72,6 +76,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Quit Active Wallpaper", () => QuitRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Closed += (_, _) => ApplyDeferredCatalogRebuild();
 
         ApplyMutePauseLabels();
 
@@ -150,6 +155,77 @@ public sealed class TrayIconService : IDisposable
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId,
         IReadOnlyDictionary<string, bool>? availability = null)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // The probe finishes on the UI thread and replaces these items. Doing that while the
+        // menu is open disposes the row under the pointer.
+        if (!ShouldApplyCatalogRebuild(IsCatalogMenuOpen()))
+        {
+            _catalogRebuildDeferred = true;
+            _deferredCategories = categories as IReadOnlyList<StreamCategory> ?? categories.ToList();
+            _deferredSelectedStreamId = selectedStreamId;
+            _deferredAvailability = availability;
+            return;
+        }
+
+        ApplyCatalogRebuild(categories, selectedStreamId, availability);
+    }
+
+    /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
+    internal static bool ShouldApplyCatalogRebuild(bool menuOpen) => !menuOpen;
+
+    private void ApplyDeferredCatalogRebuild()
+    {
+        if (_disposed || !_catalogRebuildDeferred || _deferredCategories is null)
+        {
+            return;
+        }
+
+        var categories = _deferredCategories;
+        var selected = _deferredSelectedStreamId;
+        var availability = _deferredAvailability;
+        _catalogRebuildDeferred = false;
+        _deferredCategories = null;
+        _deferredAvailability = null;
+        ApplyCatalogRebuild(categories, selected, availability);
+    }
+
+    private bool IsCatalogMenuOpen()
+    {
+        if (_disposed || _menu.Visible)
+        {
+            return !_disposed && _menu.Visible;
+        }
+
+        return DropDownIsOpen(_catalogRoot);
+    }
+
+    private static bool DropDownIsOpen(ToolStripMenuItem item)
+    {
+        if (item.DropDown is { Visible: true })
+        {
+            return true;
+        }
+
+        foreach (ToolStripItem child in item.DropDownItems)
+        {
+            if (child is ToolStripMenuItem nested && DropDownIsOpen(nested))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void ApplyCatalogRebuild(
+        IEnumerable<StreamCategory> categories,
+        string? selectedStreamId,
+        IReadOnlyDictionary<string, bool>? availability)
     {
         if (_disposed)
         {
