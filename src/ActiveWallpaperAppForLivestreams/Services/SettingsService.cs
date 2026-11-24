@@ -86,7 +86,7 @@ public sealed class SettingsService
                 }
 
                 AppLog.Info(
-                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, paused={settings.Paused}, stream={settings.SelectedStreamId ?? "-"}).");
+                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, stream={settings.SelectedStreamId ?? "-"}).");
                 return settings;
             }
             catch (Exception ex)

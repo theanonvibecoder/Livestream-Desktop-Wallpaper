@@ -13,6 +13,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _statusItem;
     private readonly ToolStripMenuItem _muteItem;
     private readonly ToolStripMenuItem _pauseItem;
+    private readonly ToolStripMenuItem _noticeItem;
     private readonly ToolStripMenuItem _catalogRoot;
     private readonly SynchronizationContext? _ui;
     private Icon? _ownedIcon;
@@ -20,6 +21,7 @@ public sealed class TrayIconService : IDisposable
     private bool _disposed;
     private bool _muted = true;
     private bool _paused;
+    private bool _showUnavailableNotice = true;
     private string _statusText = "Starting…";
     private bool _catalogRebuildDeferred;
     private IReadOnlyList<StreamCategory>? _deferredCategories;
@@ -41,6 +43,8 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? PickStreamRequested;
     public event EventHandler? MuteToggled;
     public event EventHandler? PauseToggled;
+    public event EventHandler? ChecksRequested;
+    public event EventHandler? UnavailableNoticeToggled;
     public event EventHandler? ReloadRequested;
     public event EventHandler? QuitRequested;
     public event EventHandler<CatalogStream>? CatalogStreamSelected;
@@ -70,6 +74,15 @@ public sealed class TrayIconService : IDisposable
             }
         };
 
+        _noticeItem = new ToolStripMenuItem { CheckOnClick = false };
+        _noticeItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                UnavailableNoticeToggled?.Invoke(this, EventArgs.Empty);
+            }
+        };
+
         _catalogRoot = new ToolStripMenuItem("Family Friendly streams");
 
         _menu = new ContextMenuStrip
@@ -83,6 +96,9 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_catalogRoot);
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(CreateItem("Livestream checks…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(_noticeItem);
+        _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_muteItem);
         _menu.Items.Add(_pauseItem);
         _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
@@ -91,6 +107,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Closed += (_, _) => ApplyDeferredCatalogRebuild();
 
         ApplyMutePauseLabels();
+        ApplyUnavailableNoticeLabel();
 
         _ui = SynchronizationContext.Current;
         _notifyIcon = new NotifyIcon
@@ -402,6 +419,26 @@ public sealed class TrayIconService : IDisposable
         _pauseItem.Checked = _paused;
         _pauseItem.Text = _paused ? "Resume playback" : "Pause playback";
         _pauseItem.ToolTipText = "Best-effort only — some YouTube embeds ignore pause.";
+    }
+
+    public void UpdateUnavailableNotice(bool show)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _showUnavailableNotice = show;
+        ApplyUnavailableNoticeLabel();
+    }
+
+    private void ApplyUnavailableNoticeLabel()
+    {
+        _noticeItem.Checked = _showUnavailableNotice;
+        _noticeItem.Text = _showUnavailableNotice ? "Hide unavailable message" : "Show unavailable message";
+        _noticeItem.ToolTipText = _showUnavailableNotice
+            ? "The desktop names the selected livestream when it is offline."
+            : "The desktop stays blank when the selected livestream is offline.";
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)

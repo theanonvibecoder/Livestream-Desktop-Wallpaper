@@ -145,7 +145,8 @@ internal static class CatalogAvailability
     internal static async Task<IReadOnlyDictionary<string, bool>> ProbeAsync(
         IEnumerable<CatalogStream> streams,
         CancellationToken cancellationToken = default,
-        Action<CatalogStream, bool>? onCompleted = null)
+        Action<CatalogStream, bool>? onCompleted = null,
+        Action<CatalogStream>? onUnknown = null)
     {
         var list = streams.Where(stream => !string.IsNullOrWhiteSpace(stream.Id)).ToList();
         var results = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -160,7 +161,8 @@ internal static class CatalogAvailability
             videoChecks,
             gate,
             cancellationToken,
-            onCompleted))).ConfigureAwait(false);
+            onCompleted,
+            onUnknown))).ConfigureAwait(false);
 
         return results;
     }
@@ -172,9 +174,11 @@ internal static class CatalogAvailability
         ConcurrentDictionary<string, Task<bool?>> videoChecks,
         SemaphoreSlim gate,
         CancellationToken cancellationToken,
-        Action<CatalogStream, bool>? onCompleted)
+        Action<CatalogStream, bool>? onCompleted,
+        Action<CatalogStream>? onUnknown)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var reported = false;
         try
         {
             var available = await ProbeStreamAsync(stream, channelChecks, videoChecks, cancellationToken)
@@ -182,6 +186,7 @@ internal static class CatalogAvailability
             if (available is bool value)
             {
                 results[stream.Id] = value;
+                reported = true;
                 try
                 {
                     onCompleted?.Invoke(stream, value);
@@ -189,6 +194,18 @@ internal static class CatalogAvailability
                 catch (Exception ex)
                 {
                     AppLog.Warn($"Could not record the availability check for {stream.Id}: {ex.Message}");
+                }
+            }
+            else
+            {
+                reported = true;
+                try
+                {
+                    onUnknown?.Invoke(stream);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn($"Could not record the failed availability check for {stream.Id}: {ex.Message}");
                 }
             }
 
@@ -200,7 +217,17 @@ internal static class CatalogAvailability
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or System.IO.IOException)
         {
-            // Leave this stream unknown.
+            if (!reported)
+            {
+                try
+                {
+                    onUnknown?.Invoke(stream);
+                }
+                catch (Exception callbackEx)
+                {
+                    AppLog.Warn($"Could not record the failed availability check for {stream.Id}: {callbackEx.Message}");
+                }
+            }
         }
         finally
         {

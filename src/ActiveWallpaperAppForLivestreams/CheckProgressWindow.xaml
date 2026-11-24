@@ -1,0 +1,35 @@
+<Window x:Class="ActiveWallpaperAppForLivestreams.CheckProgressWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Livestream checks"
+        Width="720"
+        Height="480"
+        MinWidth="420"
+        MinHeight="280"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        ShowInTaskbar="True"
+        ShowActivated="True"
+        Topmost="False"
+        Style="{StaticResource DialogWindow}"
+        AutomationProperties.Name="Livestream checks">
+  <DockPanel Margin="16">
+    <TextBlock DockPanel.Dock="Top"
+               TextWrapping="Wrap"
+               Margin="0,0,0,12"
+               Text="Each catalog stream is listed as its availability check finishes. Opening this window does not check more often."/>
+    <TextBox x:Name="LogBox"
+             IsReadOnly="True"
+             IsReadOnlyCaretVisible="True"
+             AcceptsReturn="True"
+             VerticalScrollBarVisibility="Auto"
+             HorizontalScrollBarVisibility="Auto"
+             FontFamily="Consolas, Cascadia Mono, Courier New"
+             FontSize="13"
+             BorderThickness="0"
+             Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+             Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+             TextWrapping="NoWrap"
+             AutomationProperties.Name="Livestream check progress"/>
+  </DockPanel>
+</Window>

@@ -370,6 +370,14 @@ public class YouTubeUrlHelperTests
         Assert.Contains("textContent", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("get('notice')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("get('unavailable')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+
+        var shown = YouTubeUrlHelper.DesktopUnavailablePage(showNotice: true, "Dust Ups Texas");
+        Assert.Equal(notice, shown);
+        var hidden = YouTubeUrlHelper.DesktopUnavailablePage(showNotice: false, "Dust Ups Texas");
+        Assert.Equal(YouTubeUrlHelper.PlayerShellBlankUrl, hidden);
+        Assert.Equal("https://wallpaper.invalid/player.html", hidden);
+        Assert.DoesNotContain("notice=", hidden, StringComparison.Ordinal);
+        Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(hidden));
     }
 
     [Theory]

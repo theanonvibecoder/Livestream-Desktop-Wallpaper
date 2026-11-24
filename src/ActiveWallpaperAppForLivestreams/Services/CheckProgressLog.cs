@@ -1,0 +1,98 @@
+using System.Globalization;
+
+namespace ActiveWallpaperAppForLivestreams.Services;
+
+/// <summary>
+/// Recent catalog availability lines for the tray console. The probe schedule is unchanged.
+/// </summary>
+internal sealed class CheckProgressLog
+{
+    internal const int MaxLines = 300;
+
+    private readonly object _gate = new();
+    private readonly Queue<string> _lines = new();
+    private event Action<string>? LineAdded;
+
+    internal void Write(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        var line = $"{DateTime.Now:HH:mm:ss}  {message.Trim()}";
+        Action<string>? added;
+        lock (_gate)
+        {
+            _lines.Enqueue(line);
+            while (_lines.Count > MaxLines)
+            {
+                _lines.Dequeue();
+            }
+
+            added = LineAdded;
+        }
+
+        try
+        {
+            added?.Invoke(line);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not show a livestream check line: {ex.Message}");
+        }
+    }
+
+    internal string[] Snapshot()
+    {
+        lock (_gate)
+        {
+            return _lines.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Copies the lines already stored and then delivers later lines. A line is not both copied and delivered.
+    /// </summary>
+    internal string[] Subscribe(Action<string> handler)
+    {
+        lock (_gate)
+        {
+            LineAdded += handler;
+            return _lines.ToArray();
+        }
+    }
+
+    internal void Unsubscribe(Action<string> handler)
+    {
+        lock (_gate)
+        {
+            LineAdded -= handler;
+        }
+    }
+
+    internal static string FormatResult(string? name, bool? available)
+    {
+        var label = string.IsNullOrWhiteSpace(name) ? "Stream" : name.Trim();
+        return available switch
+        {
+            true => label + " — live",
+            false => label + " — not live",
+            _ => label + " — could not check"
+        };
+    }
+
+    internal static string NextCheckMessage(TimeSpan delay, DateTime localNow)
+    {
+        if (delay < TimeSpan.FromMinutes(1))
+        {
+            return "Next check starts in under a minute.";
+        }
+
+        var when = localNow.Add(delay);
+        var clock = when.ToString("h:mm tt", CultureInfo.InvariantCulture);
+        return when.Date == localNow.Date
+            ? $"Next check at {clock}."
+            : $"Next check {when.ToString("ddd", CultureInfo.InvariantCulture)} at {clock}.";
+    }
+}

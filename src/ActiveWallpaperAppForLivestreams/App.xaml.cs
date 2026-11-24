@@ -45,6 +45,9 @@ public partial class App : System.Windows.Application
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
     private AvailabilityLog? _availabilityLog;
     private RecordedBroadcastLog? _recordedLog;
+    private readonly CheckProgressLog _checkProgress = new();
+    private CheckProgressWindow? _checksWindow;
+    private bool _showingUnavailableDesktop;
     private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
     private int _recordedBusy;
 
@@ -194,6 +197,12 @@ public partial class App : System.Windows.Application
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
+            _tray.ChecksRequested += (_, _) => QueueUi(() =>
+            {
+                ShowChecksWindow();
+                return Task.CompletedTask;
+            });
+            _tray.UnavailableNoticeToggled += (_, _) => QueueUi(ToggleUnavailableNoticeAsync);
             _tray.ReloadRequested += (_, _) => QueueUi(ReloadAsync);
             _tray.QuitRequested += (_, _) => QueueUi(QuitAsync, isQuit: true);
 
@@ -520,9 +529,12 @@ public partial class App : System.Windows.Application
             {
                 _followedVideoId = null;
                 var unavailableMessage = YouTubeUrlHelper.UnavailableStreamMessage(ResolveCurrentStreamName());
-                AppLog.Info($"No active broadcast found for channel {channelId}; {unavailableMessage}");
+                var page = YouTubeUrlHelper.DesktopUnavailablePage(_settings.ShowUnavailableNotice, ResolveCurrentStreamName());
+                AppLog.Info(_settings.ShowUnavailableNotice
+                    ? $"No active broadcast found for channel {channelId}; {unavailableMessage}"
+                    : $"No active broadcast found for channel {channelId}; desktop message is hidden.");
                 target = new YouTubeUrlHelper.EmbedTarget(
-                    YouTubeUrlHelper.PlayerShellNoticeUrl(unavailableMessage),
+                    page,
                     IsOfficialEmbed: false,
                     Kind: "unavailable-notice");
             }
@@ -545,7 +557,8 @@ public partial class App : System.Windows.Application
         }
 
         AppLog.Info($"Resolved playback target kind={target.Kind}, officialEmbed={target.IsOfficialEmbed}");
-        var streamUnavailableMessage = target.Kind == "unavailable-notice"
+        _showingUnavailableDesktop = string.Equals(target.Kind, "unavailable-notice", StringComparison.Ordinal);
+        var streamUnavailableMessage = _showingUnavailableDesktop || !_settings.ShowUnavailableNotice
             ? null
             : YouTubeUrlHelper.UnavailableStreamMessage(ResolveCurrentStreamName());
         await _host.NavigateAsync(
@@ -639,6 +652,7 @@ public partial class App : System.Windows.Application
 
         _catalogAvailabilityTimer.Interval = delay;
         _catalogAvailabilityTimer.Start();
+        _checkProgress.Write(CheckProgressLog.NextCheckMessage(delay, DateTime.Now));
     }
 
     private void StartRecordedBroadcastTimer()
@@ -752,19 +766,21 @@ public partial class App : System.Windows.Application
             if (due.Count == 0)
             {
                 AppLog.Info("Catalog availability: no streams are due for a check.");
+                _checkProgress.Write("No streams are due for a check.");
                 PublishAvailabilityMenu();
                 return;
             }
 
             var recent = due.Count(stream => _availabilityLog.Find(stream.Id) is { Available: true });
             AppLog.Info($"Catalog availability: checking {due.Count} due streams, {recent} recently available first.");
+            _checkProgress.Write($"Checking {due.Count} streams. {recent} recently live are first.");
             var token = _catalogProbeCts?.Token ?? CancellationToken.None;
             _catalogSweepRunning = true;
             PublishAvailabilityMenu();
             IReadOnlyDictionary<string, bool> availability;
             try
             {
-                availability = await CatalogAvailability.ProbeAsync(due, token, RecordProbeResult).ConfigureAwait(true);
+                availability = await CatalogAvailability.ProbeAsync(due, token, RecordProbeResult, ReportUnchecked).ConfigureAwait(true);
             }
             finally
             {
@@ -773,20 +789,24 @@ public partial class App : System.Windows.Application
 
             if (_quitting)
             {
+                _checkProgress.Write("Check stopped.");
                 return;
             }
 
             var live = availability.Count(pair => pair.Value);
-            AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {due.Count - availability.Count} unknown.");
+            var unknown = due.Count - availability.Count;
+            AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {unknown} unknown.");
+            _checkProgress.Write($"Done. {live} live, {availability.Count - live} not live, {unknown} could not be checked.");
             PublishAvailabilityMenu(probeLearnedNothing: availability.Count == 0);
         }
         catch (OperationCanceledException)
         {
-            // Quit cancelled the check.
+            _checkProgress.Write("Check stopped.");
         }
         catch (Exception ex)
         {
             AppLog.Error("Catalog availability check failed.", ex);
+            _checkProgress.Write("The livestream check stopped because of an error.");
         }
         finally
         {
@@ -796,6 +816,7 @@ public partial class App : System.Windows.Application
 
     private void RecordProbeResult(CatalogStream stream, bool available)
     {
+        _checkProgress.Write(CheckProgressLog.FormatResult(stream.Name, available));
         if (_availabilityLog is null)
         {
             return;
@@ -820,6 +841,11 @@ public partial class App : System.Windows.Application
                 PublishAvailabilityMenu();
             }
         }));
+    }
+
+    private void ReportUnchecked(CatalogStream stream)
+    {
+        _checkProgress.Write(CheckProgressLog.FormatResult(stream.Name, null));
     }
 
     private void RememberChannelCheck(string channelId, bool available)
@@ -1178,9 +1204,85 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private async Task ToggleUnavailableNoticeAsync()
+    {
+        if (_quitting || _host is null || _settingsService is null)
+        {
+            return;
+        }
+
+        _settings.ShowUnavailableNotice = !_settings.ShowUnavailableNotice;
+        _settingsService.Save(_settings);
+        RefreshTrayStatus();
+
+        if (!_showingUnavailableDesktop)
+        {
+            return;
+        }
+
+        await _navLock.WaitAsync();
+        try
+        {
+            if (_quitting || _host is null || !_showingUnavailableDesktop)
+            {
+                return;
+            }
+
+            var page = YouTubeUrlHelper.DesktopUnavailablePage(
+                _settings.ShowUnavailableNotice,
+                ResolveCurrentStreamName());
+            await _host.NavigateAsync(
+                page,
+                _settings.Muted,
+                _settings.Paused,
+                force: true,
+                resetFailureBudget: false,
+                unavailableMessage: null);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
+    }
+
+    private void ShowChecksWindow()
+    {
+        if (_quitting)
+        {
+            return;
+        }
+
+        if (_checksWindow is { IsVisible: true })
+        {
+            _checksWindow.Activate();
+            return;
+        }
+
+        var window = new CheckProgressWindow(_checkProgress);
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_checksWindow, window))
+            {
+                _checksWindow = null;
+            }
+
+            try
+            {
+                _host?.YieldFocusToDesktop();
+            }
+            catch
+            {
+                // Quit may already be tearing the wallpaper window down.
+            }
+        };
+        _checksWindow = window;
+        window.Show();
+    }
+
     private void RefreshTrayStatus()
     {
         _tray?.UpdateStatus(ResolveCurrentStreamName(), _settings.Muted, _settings.Paused);
+        _tray?.UpdateUnavailableNotice(_settings.ShowUnavailableNotice);
     }
 
     private string ResolveCurrentStreamName()

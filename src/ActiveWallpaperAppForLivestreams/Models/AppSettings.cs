@@ -11,4 +11,10 @@ public sealed class AppSettings
     public bool Muted { get; set; } = true;
 
     public bool Paused { get; set; }
+
+    /// <summary>
+    /// When true, a finished lookup with nothing on air prints the desktop sentence.
+    /// Missing from an older settings file keeps the sentence on.
+    /// </summary>
+    public bool ShowUnavailableNotice { get; set; } = true;
 }

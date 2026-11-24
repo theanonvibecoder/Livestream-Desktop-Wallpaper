@@ -208,6 +208,17 @@ public static partial class YouTubeUrlHelper
     internal static string PlayerShellNoticeUrl(string message) =>
         $"{PlayerShellOrigin}/player.html?notice={Uri.EscapeDataString(message)}";
 
+    /// <summary>Black shell with no sentence. player.html draws nothing when notice and src are absent.</summary>
+    internal static string PlayerShellBlankUrl => PlayerShellOrigin + "/player.html";
+
+    /// <summary>
+    /// Page shown when a finished lookup has nothing on air. The sentence stays off when the tray toggle is off.
+    /// </summary>
+    internal static string DesktopUnavailablePage(bool showNotice, string? streamName) =>
+        showNotice
+            ? PlayerShellNoticeUrl(UnavailableStreamMessage(streamName))
+            : PlayerShellBlankUrl;
+
     /// <summary>
     /// Lets the shell frame an embed when YouTube's frame-ancestors header would otherwise refuse it.
     /// </summary>

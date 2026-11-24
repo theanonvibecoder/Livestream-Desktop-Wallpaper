@@ -57,6 +57,36 @@ public class SettingsServiceTests
             Assert.True(File.Exists(path));
             Assert.False(File.Exists(path + ".bad"));
             Assert.Contains("dQw4w9WgXcQ", loaded.LastUrl, StringComparison.Ordinal);
+            Assert.True(loaded.ShowUnavailableNotice);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Load_MissingUnavailableNotice_StaysOn_AndExplicitOffRoundTrips()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aw-settings-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "settings.json");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(path, """{"muted":false,"paused":false}""");
+
+        try
+        {
+            var service = new SettingsService(path);
+            var loaded = service.Load();
+            Assert.True(loaded.ShowUnavailableNotice);
+
+            loaded.ShowUnavailableNotice = false;
+            service.Save(loaded);
+            var again = new SettingsService(path).Load();
+            Assert.False(again.ShowUnavailableNotice);
+            Assert.Contains("\"showUnavailableNotice\": false", File.ReadAllText(path), StringComparison.Ordinal);
         }
         finally
         {
