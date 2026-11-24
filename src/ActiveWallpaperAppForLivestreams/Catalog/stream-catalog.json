@@ -132,6 +132,34 @@
           "url": "https://www.youtube.com/@glaciernps/live",
           "channelId": "UC1iwWIR-ahlaWdyeN30neuQ",
           "notes": "U.S. National Park Service — Glacier."
+        },
+        {
+          "id": "africam",
+          "name": "Africam",
+          "url": "https://www.youtube.com/@Africamvideos/live",
+          "channelId": "UCuoNAKa3P0QR1Lw9QdpmoVg",
+          "notes": "Africam — 24/7 wildlife cameras at African waterholes and conservancies."
+        },
+        {
+          "id": "namibiacam",
+          "name": "NamibiaCam",
+          "url": "https://www.youtube.com/@NamibiaCam/live",
+          "channelId": "UC9X6gGKDv2yhMoofoeS7-Gg",
+          "notes": "Gondwana Collection Namibia — 24/7 waterhole cameras in the Namib, Kalahari, Kwando, and Etosha."
+        },
+        {
+          "id": "wildearth",
+          "name": "WildEarth",
+          "url": "https://www.youtube.com/@WildEarth/live",
+          "channelId": "UCV6HJBZD_hZcIX9JVJ3dCXQ",
+          "notes": "Live safari drives most days from southern African reserves, plus waterhole broadcasts."
+        },
+        {
+          "id": "american-eagle-foundation",
+          "name": "American Eagle Foundation",
+          "url": "https://www.youtube.com/@AmericanEagleFoundation/live",
+          "channelId": "UCWl9BI3rn0-YVCuWS_g2FUw",
+          "notes": "American Eagle Foundation nest cameras. Often live through the nesting season."
         }
       ]
     },
@@ -202,6 +230,13 @@
           "url": "https://www.youtube.com/@CalAcademy/live",
           "channelId": "UCZvXaNYIcapCEcaJe_2cP7A",
           "notes": "California Academy of Sciences — Steinhart Aquarium and living exhibits."
+        },
+        {
+          "id": "vancouver-aquarium",
+          "name": "Vancouver Aquarium",
+          "url": "https://www.youtube.com/@VancouverAquarium/live",
+          "channelId": "UCbzl-qtfTKY9QNgtnqmuyBw",
+          "notes": "Vancouver Aquarium sea otter and marine cameras. Ocean Wise."
         }
       ]
     },
@@ -272,6 +307,20 @@
           "url": "https://www.youtube.com/@chesterzoo/live",
           "channelId": "UCZ9UagJLiMdBIFOHYwT7eLA",
           "notes": "Chester Zoo official channel."
+        },
+        {
+          "id": "zoos-victoria",
+          "name": "Zoos Victoria",
+          "url": "https://www.youtube.com/@ZoosVictoria/live",
+          "channelId": "UCS9UBqaUtoIXUhX0J1BnxwQ",
+          "notes": "Zoos Victoria conservation cameras, including the Werribee Open Range Zoo lion cam."
+        },
+        {
+          "id": "kansas-city-zoo",
+          "name": "Kansas City Zoo & Aquarium",
+          "url": "https://www.youtube.com/@KansasCityZoo/live",
+          "channelId": "UC_pPFW2jn1pUT1O5D1m3brg",
+          "notes": "Kansas City Zoo & Aquarium polar bear and other live cameras."
         }
       ]
     },
