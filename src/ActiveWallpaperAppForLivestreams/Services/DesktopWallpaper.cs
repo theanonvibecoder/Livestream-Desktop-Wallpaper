@@ -41,6 +41,7 @@ public sealed class DesktopWallpaper : IDisposable
     private static readonly EnumChildProc EnumChild = OnEnumChild;
     private static readonly SubclassProc ChildClickProc = OnChildClickThrough;
     private static readonly UIntPtr ChildSubclassId = new(0x41575031);
+    private const uint GaParent = 1;
     private const uint WmNcHitTest = 0x0084;
     private const uint WmNcDestroy = 0x0082;
     private const uint WmParentNotify = 0x0210;
@@ -79,6 +80,20 @@ public sealed class DesktopWallpaper : IDisposable
         var elapsed = nowUtc - lastSpawnUtc;
         return elapsed < TimeSpan.Zero || elapsed >= WorkerSpawnMinimumInterval;
     }
+
+    /// <summary>
+    /// GetParent is the owner for a WS_POPUP window, and that stays null after SetParent.
+    /// GetAncestor(GA_PARENT) is the WorkerW the call actually used. Either handle means it stuck.
+    /// </summary>
+    internal static bool IsHostedBy(IntPtr expectedParent, IntPtr getParentResult, IntPtr getAncestorResult) =>
+        expectedParent != IntPtr.Zero
+        && (getParentResult == expectedParent || getAncestorResult == expectedParent);
+
+    /// <summary>
+    /// 0x052C creates extra top-level WorkerW windows. Skip it when a wallpaper WorkerW already exists.
+    /// </summary>
+    internal static bool NeedsWorkerSpawn(bool foundTopLevelSibling, bool foundProgmanChild) =>
+        !foundTopLevelSibling && !foundProgmanChild;
 
     public DesktopWallpaper(Window window)
     {
@@ -126,9 +141,12 @@ public sealed class DesktopWallpaper : IDisposable
                 return false;
             }
 
-            return GetParent(_hwnd) == _workerW;
+            return IsHostedByCurrentWorker();
         }
     }
+
+    private bool IsHostedByCurrentWorker() =>
+        IsHostedBy(_workerW, GetParent(_hwnd), GetAncestor(_hwnd, GaParent));
 
     public bool Attach()
     {
@@ -178,15 +196,16 @@ public sealed class DesktopWallpaper : IDisposable
             var previous = SetParent(_hwnd, _workerW);
             var error = Marshal.GetLastPInvokeError();
             var parent = GetParent(_hwnd);
+            var ancestor = GetAncestor(_hwnd, GaParent);
             if (_disposed)
             {
                 return false;
             }
 
-            if (parent != _workerW)
+            if (!IsHostedBy(_workerW, parent, ancestor))
             {
                 AppLog.Error(
-                    $"SetParent failed to place wallpaper under WorkerW (previous=0x{previous.ToInt64():X}, win32={error}, parent=0x{parent.ToInt64():X}). Falling back to top-level window.");
+                    $"SetParent failed to place wallpaper under WorkerW (previous=0x{previous.ToInt64():X}, win32={error}, parent=0x{parent.ToInt64():X}, ancestor=0x{ancestor.ToInt64():X}). Falling back to top-level window.");
                 ReleaseToTopLevel();
                 NoteFailure();
                 StartHealthTimer();
@@ -252,19 +271,16 @@ public sealed class DesktopWallpaper : IDisposable
             ReleaseToTopLevel();
         }
 
-        // WPF can drop WS_EX_* between attach attempts. Only while the top-level fallback is chosen.
-        // TRANSPARENT does nothing unless LAYERED is also set, so require both bits.
+        // The hit-test hook is the click-through path. WS_EX_LAYERED does not stick on this
+        // window, and requiring it made every health tick call SetLayeredWindowAttributes.
         if (!_attached && _hwnd != IntPtr.Zero && IsWindow(_hwnd))
         {
-            var ex = GetWindowLong(_hwnd, GwlExStyle);
-            const int needed = WsExTransparent | WsExLayered;
-            if ((ex & needed) != needed || Volatile.Read(ref _passClicks) == 0)
+            if (Volatile.Read(ref _passClicks) == 0 || _hitTestHook is null)
             {
                 ApplyClickThrough(_hwnd, enabled: true);
             }
             else
             {
-                // WebView2 creates child HWNDs after the outer window is already click-through.
                 RefreshChildClickThrough(_hwnd);
             }
         }
@@ -289,7 +305,7 @@ public sealed class DesktopWallpaper : IDisposable
         _workerW = IntPtr.Zero;
         try
         {
-            if (_hwnd != IntPtr.Zero && IsWindow(_hwnd) && GetParent(_hwnd) != IntPtr.Zero)
+            if (HasNonDesktopParent())
             {
                 SetParent(_hwnd, IntPtr.Zero);
             }
@@ -417,8 +433,10 @@ public sealed class DesktopWallpaper : IDisposable
                     hwnd,
                     GwlExStyle,
                     ex | WsExLayered | WsExTransparent | WsExNoActivate | WsExToolWindow);
-                // Layered windows stay invisible until an alpha is set. 255 = opaque, TRANSPARENT = click-through.
-                if (!SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha))
+                // A shown WPF window often rejects WS_EX_LAYERED. SetLayeredWindowAttributes
+                // then returns 87 on every retry. The hit-test hook still passes clicks through.
+                if ((GetWindowLong(hwnd, GwlExStyle) & WsExLayered) != 0
+                    && !SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha))
                 {
                     AppLog.Warn($"SetLayeredWindowAttributes failed: {Marshal.GetLastPInvokeError()}");
                 }
@@ -738,13 +756,9 @@ public sealed class DesktopWallpaper : IDisposable
         try
         {
             // Always attempt detach if HWND still exists — _attached may be stale if dispose raced mid-Attach.
-            if (_hwnd != IntPtr.Zero && IsWindow(_hwnd))
+            if (HasNonDesktopParent())
             {
-                var parent = GetParent(_hwnd);
-                if (parent != IntPtr.Zero)
-                {
-                    SetParent(_hwnd, IntPtr.Zero);
-                }
+                SetParent(_hwnd, IntPtr.Zero);
             }
         }
         catch (Exception ex)
@@ -795,6 +809,26 @@ public sealed class DesktopWallpaper : IDisposable
         AppLog.Info($"Next WorkerW attach retry after {_nextRetryUtc:O} ({seconds:0}s backoff).");
     }
 
+    /// <summary>
+    /// A WS_POPUP hosted by WorkerW reports no owner from GetParent. The ancestor is still that host.
+    /// The desktop window is the ancestor of a real top-level window and is not a wallpaper parent.
+    /// </summary>
+    private bool HasNonDesktopParent()
+    {
+        if (_hwnd == IntPtr.Zero || !IsWindow(_hwnd))
+        {
+            return false;
+        }
+
+        if (GetParent(_hwnd) != IntPtr.Zero)
+        {
+            return true;
+        }
+
+        var ancestor = GetAncestor(_hwnd, GaParent);
+        return ancestor != IntPtr.Zero && ancestor != GetDesktopWindow();
+    }
+
     private static void ApplyNonActivatingStyles(IntPtr hwnd)
     {
         try
@@ -820,12 +854,16 @@ public sealed class DesktopWallpaper : IDisposable
             return false;
         }
 
-        if (TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: false))
+        var foundSibling = TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: false);
+        var foundProgmanChild = !foundSibling
+            && TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: true);
+        if (!NeedsWorkerSpawn(foundSibling, foundProgmanChild))
         {
             return true;
         }
 
-        // Spawning WorkerW on every retry flickers the desktop and can stack extra WorkerW windows.
+        // Older shells hide the icons in a top-level WorkerW and only create the wallpaper
+        // sibling after 0x052C. Windows 11 already has that sibling under Progman.
         var now = DateTime.UtcNow;
         if (ShouldSpawnWorkerW(_lastWorkerSpawnUtc, now, _lastSpawnedProgman, progman))
         {
@@ -834,7 +872,8 @@ public sealed class DesktopWallpaper : IDisposable
             _lastSpawnedProgman = progman;
         }
 
-        if (TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: true))
+        if (TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: false)
+            || TryFindWallpaperWorker(progman, out workerW, out detail, allowProgmanChild: true))
         {
             return true;
         }
@@ -948,6 +987,12 @@ public sealed class DesktopWallpaper : IDisposable
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern IntPtr GetParent(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDesktopWindow();
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);

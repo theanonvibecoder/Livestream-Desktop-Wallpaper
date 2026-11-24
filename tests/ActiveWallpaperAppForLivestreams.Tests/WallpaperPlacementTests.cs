@@ -27,6 +27,24 @@ public class WallpaperPlacementTests
     }
 
     [Fact]
+    public void IsHostedBy_AcceptsTheAncestorWhenGetParentStaysNull()
+    {
+        var worker = new IntPtr(0x504D0);
+        Assert.True(DesktopWallpaper.IsHostedBy(worker, getParentResult: IntPtr.Zero, getAncestorResult: worker));
+        Assert.True(DesktopWallpaper.IsHostedBy(worker, getParentResult: worker, getAncestorResult: worker));
+        Assert.False(DesktopWallpaper.IsHostedBy(worker, IntPtr.Zero, new IntPtr(0x1000C)));
+        Assert.False(DesktopWallpaper.IsHostedBy(IntPtr.Zero, worker, worker));
+    }
+
+    [Fact]
+    public void NeedsWorkerSpawn_SkipsTheSpawnWhenProgmanAlreadyHasAWallpaperWorker()
+    {
+        Assert.False(DesktopWallpaper.NeedsWorkerSpawn(foundTopLevelSibling: false, foundProgmanChild: true));
+        Assert.False(DesktopWallpaper.NeedsWorkerSpawn(foundTopLevelSibling: true, foundProgmanChild: false));
+        Assert.True(DesktopWallpaper.NeedsWorkerSpawn(foundTopLevelSibling: false, foundProgmanChild: false));
+    }
+
+    [Fact]
     public void WallpaperPixelOrigin_TopLevelUsesScreenCoordinates()
     {
         var origin = DesktopWallpaper.WallpaperPixelOrigin(0, 0, -1920, 0, attached: false);
