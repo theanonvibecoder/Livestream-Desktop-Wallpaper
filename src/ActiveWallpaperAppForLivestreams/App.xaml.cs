@@ -11,6 +11,12 @@ public partial class App : System.Windows.Application
     private const string SingleInstanceMutexName = @"Local\ActiveWallpaperAppForLivestreams-SingleInstance";
     internal const string QuitEventName = @"Local\ActiveWallpaperAppForLivestreams-Quit";
 
+    /// <summary>
+    /// Quit must not wait out a YouTube document fetch. That fetch is <see cref="YouTubeUrlHelper.LiveLookupTimeout"/>
+    /// and runs before this lock is taken.
+    /// </summary>
+    internal static readonly TimeSpan QuitNavigationLockWait = TimeSpan.FromSeconds(3);
+
     private readonly SemaphoreSlim _navLock = new(1, 1);
     private Mutex? _instanceMutex;
     private EventWaitHandle? _quitSignal;
@@ -33,6 +39,7 @@ public partial class App : System.Windows.Application
     private string? _followedVideoId;
     private System.Windows.Threading.DispatcherTimer? _catalogAvailabilityTimer;
     private CancellationTokenSource? _catalogProbeCts;
+    private readonly CancellationTokenSource _liveLookupCts = new();
     private int _catalogProbeBusy;
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
 
@@ -325,17 +332,73 @@ public partial class App : System.Windows.Application
         bool force = false,
         bool resetFailureBudget = true,
         string? justFoundVideoId = null,
-        string? justFoundChannelId = null)
+        string? justFoundChannelId = null,
+        YouTubeUrlHelper.LiveBroadcastLookup? preparedLookup = null,
+        string? preparedChannelId = null)
     {
         if (_host is null || _settingsService is null || _quitting)
         {
             return;
         }
 
+        // The document fetch stays outside the navigation lock. Quit waits less time than that
+        // fetch, and mute/pause need the same lock.
+        var requestedUrl = NavigationRequestUrl(_settings.LastUrl);
+        var requestedHint = _channelIdHint;
+        var lookupChannel = PreviewLiveLookupChannel(requestedUrl, requestedHint);
+        YouTubeUrlHelper.LiveBroadcastLookup? lookup = null;
+        string? lookupChannelId = null;
+        if (YouTubeUrlHelper.CanUsePreparedLiveLookup(lookupChannel, preparedChannelId, preparedLookup.HasValue))
+        {
+            lookup = preparedLookup;
+            lookupChannelId = preparedChannelId;
+        }
+        else if (!string.IsNullOrEmpty(lookupChannel))
+        {
+            lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(lookupChannel, _liveLookupCts.Token);
+            lookupChannelId = lookupChannel;
+        }
+
+        if (_quitting || _host is null || _settingsService is null)
+        {
+            return;
+        }
+
+        if (YouTubeUrlHelper.IsStaleNavigationRequest(
+                requestedUrl,
+                requestedHint,
+                NavigationRequestUrl(_settings.LastUrl),
+                _channelIdHint))
+        {
+            AppLog.Info("Skipping a stream resolve that finished after the selection changed.");
+            return;
+        }
+
         await _navLock.WaitAsync();
         try
         {
-            await NavigateCurrentUnderLockAsync(force, resetFailureBudget, justFoundVideoId, justFoundChannelId);
+            if (_quitting || _host is null || _settingsService is null)
+            {
+                return;
+            }
+
+            if (YouTubeUrlHelper.IsStaleNavigationRequest(
+                    requestedUrl,
+                    requestedHint,
+                    NavigationRequestUrl(_settings.LastUrl),
+                    _channelIdHint))
+            {
+                AppLog.Info("Skipping a stream resolve that finished after the selection changed.");
+                return;
+            }
+
+            await NavigateCurrentUnderLockAsync(
+                force,
+                resetFailureBudget,
+                justFoundVideoId,
+                justFoundChannelId,
+                lookup,
+                lookupChannelId);
         }
         finally
         {
@@ -343,20 +406,40 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private string? PreviewLiveLookupChannel(string url, string? channelIdHint)
+    {
+        var channel = YouTubeUrlHelper.ChannelIdForLiveLookup(url, channelIdHint, _settings.Muted, _settings.Paused);
+        if (channel is not null
+            || YouTubeUrlHelper.TryResolve(url, _settings.Muted, channelIdHint, out _, out _, _settings.Paused))
+        {
+            return channel;
+        }
+
+        var fallback = _catalogService?.GetDefaultStream();
+        return YouTubeUrlHelper.ChannelIdForLiveLookup(
+            fallback?.Url ?? StreamCatalogService.DefaultLiveUrl,
+            fallback?.ChannelId,
+            _settings.Muted,
+            _settings.Paused);
+    }
+
+    private static string NavigationRequestUrl(string? lastUrl) =>
+        string.IsNullOrWhiteSpace(lastUrl) ? StreamCatalogService.DefaultLiveUrl : lastUrl!;
+
     private async Task NavigateCurrentUnderLockAsync(
         bool force,
-        bool resetFailureBudget = true,
-        string? justFoundVideoId = null,
-        string? justFoundChannelId = null)
+        bool resetFailureBudget,
+        string? justFoundVideoId,
+        string? justFoundChannelId,
+        YouTubeUrlHelper.LiveBroadcastLookup? preparedLookup,
+        string? preparedChannelId)
     {
         if (_host is null || _settingsService is null || _quitting)
         {
             return;
         }
 
-        var url = string.IsNullOrWhiteSpace(_settings.LastUrl)
-            ? StreamCatalogService.DefaultLiveUrl
-            : _settings.LastUrl!;
+        var url = NavigationRequestUrl(_settings.LastUrl);
 
         if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error, _settings.Paused))
         {
@@ -382,7 +465,18 @@ public partial class App : System.Windows.Application
             var previousVideoId = continuing ? _followedVideoId : null;
             _followedChannelId = string.IsNullOrEmpty(channelId) ? null : channelId;
 
-            var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId);
+            YouTubeUrlHelper.LiveBroadcastLookup lookup;
+            if (preparedLookup is { } ready
+                && YouTubeUrlHelper.CanUsePreparedLiveLookup(channelId, preparedChannelId, hasPrepared: true))
+            {
+                lookup = ready;
+            }
+            else
+            {
+                AppLog.Warn($"Live lookup for channel {channelId} was not ready before the navigation lock; fetching while the lock is held.");
+                lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId, _liveLookupCts.Token);
+            }
+
             var playbackId = YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(
                 lookup,
                 previousVideoId,
@@ -560,7 +654,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId);
+            var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId, _liveLookupCts.Token);
             if (_quitting || !string.Equals(channelId, _followedChannelId, StringComparison.Ordinal))
             {
                 return;
@@ -572,7 +666,11 @@ public partial class App : System.Windows.Application
             }
 
             AppLog.Info($"Channel {channelId} broadcast changed from {_followedVideoId ?? "(none)"} to {lookup.VideoId}.");
-            await NavigateCurrentAsync(justFoundVideoId: lookup.VideoId, justFoundChannelId: channelId);
+            await NavigateCurrentAsync(
+                justFoundVideoId: lookup.VideoId,
+                justFoundChannelId: channelId,
+                preparedLookup: lookup,
+                preparedChannelId: channelId);
         }
         catch (Exception ex)
         {
@@ -608,14 +706,20 @@ public partial class App : System.Windows.Application
             {
                 AppLog.Warn("Reloading stream after renderer exit without recreating WebView2.");
             }
-
-            // Keep the process-failure streak so a crash loop can hit the give-up cap.
-            await NavigateCurrentUnderLockAsync(force: true, resetFailureBudget: false);
         }
         finally
         {
             _navLock.Release();
         }
+
+        if (_quitting || _host is null)
+        {
+            return;
+        }
+
+        // Keep the process-failure streak so a crash loop can hit the give-up cap.
+        // The live lookup has to run outside this lock.
+        await NavigateCurrentAsync(force: true, resetFailureBudget: false);
     }
 
     private async Task ShowSetUrlDialogAsync()
@@ -923,6 +1027,7 @@ public partial class App : System.Windows.Application
         try
         {
             _catalogProbeCts?.Cancel();
+            _liveLookupCts.Cancel();
         }
         catch
         {
@@ -947,7 +1052,7 @@ public partial class App : System.Windows.Application
         try
         {
             // Hold the nav lock through teardown so no navigate resumes mid-dispose.
-            heldNavLock = await _navLock.WaitAsync(TimeSpan.FromSeconds(3));
+            heldNavLock = await _navLock.WaitAsync(QuitNavigationLockWait);
             if (!heldNavLock)
             {
                 AppLog.Warn("Nav lock not acquired before quit teardown; continuing anyway.");

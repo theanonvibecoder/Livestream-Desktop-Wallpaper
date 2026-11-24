@@ -1,6 +1,7 @@
 using System.Net.Http;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
+using App = ActiveWallpaperAppForLivestreams.App;
 
 namespace ActiveWallpaperAppForLivestreams.Tests;
 
@@ -231,6 +232,52 @@ public class YouTubeUrlHelperTests
         Assert.Null(YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, null, channel, other, "ngoZMdZ_jeA"));
         Assert.Null(YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, null, channel, channel, "live_stream"));
         Assert.Null(YouTubeUrlHelper.ChooseFollowedBroadcastVideoId(failed, null, channel, channel, null));
+    }
+
+    [Fact]
+    public void LiveLookup_IsPreparedBeforeTheNavigationLock()
+    {
+        const string channel = "UCtS1N_L0t-q04aAS642vT-A";
+        const string other = "UC8NnosPOvXnm0O1u5YnLQiw";
+        Assert.True(App.QuitNavigationLockWait < YouTubeUrlHelper.LiveLookupTimeout);
+        Assert.True(App.QuitNavigationLockWait >= TimeSpan.FromSeconds(1));
+
+        Assert.Equal(
+            channel,
+            YouTubeUrlHelper.ChannelIdForLiveLookup(
+                "https://www.youtube.com/@dustupstexas/live",
+                channel,
+                muted: true,
+                paused: false));
+        Assert.Equal(
+            channel,
+            YouTubeUrlHelper.ChannelIdForLiveLookup(
+                "https://www.youtube.com/embed/live_stream?channel=" + channel,
+                channelIdHint: null,
+                muted: true,
+                paused: false));
+        Assert.Null(YouTubeUrlHelper.ChannelIdForLiveLookup(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            channelIdHint: null,
+            muted: true,
+            paused: false));
+        Assert.Null(YouTubeUrlHelper.ChannelIdForLiveLookup(
+            "https://www.youtube.com/@dustupstexas/live",
+            channelIdHint: null,
+            muted: true,
+            paused: false));
+
+        Assert.True(YouTubeUrlHelper.CanUsePreparedLiveLookup(channel, channel, hasPrepared: true));
+        Assert.False(YouTubeUrlHelper.CanUsePreparedLiveLookup(channel, other, hasPrepared: true));
+        Assert.False(YouTubeUrlHelper.CanUsePreparedLiveLookup(channel, channel, hasPrepared: false));
+        Assert.False(YouTubeUrlHelper.CanUsePreparedLiveLookup(null, channel, hasPrepared: true));
+
+        const string dustups = "https://www.youtube.com/@dustupstexas/live";
+        const string wolves = "https://www.youtube.com/watch?v=deRE0lmDDu4";
+        Assert.False(YouTubeUrlHelper.IsStaleNavigationRequest(dustups, channel, dustups, channel));
+        Assert.False(YouTubeUrlHelper.IsStaleNavigationRequest(dustups, null, dustups, string.Empty));
+        Assert.True(YouTubeUrlHelper.IsStaleNavigationRequest(dustups, channel, wolves, channel));
+        Assert.True(YouTubeUrlHelper.IsStaleNavigationRequest(dustups, channel, dustups, other));
     }
 
     [Fact]

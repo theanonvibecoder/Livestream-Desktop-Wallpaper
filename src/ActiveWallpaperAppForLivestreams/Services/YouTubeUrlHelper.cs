@@ -195,6 +195,12 @@ public static partial class YouTubeUrlHelper
     /// <summary>How often a channel wallpaper checks whether a new broadcast has replaced the one on screen.</summary>
     internal static readonly TimeSpan LiveBroadcastRefreshInterval = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// The document fetch is longer than the quit wait for the navigation lock, so it has to finish
+    /// before that lock is taken.
+    /// </summary>
+    internal static readonly TimeSpan LiveLookupTimeout = TimeSpan.FromSeconds(8);
+
     /// <summary>A completed lookup with a null video id means the channel is not live. Completed false means the request failed.</summary>
     internal readonly record struct LiveBroadcastLookup(bool Completed, string? VideoId);
 
@@ -222,7 +228,7 @@ public static partial class YouTubeUrlHelper
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            timeout.CancelAfter(LiveLookupTimeout);
             var html = await LiveLookup.GetStringAsync(
                 "https://www.youtube.com/channel/" + channelId + "/live",
                 timeout.Token).ConfigureAwait(false);
@@ -276,6 +282,42 @@ public static partial class YouTubeUrlHelper
             && string.Equals(currentChannelId, justFoundChannelId, StringComparison.Ordinal);
         return sameChannel && IsPlayableVideoId(justFoundVideoId) ? justFoundVideoId : null;
     }
+
+    /// <summary>
+    /// Channel id a navigation would look up, or null when this URL is not a channel live embed.
+    /// This does not contact YouTube.
+    /// </summary>
+    internal static string? ChannelIdForLiveLookup(string? url, string? channelIdHint, bool muted, bool paused)
+    {
+        if (!TryResolve(url, muted, channelIdHint, out var target, out _, paused)
+            || !string.Equals(target.Kind, "channel-live-embed", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return ExtractEmbedChannelId(target.Url) ?? (IsValidChannelId(channelIdHint) ? channelIdHint : null);
+    }
+
+    /// <summary>
+    /// A lookup fetched before the navigation lock is usable only for the channel this navigation
+    /// is still resolving. A different channel must not reuse it.
+    /// </summary>
+    internal static bool CanUsePreparedLiveLookup(string? currentChannelId, string? preparedChannelId, bool hasPrepared) =>
+        hasPrepared
+        && !string.IsNullOrEmpty(currentChannelId)
+        && string.Equals(currentChannelId, preparedChannelId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The selection changed while the document fetch was in flight. Applying that result would
+    /// put the previous stream back on screen.
+    /// </summary>
+    internal static bool IsStaleNavigationRequest(
+        string? requestedUrl,
+        string? requestedHint,
+        string? urlNow,
+        string? hintNow) =>
+        !string.Equals(requestedUrl ?? string.Empty, urlNow ?? string.Empty, StringComparison.Ordinal)
+        || !string.Equals(requestedHint ?? string.Empty, hintNow ?? string.Empty, StringComparison.Ordinal);
 
     /// <summary>
     /// True when that catalog target is broadcasting now, false when the page loaded and it is not,
