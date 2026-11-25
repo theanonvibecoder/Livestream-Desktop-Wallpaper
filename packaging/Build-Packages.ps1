@@ -10,11 +10,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $proj = Join-Path $root "src\ActiveWallpaperAppForLivestreams\ActiveWallpaperAppForLivestreams.csproj"
 $artifacts = Join-Path $root "artifacts"
 $portableDir = Join-Path $artifacts "portable\win-x64"
-$portableZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.3-win-x64-portable.zip"
-$msiPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.3-win-x64.msi"
+$portableZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.4-win-x64-portable.zip"
+$msiPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.4-win-x64.msi"
 $msiProj = Join-Path $PSScriptRoot "msi\ActiveWallpaper.wixproj"
 $msixLayout = Join-Path $artifacts "msix-layout"
-$msixPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.3-sideload.msix"
+$msixPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.4-sideload.msix"
 $certsDir = Join-Path $PSScriptRoot "certs"
 $pfx = Join-Path $certsDir "ActiveWallpaper-Sideload.pfx"
 $cer = Join-Path $certsDir "ActiveWallpaper-Sideload.cer"
@@ -76,11 +76,11 @@ Write-Host "== Build MSI =="
 $publishArg = $packageDir.TrimEnd('\') + '\'
 dotnet build $msiProj -c $Configuration "-p:PublishDir=$publishArg" --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "WiX MSI build failed with exit $LASTEXITCODE" }
-$builtMsi = Get-ChildItem -Path (Join-Path $PSScriptRoot "msi") -Recurse -Filter "ActiveWallpaperAppForLivestreams-v0.0.2.3-win-x64.msi" |
+$builtMsi = Get-ChildItem -Path (Join-Path $PSScriptRoot "msi") -Recurse -Filter "ActiveWallpaperAppForLivestreams-v0.0.2.4-win-x64.msi" |
     Where-Object { $_.FullName -notmatch '\\obj\\' } |
     Sort-Object LastWriteTime -Descending |
     Select-Object -First 1
-if (-not $builtMsi) { throw "MSI build did not produce ActiveWallpaperAppForLivestreams-v0.0.2.3-win-x64.msi." }
+if (-not $builtMsi) { throw "MSI build did not produce ActiveWallpaperAppForLivestreams-v0.0.2.4-win-x64.msi." }
 if (Test-Path $msiPath) { Remove-Item $msiPath -Force }
 Copy-Item $builtMsi.FullName $msiPath -Force
 $signtool = Find-SdkTool "signtool.exe"
