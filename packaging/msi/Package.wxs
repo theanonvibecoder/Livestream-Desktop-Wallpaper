@@ -1,7 +1,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package
-      Name="Active Wallpaper App for Livestreams"
+      Name="Livestream Desktop Wallpaper"
       Manufacturer="The Active Wallpaper App For Livestreams authors"
       Version="0.0.1.5"
       UpgradeCode="6f2a9c4e-1b87-4d35-8e6a-0c4f7b2d91a3"
@@ -12,7 +12,7 @@
         Description="Family Friendly YouTube livestream desktop wallpaper for Windows."
         Manufacturer="The Active Wallpaper App For Livestreams authors" />
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Active Wallpaper is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Livestream Desktop Wallpaper is already installed." />
 
     <MediaTemplate EmbedCab="yes" />
 
@@ -31,8 +31,8 @@
 
     <Feature
         Id="Main"
-        Title="Active Wallpaper"
-        Description="Tray icon and livestream wallpaper."
+        Title="Livestream Desktop Wallpaper"
+        Description="Family Friendly livestream wallpaper."
         Level="1"
         AllowAbsent="no"
         AllowAdvertise="no">
@@ -58,8 +58,8 @@
       <Component Id="StartMenuShortcut" Guid="8b1e4f72-5c3a-4e19-a6d0-2f8c5b7e14d6">
         <Shortcut
             Id="StartMenuLink"
-            Name="Active Wallpaper App for Livestreams"
-            Description="YouTube livestream desktop wallpaper"
+            Name="Livestream Desktop Wallpaper"
+            Description="Family Friendly livestream wallpaper"
             Target="[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe"
             WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue
@@ -76,7 +76,7 @@
       <Component Id="StartupShortcut" Guid="3d9a6e15-7f42-4b08-9c31-e5a2d8f06b47">
         <Shortcut
             Id="StartupLink"
-            Name="Active Wallpaper App for Livestreams"
+            Name="Livestream Desktop Wallpaper"
             Description="Start the livestream wallpaper when you sign in to Windows"
             Target="[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe"
             WorkingDirectory="INSTALLFOLDER" />

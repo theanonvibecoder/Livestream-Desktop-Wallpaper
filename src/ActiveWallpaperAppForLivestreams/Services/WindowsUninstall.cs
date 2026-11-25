@@ -12,7 +12,10 @@ public static class WindowsUninstall
 {
     public const string SignalQuitArgument = "--signal-quit";
     public const string UninstallArgument = "--uninstall";
-    public const string ShortcutFileName = "Active Wallpaper App for Livestreams.lnk";
+    public const string ShortcutFileName = "Livestream Desktop Wallpaper.lnk";
+
+    /// <summary>Start menu and Startup shortcut left by builds that used the previous display name.</summary>
+    public const string LegacyShortcutFileName = "Active Wallpaper App for Livestreams.lnk";
     public const string ExeFileName = "ActiveWallpaperAppForLivestreams.exe";
 
     /// <summary>
@@ -62,10 +65,14 @@ public static class WindowsUninstall
 
     public static IReadOnlyList<string> PerUserShortcutPaths()
     {
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         return new[]
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), ShortcutFileName),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), ShortcutFileName),
+            Path.Combine(programs, ShortcutFileName),
+            Path.Combine(startup, ShortcutFileName),
+            Path.Combine(programs, LegacyShortcutFileName),
+            Path.Combine(startup, LegacyShortcutFileName),
         };
     }
 

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using ActiveWallpaperAppForLivestreams;
 using ActiveWallpaperAppForLivestreams.Services;
 using Microsoft.Win32;
 using Xunit;
@@ -33,6 +34,27 @@ public class WindowsUninstallTests
     public void ProductUninstall_MatchesOnlyTheUninstallSwitch(string arg, bool expected)
     {
         Assert.Equal(expected, WindowsUninstall.IsProductUninstall(new[] { arg }));
+    }
+
+    [Fact]
+    public void ShortcutPaths_IncludeTheCurrentNameAndThePreviousName()
+    {
+        var paths = WindowsUninstall.PerUserShortcutPaths();
+        Assert.Contains(paths, path => path.EndsWith(WindowsUninstall.ShortcutFileName, StringComparison.Ordinal));
+        Assert.Contains(paths, path => path.EndsWith(WindowsUninstall.LegacyShortcutFileName, StringComparison.Ordinal));
+        Assert.Equal("Livestream Desktop Wallpaper.lnk", WindowsUninstall.ShortcutFileName);
+    }
+
+    [Fact]
+    public void AboutCopy_NamesTheProductVersionAndLicense()
+    {
+        Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
+        Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
+        Assert.Equal("v0.0.1.5", AppVersion.Display);
+        Assert.Contains("Family Friendly", AppVersion.Summary, StringComparison.Ordinal);
+        Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
+        Assert.Contains("LICENSE", AppVersion.LicenseLine, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -51,6 +51,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? FirstAvailableRequested;
     public event EventHandler? UnavailableNoticeToggled;
     public event EventHandler? ReloadRequested;
+    public event EventHandler? AboutRequested;
     public event EventHandler? QuitRequested;
     public event EventHandler<CatalogStream>? CatalogStreamSelected;
     public event EventHandler? NoLiveStreamRequested;
@@ -116,7 +117,8 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_pauseItem);
         _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(CreateItem("Quit Active Wallpaper", () => QuitRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(CreateItem("About…", () => AboutRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Closed += (_, _) => QueueCatalogRebuild();
 
         ApplyMutePauseLabels();
@@ -145,7 +147,7 @@ public sealed class TrayIconService : IDisposable
 
         try
         {
-            _menu.AccessibleName = "Active Wallpaper menu";
+            _menu.AccessibleName = AppVersion.ProductName + " menu";
             _notifyIcon.Text = BuildTooltip();
         }
         catch
@@ -685,17 +687,26 @@ public sealed class TrayIconService : IDisposable
         return item;
     }
 
-    private string BuildTooltip()
+    private string BuildTooltip() =>
+        FormatTooltip(_noLiveStream, _statusText, _paused, _muted);
+
+    /// <summary>NotifyIcon tips are limited to 63 characters. The idle tip is written to fit.</summary>
+    internal static string FormatTooltip(bool noLiveStream, string statusText, bool paused, bool muted)
     {
-        var audio = _muted ? "muted" : "sound on";
-        if (_noLiveStream)
+        var audio = muted ? "muted" : "sound on";
+        var prefix = AppVersion.ProductName + " " + AppVersion.Display;
+        string tip;
+        if (noLiveStream)
         {
-            var idle = $"Active Wallpaper {AppVersion.Display} — no livestream ({audio})";
-            return idle.Length <= 63 ? idle : idle[..63];
+            tip = prefix + " — no livestream, " + audio;
+        }
+        else
+        {
+            var play = paused ? "paused" : "playing";
+            var name = string.IsNullOrWhiteSpace(statusText) ? "livestream" : statusText.Trim();
+            tip = prefix + " — " + name + " (" + play + ", " + audio + ")";
         }
 
-        var play = _paused ? "paused" : "playing";
-        var tip = $"Active Wallpaper {AppVersion.Display} — {_statusText} ({play}, {audio})";
         return tip.Length <= 63 ? tip : tip[..63];
     }
 

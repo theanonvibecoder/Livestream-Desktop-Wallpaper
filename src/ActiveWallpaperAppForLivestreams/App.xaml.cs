@@ -108,8 +108,8 @@ public partial class App : System.Windows.Application
                 try
                 {
                     System.Windows.MessageBox.Show(
-                        "Active Wallpaper is already running.\nUse the tray icon to control it, or Quit first.",
-                        "Active Wallpaper",
+                        AppVersion.ProductName + " is already running.\nUse the tray icon to control it, or Quit first.",
+                        AppVersion.ProductName,
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);
                 }
@@ -247,6 +247,7 @@ public partial class App : System.Windows.Application
             });
             _tray.UnavailableNoticeToggled += (_, _) => QueueUi(ToggleUnavailableNoticeAsync);
             _tray.ReloadRequested += (_, _) => QueueUi(ReloadAsync);
+            _tray.AboutRequested += (_, _) => QueueUi(ShowAboutDialog);
             _tray.QuitRequested += (_, _) => QueueUi(QuitAsync, isQuit: true);
 
             await NavigateCurrentAsync(force: true);
@@ -263,7 +264,7 @@ public partial class App : System.Windows.Application
                     ? string.Empty
                     : " Desktop icons stay clickable if attach fell back to a top-level window; use tray Quit if the desktop looks wrong.";
                 _tray.ShowInfo(
-                    "Active Wallpaper",
+                    AppVersion.ProductName,
                     $"Running from the tray. Playing {name} (muted). Click the tray icon for controls.{attachHint}");
             }
         }
@@ -273,7 +274,7 @@ public partial class App : System.Windows.Application
             try
             {
                 _tray?.ShowInfo(
-                    "Active Wallpaper",
+                    AppVersion.ProductName,
                     "Startup failed. Check %AppData%\\ActiveWallpaperAppForLivestreams\\app.log. WebView2 Runtime may be missing.");
             }
             catch
@@ -1375,6 +1376,36 @@ public partial class App : System.Windows.Application
         // Keep the process-failure streak so a crash loop can hit the give-up cap.
         // The live lookup has to run outside this lock.
         await NavigateCurrentAsync(force: true, resetFailureBudget: false);
+    }
+
+    private Task ShowAboutDialog()
+    {
+        if (_quitting)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (Interlocked.Exchange(ref _dialogOpen, 1) != 0)
+        {
+            AppLog.Info("Ignoring About — another dialog is already open.");
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            var dialog = new AboutDialog
+            {
+                ShowActivated = true
+            };
+            dialog.ShowDialog();
+            _host?.YieldFocusToDesktop();
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _dialogOpen, 0);
+        }
+
+        return Task.CompletedTask;
     }
 
     private async Task ShowSetUrlDialogAsync()

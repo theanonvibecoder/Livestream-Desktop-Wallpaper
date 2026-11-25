@@ -19,13 +19,13 @@
     <FileVersion>0.0.1.5</FileVersion>
     <InformationalVersion>v0.0.1.5</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Product>Active Wallpaper App for Livestreams</Product>
+    <Product>Livestream Desktop Wallpaper</Product>
     <Authors>Active Wallpaper contributors</Authors>
     <Company>The Active Wallpaper App For Livestreams authors</Company>
     <Copyright>Copyright 2026 The Active Wallpaper App For Livestreams authors</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl></PackageProjectUrl>
-    <Description>Family Friendly YouTube livestream desktop wallpaper for Windows (WPF + WebView2).</Description>
+    <Description>Family Friendly livestream wallpaper.</Description>
   </PropertyGroup>
 
   <ItemGroup>

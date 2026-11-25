@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using ActiveWallpaperAppForLivestreams;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
 
@@ -13,6 +14,22 @@ public class TrayMenuTextTests
     public void EscapeMenuText_DoublesAmpersands(string input, string expected)
     {
         Assert.Equal(expected, TrayIconService.EscapeMenuText(input));
+    }
+
+    [Fact]
+    public void Tooltip_UsesTheProductNameAndFitsTheTrayLimit()
+    {
+        var muted = TrayIconService.FormatTooltip(noLiveStream: true, "No livestream", paused: false, muted: true);
+        var sound = TrayIconService.FormatTooltip(noLiveStream: true, "No livestream", paused: false, muted: false);
+        Assert.StartsWith(AppVersion.ProductName + " " + AppVersion.Display, muted, StringComparison.Ordinal);
+        Assert.Contains("no livestream, muted", muted, StringComparison.Ordinal);
+        Assert.Contains("no livestream, sound on", sound, StringComparison.Ordinal);
+        Assert.True(muted.Length <= 63);
+        Assert.True(sound.Length <= 63);
+
+        var playing = TrayIconService.FormatTooltip(false, new string('A', 80), paused: false, muted: false);
+        Assert.Equal(63, playing.Length);
+        Assert.StartsWith(AppVersion.ProductName, playing, StringComparison.Ordinal);
     }
 
     [Theory]

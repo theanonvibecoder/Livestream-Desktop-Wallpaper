@@ -58,6 +58,7 @@ public partial class WallpaperHost : Window
     {
         ShowActivated = false;
         InitializeComponent();
+        Title = AppVersion.ProductName;
         ConfigureWebViewCreation(WebView);
         SourceInitialized += OnSourceInitialized;
     }

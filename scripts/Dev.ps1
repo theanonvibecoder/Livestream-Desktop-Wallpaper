@@ -1,4 +1,4 @@
-﻿# Developer CLI for Active Wallpaper App for Livestreams.
+﻿# Developer CLI for Livestream Desktop Wallpaper.
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoStartAtLogon
@@ -32,8 +32,10 @@ $portableExe = Join-Path $portableDir $exeName
 $processName = "ActiveWallpaperAppForLivestreams"
 $packageFamilyHint = "ActiveWallpaperAppForLivestreams"
 $startMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
-$startMenuShortcut = Join-Path $startMenuDir "Active Wallpaper App for Livestreams.lnk"
-$logonShortcut = Join-Path ([Environment]::GetFolderPath("Startup")) "Active Wallpaper App for Livestreams.lnk"
+$shortcutName = "Livestream Desktop Wallpaper.lnk"
+$legacyShortcutName = "Active Wallpaper App for Livestreams.lnk"
+$startMenuShortcut = Join-Path $startMenuDir $shortcutName
+$logonShortcut = Join-Path ([Environment]::GetFolderPath("Startup")) $shortcutName
 $settingsDir = Join-Path $env:APPDATA "ActiveWallpaperAppForLivestreams"
 $localAppDir = Join-Path $env:LOCALAPPDATA "ActiveWallpaperAppForLivestreams"
 
@@ -97,7 +99,7 @@ function Ensure-StartMenuShortcut {
     $shortcut = $wsh.CreateShortcut($startMenuShortcut)
     $shortcut.TargetPath = $portableExe
     $shortcut.WorkingDirectory = $portableDir
-    $shortcut.Description = "Active Wallpaper App for Livestreams (portable)"
+    $shortcut.Description = "Livestream Desktop Wallpaper"
     $shortcut.Save()
     Write-Host "Start menu shortcut: $startMenuShortcut"
 }
@@ -131,13 +133,26 @@ function Ensure-LogonShortcut {
 function Remove-LogonShortcut {
     param([string]$ShortcutPath = $logonShortcut)
 
-    if ([string]::IsNullOrWhiteSpace($ShortcutPath) -or -not (Test-Path -LiteralPath $ShortcutPath)) {
-        Write-Host "No sign-in shortcut to remove."
-        return
+    $paths = @($ShortcutPath)
+    $startupDir = Split-Path -Parent $ShortcutPath
+    if (-not [string]::IsNullOrWhiteSpace($startupDir)) {
+        $paths += (Join-Path $startupDir $legacyShortcutName)
     }
 
-    Remove-Item -LiteralPath $ShortcutPath -Force
-    Write-Host "Removed sign-in shortcut: $ShortcutPath"
+    $removed = $false
+    foreach ($path in ($paths | Select-Object -Unique)) {
+        if ([string]::IsNullOrWhiteSpace($path) -or -not (Test-Path -LiteralPath $path)) {
+            continue
+        }
+
+        Remove-Item -LiteralPath $path -Force
+        Write-Host "Removed sign-in shortcut: $path"
+        $removed = $true
+    }
+
+    if (-not $removed) {
+        Write-Host "No sign-in shortcut to remove."
+    }
 }
 
 function Start-AppIfNeeded {
@@ -275,7 +290,7 @@ function Register-WindowsUninstall {
 
     New-Item -Path $RegistryPath -Force | Out-Null
     $quoted = "`"$ExePath`" --uninstall"
-    Set-ItemProperty -Path $RegistryPath -Name DisplayName -Value "Active Wallpaper App for Livestreams"
+    Set-ItemProperty -Path $RegistryPath -Name DisplayName -Value "Livestream Desktop Wallpaper"
     Set-ItemProperty -Path $RegistryPath -Name DisplayVersion -Value $version
     Set-ItemProperty -Path $RegistryPath -Name Publisher -Value "The Active Wallpaper App For Livestreams authors"
     Set-ItemProperty -Path $RegistryPath -Name InstallLocation -Value $InstallDirectory
@@ -379,7 +394,7 @@ function Invoke-Test {
 
 function Show-Help {
     @"
-Active Wallpaper developer CLI
+Livestream Desktop Wallpaper developer CLI
 
   install     Publish portable bits if needed, ensure Start menu shortcut, start app (idempotent).
               Also puts a shortcut in the per-user Startup folder so the tray and wallpaper load

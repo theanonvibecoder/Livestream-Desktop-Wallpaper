@@ -1,10 +1,10 @@
-# Active Wallpaper App for Livestreams
+# Livestream Desktop Wallpaper
 
 **Version:** `v0.0.1.5` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
-Windows desktop wallpaper that plays a YouTube livestream **behind** your icons, controlled from the system tray.
+**Livestream Desktop Wallpaper** plays a Family Friendly YouTube livestream **behind** your icons, controlled from the system tray. It is free. The project folder and executable stay `ActiveWallpaperAppForLivestreams`. **About…** on the tray menu shows the name, version, and Apache License 2.0 pointer.
 
 **Stack:** .NET 8 · WPF · WebView2 · NotifyIcon tray · WorkerW / Progman HWND layering
 
@@ -92,7 +92,7 @@ Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `Activ
 
 ### Install the MSI
 
-The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line:
+The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line:
 
 ```powershell
 msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.5-win-x64.msi REMOVE=StartAtLogon
