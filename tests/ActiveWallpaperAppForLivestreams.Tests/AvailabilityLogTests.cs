@@ -29,7 +29,71 @@ public class AvailabilityLogTests
             id => log.TryGetValue(id, out var check) ? check : null,
             Now);
 
-        Assert.Equal(new[] { "recent", "never", "offline" }, due.Select(stream => stream.Id).ToArray());
+        Assert.Equal(new[] { "recent" }, due.Take(1).Select(stream => stream.Id).ToArray());
+        Assert.Equal(
+            new[] { "never", "offline" },
+            due.Skip(1).Select(stream => stream.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void DueStreams_ShufflesWithinPreviouslyLiveAndTheRest()
+    {
+        var liveA = Stream("live-a");
+        var liveB = Stream("live-b");
+        var liveC = Stream("live-c");
+        var restA = Stream("rest-a");
+        var restB = Stream("rest-b");
+        var fresh = Stream("fresh");
+        var log = new Dictionary<string, AvailabilityLog.Check>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["live-a"] = new("live-a", null, true, Now.AddMinutes(-30)),
+            ["live-b"] = new("live-b", null, true, Now.AddMinutes(-40)),
+            ["live-c"] = new("live-c", null, true, Now.AddMinutes(-16)),
+            ["rest-a"] = new("rest-a", null, false, Now.AddMinutes(-30)),
+            ["fresh"] = new("fresh", null, true, Now.AddMinutes(-2))
+        };
+        var streams = new[] { liveA, restA, liveB, restB, fresh, liveC };
+        var liveIds = new HashSet<string>(StringComparer.Ordinal) { "live-a", "live-b", "live-c" };
+
+        string OrderOf(int seed) =>
+            string.Join(
+                ",",
+                CatalogAvailability.OrderDueStreams(
+                    streams,
+                    id => log.TryGetValue(id, out var check) ? check : null,
+                    Now,
+                    new Random(seed)).Select(stream => stream.Id));
+
+        var first = OrderOf(1);
+        Assert.Equal(first, OrderOf(1));
+        var ids = first.Split(',');
+        Assert.Equal(5, ids.Length);
+        Assert.All(ids.Take(3), id => Assert.Contains(id, liveIds));
+        Assert.Equal(new[] { "rest-a", "rest-b" }, ids.Skip(3).OrderBy(id => id, StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain("fresh", ids, StringComparer.Ordinal);
+
+        var distinctLiveOrders = Enumerable.Range(1, 12)
+            .Select(seed => string.Join(",", OrderOf(seed).Split(',').Take(3)))
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        Assert.True(distinctLiveOrders > 1);
+    }
+
+    [Fact]
+    public void SweepSummary_CountsStreamsAndTheGapCadence()
+    {
+        Assert.Equal(TimeSpan.Zero, CatalogAvailability.ExpectedCheckDuration(0));
+        Assert.Equal(CatalogAvailability.ProbeGap, CatalogAvailability.ExpectedCheckDuration(1));
+        Assert.Equal(
+            TimeSpan.FromTicks(CatalogAvailability.ProbeGap.Ticks * 4),
+            CatalogAvailability.ExpectedCheckDuration(4));
+        Assert.Equal("No streams to check.", CatalogAvailability.FormatSweepSummary(0));
+        Assert.Equal(
+            "1 stream to check. About 2 seconds until finished.",
+            CatalogAvailability.FormatSweepSummary(1));
+        Assert.Equal(
+            "3 streams to check. About 6 seconds until finished.",
+            CatalogAvailability.FormatSweepSummary(3));
     }
 
     [Fact]

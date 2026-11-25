@@ -85,4 +85,18 @@ public class CheckProgressLogTests
             "Next check Tue at 6:40 PM.",
             CheckProgressLog.NextCheckMessage(TimeSpan.FromHours(24), now));
     }
+
+    [Fact]
+    public void SweepSummary_StaysAvailableToTheChecksWindow()
+    {
+        var log = new CheckProgressLog();
+        Assert.Equal(CheckProgressLog.IdleSweepSummary, log.SweepSummary);
+        var seen = new List<string>();
+        log.SubscribeSweepSummary(seen.Add);
+        log.SetSweepSummary("  4 streams to check. About 8 seconds until finished.  ");
+        Assert.Equal("4 streams to check. About 8 seconds until finished.", log.SweepSummary);
+        Assert.Equal(new[] { "4 streams to check. About 8 seconds until finished." }, seen);
+        log.SetSweepSummary("   ");
+        Assert.Single(seen);
+    }
 }

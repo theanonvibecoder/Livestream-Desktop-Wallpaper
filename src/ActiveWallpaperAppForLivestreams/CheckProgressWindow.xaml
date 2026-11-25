@@ -29,6 +29,14 @@
         <TextBlock x:Name="FrequencyText"
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"/>
+        <TextBlock Text="This check"
+                   FontWeight="SemiBold"
+                   Margin="0,10,0,4"
+                   Foreground="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"/>
+        <TextBlock x:Name="SweepText"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"
+                   AutomationProperties.Name="Streams to check and expected time"/>
       </StackPanel>
     </Border>
     <TextBox x:Name="LogBox"

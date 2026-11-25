@@ -68,16 +68,17 @@ internal static class CatalogAvailability
 
     /// <summary>
     /// Streams whose last completed check is still inside <see cref="RefreshInterval"/> are not due.
-    /// Due streams that were recently available come first. The caller still waits <see cref="ProbeGap"/>
-    /// between checks.
+    /// Due streams that were live on the last saved check come first. The other due streams follow.
+    /// Each of those groups is shuffled. The caller still waits <see cref="ProbeGap"/> between checks.
     /// </summary>
     internal static IReadOnlyList<CatalogStream> OrderDueStreams(
         IEnumerable<CatalogStream> streams,
         Func<string, AvailabilityLog.Check?> find,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Random? random = null)
     {
-        var due = new List<(CatalogStream Stream, int Group, DateTimeOffset CheckedAt, int Index)>();
-        var index = 0;
+        var previouslyLive = new List<CatalogStream>();
+        var rest = new List<CatalogStream>();
         foreach (var stream in streams)
         {
             if (string.IsNullOrWhiteSpace(stream.Id))
@@ -88,21 +89,60 @@ internal static class CatalogAvailability
             var check = find(stream.Id);
             if (check is { } saved && now - saved.CheckedAt < RefreshInterval)
             {
-                index++;
                 continue;
             }
 
-            var group = check is null ? 1 : check.Value.Available ? 0 : 2;
-            due.Add((stream, group, check?.CheckedAt ?? DateTimeOffset.MinValue, index));
-            index++;
+            if (check is { Available: true })
+            {
+                previouslyLive.Add(stream);
+            }
+            else
+            {
+                rest.Add(stream);
+            }
         }
 
-        return due
-            .OrderBy(row => row.Group)
-            .ThenBy(row => row.CheckedAt)
-            .ThenBy(row => row.Index)
-            .Select(row => row.Stream)
-            .ToList();
+        random ??= Random.Shared;
+        Shuffle(previouslyLive, random);
+        Shuffle(rest, random);
+        previouslyLive.AddRange(rest);
+        return previouslyLive;
+    }
+
+    /// <summary>
+    /// Scheduled wait for a sweep. Checks run <see cref="ProbeParallelism"/> at a time, and each one
+    /// waits <see cref="ProbeGap"/> before the sweep can finish. YouTube's reply time is extra.
+    /// </summary>
+    internal static TimeSpan ExpectedCheckDuration(int streamCount)
+    {
+        if (streamCount <= 0 || ProbeParallelism <= 0)
+        {
+            return TimeSpan.Zero;
+        }
+
+        var waves = (streamCount + ProbeParallelism - 1) / ProbeParallelism;
+        return TimeSpan.FromTicks(ProbeGap.Ticks * waves);
+    }
+
+    /// <summary>Count and gap-based finish time for the checks window.</summary>
+    internal static string FormatSweepSummary(int streamCount)
+    {
+        if (streamCount <= 0)
+        {
+            return "No streams to check.";
+        }
+
+        var count = streamCount == 1 ? "1 stream to check." : $"{streamCount} streams to check.";
+        return $"{count} About {FormatDuration(ExpectedCheckDuration(streamCount))} until finished.";
+    }
+
+    private static void Shuffle<T>(IList<T> items, Random random)
+    {
+        for (var i = items.Count - 1; i > 0; i--)
+        {
+            var j = random.Next(i + 1);
+            (items[i], items[j]) = (items[j], items[i]);
+        }
     }
 
     /// <summary>

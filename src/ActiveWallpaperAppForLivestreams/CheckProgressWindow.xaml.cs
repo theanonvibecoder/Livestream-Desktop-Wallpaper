@@ -21,6 +21,8 @@ public partial class CheckProgressWindow : Window
         Title = CheckProgressLog.WindowTitle;
         System.Windows.Automation.AutomationProperties.SetName(this, CheckProgressLog.WindowTitle);
         FrequencyText.Text = CatalogAvailability.FormatCheckFrequency();
+        SweepText.Text = _log.SweepSummary;
+        _log.SubscribeSweepSummary(OnSweepSummary);
 
         var lines = _log.Subscribe(OnLineAdded);
         if (lines.Length == 0)
@@ -155,6 +157,7 @@ public partial class CheckProgressWindow : Window
     {
         _closed = true;
         _log.Unsubscribe(OnLineAdded);
+        _log.UnsubscribeSweepSummary(OnSweepSummary);
         base.OnClosed(e);
     }
 
@@ -172,6 +175,32 @@ public partial class CheckProgressWindow : Window
         }
 
         AppendLine(line);
+    }
+
+    private void OnSweepSummary(string summary)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowSweepSummary(summary)));
+            return;
+        }
+
+        ShowSweepSummary(summary);
+    }
+
+    private void ShowSweepSummary(string summary)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        SweepText.Text = summary;
     }
 
     private void AppendLine(string line)

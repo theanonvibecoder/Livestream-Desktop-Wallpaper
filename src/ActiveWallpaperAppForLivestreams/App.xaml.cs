@@ -1159,15 +1159,18 @@ public partial class App : System.Windows.Application
             if (due.Count == 0)
             {
                 AppLog.Info("Catalog availability: no streams are due for a check.");
+                _checkProgress.SetSweepSummary(CatalogAvailability.FormatSweepSummary(0));
                 _checkProgress.Write("No streams are due for a check.");
                 FinishCatalogSweep(failed: false);
                 PublishAvailabilityMenu();
                 return;
             }
 
-            var recent = due.Count(stream => _availabilityLog.Find(stream.Id) is { Available: true });
-            AppLog.Info($"Catalog availability: checking {due.Count} due streams, {recent} recently available first.");
-            _checkProgress.Write($"Checking {due.Count} streams. {recent} recently live are first.");
+            var previouslyLive = due.Count(stream => _availabilityLog.Find(stream.Id) is { Available: true });
+            var summary = CatalogAvailability.FormatSweepSummary(due.Count);
+            AppLog.Info($"Catalog availability: {summary} {previouslyLive} previously live are first, in random order.");
+            _checkProgress.SetSweepSummary(summary);
+            _checkProgress.Write(summary);
             var token = _catalogProbeCts?.Token ?? CancellationToken.None;
             _catalogSweepRunning = true;
             PublishAvailabilityMenu();

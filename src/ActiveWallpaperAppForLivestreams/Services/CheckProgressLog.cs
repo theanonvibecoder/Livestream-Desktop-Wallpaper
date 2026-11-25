@@ -11,9 +11,13 @@ internal sealed class CheckProgressLog
 
     internal const int MaxLines = 300;
 
+    internal const string IdleSweepSummary = "No check is running.";
+
     private readonly object _gate = new();
     private readonly Queue<string> _lines = new();
+    private string _sweepSummary = IdleSweepSummary;
     private event Action<string>? LineAdded;
+    private event Action<string>? SweepSummaryChanged;
 
     internal void Write(string message)
     {
@@ -42,6 +46,58 @@ internal sealed class CheckProgressLog
         catch (Exception ex)
         {
             AppLog.Warn($"Could not show a livestream check line: {ex.Message}");
+        }
+    }
+
+    internal string SweepSummary
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _sweepSummary;
+            }
+        }
+    }
+
+    internal void SetSweepSummary(string summary)
+    {
+        if (string.IsNullOrWhiteSpace(summary))
+        {
+            return;
+        }
+
+        var text = summary.Trim();
+        Action<string>? changed;
+        lock (_gate)
+        {
+            _sweepSummary = text;
+            changed = SweepSummaryChanged;
+        }
+
+        try
+        {
+            changed?.Invoke(text);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not show the livestream check summary: {ex.Message}");
+        }
+    }
+
+    internal void SubscribeSweepSummary(Action<string> handler)
+    {
+        lock (_gate)
+        {
+            SweepSummaryChanged += handler;
+        }
+    }
+
+    internal void UnsubscribeSweepSummary(Action<string> handler)
+    {
+        lock (_gate)
+        {
+            SweepSummaryChanged -= handler;
         }
     }
 
