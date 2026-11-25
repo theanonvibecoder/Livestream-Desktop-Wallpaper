@@ -1073,7 +1073,7 @@ public partial class WallpaperHost : Window
                 }
 
                 ApplyOutputMute(muted);
-                AppLog.Info($"Navigating WebView2 to {destination}");
+                AppLog.Info($"Navigating WebView2 to {YouTubeUrlHelper.HostForLog(destination)}");
                 WebView.CoreWebView2.Navigate(destination);
                 started = true;
             }

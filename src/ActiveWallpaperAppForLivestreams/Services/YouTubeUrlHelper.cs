@@ -789,7 +789,7 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
-    /// Host only. A blocked redirect can carry a token in the query, and that must not land in the log.
+    /// Host only. A playback URL or a blocked redirect can carry a token in the query, and that must not land in the log.
     /// </summary>
     internal static string HostForLog(string? uriString)
     {

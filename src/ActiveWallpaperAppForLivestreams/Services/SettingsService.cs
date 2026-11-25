@@ -32,6 +32,25 @@ public sealed class SettingsService
 
     public string SettingsPath => _settingsPath;
 
+    /// <summary>One log field. A saved id must not break the line or add a second record.</summary>
+    internal static string StreamIdForLog(string? streamId)
+    {
+        if (string.IsNullOrWhiteSpace(streamId))
+        {
+            return "-";
+        }
+
+        var trimmed = streamId.Trim();
+        var buffer = new char[trimmed.Length];
+        for (var i = 0; i < trimmed.Length; i++)
+        {
+            var ch = trimmed[i];
+            buffer[i] = char.IsControl(ch) || ch is '\u2028' or '\u2029' ? ' ' : ch;
+        }
+
+        return new string(buffer);
+    }
+
     /// <summary>True when a non-empty settings.json was present at last Load.</summary>
     public bool HadPersistedSettings { get; private set; }
 
@@ -93,7 +112,7 @@ public sealed class SettingsService
                 settings.PinnedStreamIds ??= new List<string>();
 
                 AppLog.Info(
-                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, volume={settings.Volume}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, allScreens={settings.WallpaperAllScreens}, pins={settings.PinnedStreamIds.Count}, noLiveStream={settings.NoLiveStream}, stream={settings.SelectedStreamId ?? "-"}).");
+                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, volume={settings.Volume}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, allScreens={settings.WallpaperAllScreens}, pins={settings.PinnedStreamIds.Count}, noLiveStream={settings.NoLiveStream}, stream={StreamIdForLog(settings.SelectedStreamId)}).");
                 return settings;
             }
             catch (Exception ex)

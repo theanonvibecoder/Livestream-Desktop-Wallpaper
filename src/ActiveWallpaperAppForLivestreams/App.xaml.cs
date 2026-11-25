@@ -814,7 +814,7 @@ public partial class App : System.Windows.Application
 
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(target.Url))
         {
-            AppLog.Error($"Resolved target failed WebView allowlist: {target.Url}");
+            AppLog.Error($"Resolved target failed WebView allowlist: {YouTubeUrlHelper.HostForLog(target.Url)}");
             return;
         }
 

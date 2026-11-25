@@ -148,7 +148,54 @@ public static class WindowsUninstall
             return false;
         }
 
-        return File.Exists(Path.Combine(full, ExeFileName));
+        if (!File.Exists(Path.Combine(full, ExeFileName)))
+        {
+            return false;
+        }
+
+        // rmdir /s follows a directory junction and deletes the target. Leave the folder in place.
+        return !ContainsDirectoryReparsePoint(full);
+    }
+
+    internal static bool ContainsDirectoryReparsePoint(string directory)
+    {
+        var pending = new Stack<string>();
+        pending.Push(directory);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            IEnumerable<string> children;
+            try
+            {
+                children = Directory.EnumerateDirectories(current);
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+
+            foreach (var child in children)
+            {
+                FileAttributes attributes;
+                try
+                {
+                    attributes = File.GetAttributes(child);
+                }
+                catch (Exception)
+                {
+                    return true;
+                }
+
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+
+                pending.Push(child);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Cmd metacharacters stay out of the delayed rmdir script, including inside quotes.</summary>

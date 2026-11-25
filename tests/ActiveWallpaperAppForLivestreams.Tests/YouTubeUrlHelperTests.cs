@@ -183,6 +183,10 @@ public class YouTubeUrlHelperTests
             "https://wallpaper.invalid/player.html",
             childFrame: true));
         Assert.Equal("rr3---sn.googlevideo.com", YouTubeUrlHelper.HostForLog(media));
+        Assert.DoesNotContain("secret", YouTubeUrlHelper.HostForLog(media), StringComparison.Ordinal);
+        Assert.Equal(
+            "www.youtube.com",
+            YouTubeUrlHelper.HostForLog("https://www.youtube.com/@example/live?si=secret-token"));
         Assert.Equal("javascript", YouTubeUrlHelper.HostForLog("javascript:alert(1)"));
         Assert.True(YouTubeUrlHelper.IsTrustedYouTubeDocumentUri(
             new Uri("https://www.youtube.com/channel/UCuH95ifiMkXSCEj5TEdc_Cw/live")));
@@ -475,5 +479,44 @@ public class YouTubeUrlHelperTests
         Assert.NotEqual(
             YouTubeUrlHelper.CanonicalStreamKey("https://youtu.be/" + id),
             YouTubeUrlHelper.CanonicalStreamKey("https://youtu.be/" + id.ToLowerInvariant()));
+    }
+
+    [Fact]
+    public void NavigationLogs_RecordTheHostAndLeaveTheQueryOut()
+    {
+        var repo = FindRepoRoot();
+        var host = File.ReadAllText(Path.Combine(
+            repo, "src", "ActiveWallpaperAppForLivestreams", "WallpaperHost.xaml.cs"));
+        var app = File.ReadAllText(Path.Combine(
+            repo, "src", "ActiveWallpaperAppForLivestreams", "App.xaml.cs"));
+        Assert.Contains(
+            "Navigating WebView2 to {YouTubeUrlHelper.HostForLog(destination)}",
+            host,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Resolved target failed WebView allowlist: {YouTubeUrlHelper.HostForLog(target.Url)}",
+            app,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Navigating WebView2 to {destination}", host, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "Resolved target failed WebView allowlist: {target.Url}",
+            app,
+            StringComparison.Ordinal);
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "src", "ActiveWallpaperAppForLivestreams", "App.xaml.cs")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException("Repo root not found from " + AppContext.BaseDirectory);
     }
 }

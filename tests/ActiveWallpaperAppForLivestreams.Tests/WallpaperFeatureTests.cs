@@ -157,6 +157,18 @@ public class WallpaperFeatureTests
         Assert.False(DonationLinks.TryNormalize("https://localhost/donate", out _));
         Assert.False(DonationLinks.TryNormalize("https://127.0.0.1/donate", out _));
         Assert.False(DonationLinks.TryNormalize("https://[::1]/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://2130706433/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://0/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://0.0.0.0/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://10.1.2.3/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://192.168.0.1/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://172.16.0.1/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://169.254.169.254/latest/", out _));
+        Assert.False(DonationLinks.TryNormalize("https://[fc00::1]/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://[fe80::1]/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://[::ffff:10.0.0.1]/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://example.com%5C@evil.com/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://wolf.org/foo\\bar", out _));
         Assert.False(DonationLinks.TryNormalize("https://wolf.org/a b", out var spaced));
         Assert.Equal(string.Empty, spaced);
         Assert.False(DonationLinks.TryNormalize("/donate", out _));

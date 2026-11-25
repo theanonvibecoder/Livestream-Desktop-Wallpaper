@@ -105,14 +105,71 @@ public class WindowsUninstallTests
         Directory.CreateDirectory(dir);
         var exe = Path.Combine(dir, WindowsUninstall.ExeFileName);
         File.WriteAllText(exe, "not executed");
+        Directory.CreateDirectory(Path.Combine(dir, "nested"));
         try
         {
             Assert.True(WindowsUninstall.CanDeleteInstallDirectory(dir));
+            Assert.False(WindowsUninstall.ContainsDirectoryReparsePoint(dir));
             Assert.Contains("rmdir /s /q \"" + Path.GetFullPath(dir) + "\"", WindowsUninstall.BuildDeletionScript(dir), StringComparison.Ordinal);
         }
         finally
         {
             Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CanDeleteInstallDirectory_RefusesADirectoryJunctionInsideTheFolder()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aw-uninst-junc-" + Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(Path.GetTempPath(), "aw-uninst-junc-target-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        Directory.CreateDirectory(target);
+        var exe = Path.Combine(dir, WindowsUninstall.ExeFileName);
+        File.WriteAllText(exe, "not executed");
+        File.WriteAllText(Path.Combine(target, "keep.txt"), "keep");
+        var link = Path.Combine(dir, "link");
+        var created = false;
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("/c");
+            start.ArgumentList.Add("mklink");
+            start.ArgumentList.Add("/J");
+            start.ArgumentList.Add(link);
+            start.ArgumentList.Add(target);
+            using var mk = System.Diagnostics.Process.Start(start);
+            Assert.NotNull(mk);
+            Assert.True(mk.WaitForExit(15000));
+            created = mk.ExitCode == 0
+                && Directory.Exists(link)
+                && (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0;
+            Assert.True(created);
+            Assert.True(WindowsUninstall.ContainsDirectoryReparsePoint(dir));
+            Assert.False(WindowsUninstall.CanDeleteInstallDirectory(dir));
+            Assert.True(File.Exists(Path.Combine(target, "keep.txt")));
+        }
+        finally
+        {
+            if (created && Directory.Exists(link))
+            {
+                Directory.Delete(link);
+            }
+
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+
+            if (Directory.Exists(target))
+            {
+                Directory.Delete(target, recursive: true);
+            }
         }
     }
 

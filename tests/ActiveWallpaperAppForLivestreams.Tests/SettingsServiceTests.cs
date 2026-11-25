@@ -6,6 +6,18 @@ namespace ActiveWallpaperAppForLivestreams.Tests;
 public class SettingsServiceTests
 {
     [Fact]
+    public void StreamIdForLog_KeepsTheIdOnOneLine()
+    {
+        Assert.Equal("-", SettingsService.StreamIdForLog(null));
+        Assert.Equal("-", SettingsService.StreamIdForLog("  "));
+        Assert.Equal("dustups-texas", SettingsService.StreamIdForLog(" dustups-texas "));
+        var forged = SettingsService.StreamIdForLog("dustups-texas\r\nERROR forged");
+        Assert.DoesNotContain("\n", forged, StringComparison.Ordinal);
+        Assert.DoesNotContain("\r", forged, StringComparison.Ordinal);
+        Assert.Equal("dustups-texas  ERROR forged", forged);
+    }
+
+    [Fact]
     public void Load_UnreadableFile_IsMovedAsideBeforeDefaults()
     {
         var dir = Path.Combine(Path.GetTempPath(), "aw-settings-" + Guid.NewGuid().ToString("N"));
