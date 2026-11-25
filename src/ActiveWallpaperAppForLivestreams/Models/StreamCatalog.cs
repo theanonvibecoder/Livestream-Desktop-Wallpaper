@@ -36,6 +36,12 @@ public sealed class CatalogStream
     public string? Notes { get; set; }
 
     /// <summary>
+    /// IANA time zone of the camera site, such as <c>America/Chicago</c>.
+    /// Empty when the channel covers more than one zone or the site is not known.
+    /// </summary>
+    public string? TimeZone { get; set; }
+
+    /// <summary>
     /// Optional https donation page for this project. Empty when the project has no public donation page
     /// we could verify. The tray shows it only while this stream is playing.
     /// </summary>

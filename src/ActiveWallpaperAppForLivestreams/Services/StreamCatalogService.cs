@@ -152,6 +152,20 @@ public sealed class StreamCatalogService
                     stream.DonationUrl = donationUrl;
                 }
 
+                if (StreamDaylight.NormalizeZone(stream.TimeZone) is { } timeZone)
+                {
+                    stream.TimeZone = timeZone;
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(stream.TimeZone))
+                    {
+                        AppLog.Warn($"Dropping unknown time zone for '{stream.Id}'.");
+                    }
+
+                    stream.TimeZone = null;
+                }
+
                 streams.Add(stream);
             }
 

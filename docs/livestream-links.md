@@ -76,6 +76,8 @@ Default stream: Dust Ups Texas.
 
 ## Donation pages
 
+`timeZone` on a stream is optional. It is an IANA zone for that camera site, such as `America/Chicago`. When it is set, the tray row tooltip, **Browse catalog…**, and the checks log name the zone and estimate daytime there (about 7:00 a.m. to 7:00 p.m. at the site) in your local time. A channel that covers more than one zone, or a site that is not known, has no `timeZone` and shows no estimate. An id Windows cannot resolve is dropped and the stream stays in the catalog.
+
 `donationUrl` on a stream is optional. The tray shows **Donate to …** only while that stream is playing, and only for an https link stored here on the default port. That row is bold and colored so it stands out, including in High Contrast, and it does not animate. A link with a user name, a password, another port, a loopback host, a local, private, or link-local address, or a space in the address is dropped. These are the project's own public pages, checked before they were added. Streams with no line below have no donation item.
 
 - Dust Ups Texas — https://teamdustups.com/contribute

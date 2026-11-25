@@ -109,6 +109,48 @@ public class StreamCatalogSanitizeTests
     }
 
     [Fact]
+    public void Sanitize_DropsAnUnknownTimeZoneAndKeepsTheStream()
+    {
+        var raw = new StreamCatalogDocument
+        {
+            DefaultStreamId = "a",
+            Categories =
+            {
+                new StreamCategory
+                {
+                    Id = "habitat",
+                    Name = "Habitat",
+                    FamilyFriendly = true,
+                    Streams =
+                    {
+                        new CatalogStream
+                        {
+                            Id = "a",
+                            Name = "A",
+                            Url = ValidLiveUrl,
+                            ChannelId = ValidChannelId,
+                            TimeZone = "Not/AZone"
+                        },
+                        new CatalogStream
+                        {
+                            Id = "b",
+                            Name = "B",
+                            Url = "https://www.youtube.com/@explore/live",
+                            ChannelId = "UC-zurjw5Z2hYYtBR1cO4FHA",
+                            TimeZone = "  America/Chicago  "
+                        }
+                    }
+                }
+            }
+        };
+
+        var sanitized = StreamCatalogService.Sanitize(raw);
+        Assert.Null(sanitized.Categories[0].Streams[0].TimeZone);
+        Assert.Equal("a", sanitized.Categories[0].Streams[0].Id);
+        Assert.Equal("America/Chicago", sanitized.Categories[0].Streams[1].TimeZone);
+    }
+
+    [Fact]
     public void Sanitize_EmptyAfterFilter_UsesFallback()
     {
         var raw = new StreamCatalogDocument

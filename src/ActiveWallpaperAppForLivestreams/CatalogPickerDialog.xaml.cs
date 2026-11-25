@@ -257,9 +257,7 @@ public partial class CatalogPickerDialog : Window
         {
             SelectedStream = stream;
             SelectedNoLiveStream = false;
-            NotesText.Text = string.IsNullOrWhiteSpace(stream.Notes)
-                ? stream.Url
-                : $"{stream.Notes}\n{stream.Url}";
+            NotesText.Text = CatalogMenuLayout.BrowseNotes(stream);
             OkButton.IsEnabled = true;
             UpdatePinButton();
         }

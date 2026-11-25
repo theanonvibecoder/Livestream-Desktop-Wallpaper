@@ -470,6 +470,22 @@ internal static class CatalogMenuLayout
         return label;
     }
 
+    /// <summary>Notes plus a daytime line when the catalog names one time zone.</summary>
+    internal static string ToolTipBody(CatalogStream stream, DateTimeOffset? now = null, TimeZoneInfo? userZone = null)
+    {
+        var notes = string.IsNullOrWhiteSpace(stream.Notes) ? stream.Url : stream.Notes!;
+        var daylight = StreamDaylight.TryDescribe(stream.TimeZone, now ?? DateTimeOffset.Now, userZone);
+        return daylight is null ? notes : notes + "\n" + daylight;
+    }
+
+    /// <summary>Browse-catalog text: notes, the address, and daytime when the zone is known.</summary>
+    internal static string BrowseNotes(CatalogStream stream, DateTimeOffset? now = null, TimeZoneInfo? userZone = null)
+    {
+        var body = string.IsNullOrWhiteSpace(stream.Notes) ? stream.Url : stream.Notes + "\n" + stream.Url;
+        var daylight = StreamDaylight.TryDescribe(stream.TimeZone, now ?? DateTimeOffset.Now, userZone);
+        return daylight is null ? body : body + "\n" + daylight;
+    }
+
     private static Row RowFor(
         CatalogStream stream,
         string? selectedStreamId,
@@ -485,7 +501,7 @@ internal static class CatalogMenuLayout
         }
 
         var recorded = stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal);
-        var notes = string.IsNullOrWhiteSpace(stream.Notes) ? stream.Url : stream.Notes!;
+        var notes = ToolTipBody(stream);
         var pinNote = recorded
             ? string.Empty
             : pinned ? " Right-click to unpin." : " Right-click to pin.";

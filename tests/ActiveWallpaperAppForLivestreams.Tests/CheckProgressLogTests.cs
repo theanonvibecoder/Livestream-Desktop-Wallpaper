@@ -23,6 +23,16 @@ public class CheckProgressLogTests
     }
 
     [Fact]
+    public void FormatResult_AppendsDaytimeWhenTheZoneIsKnown()
+    {
+        const string daylight = "Central Time (US & Canada), UTC-6. Daytime there is about 5:00 AM–5:00 PM your time.";
+        Assert.Equal(
+            "Wolf — live " + daylight,
+            CheckProgressLog.FormatResult("Wolf", true, daylight));
+        Assert.Equal("Wolf — not live", CheckProgressLog.FormatResult("Wolf", false, "  "));
+    }
+
+    [Fact]
     public void Write_KeepsTheNewestLinesInOrder()
     {
         var log = new CheckProgressLog();

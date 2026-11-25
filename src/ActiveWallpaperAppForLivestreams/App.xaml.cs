@@ -1228,9 +1228,15 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private static string FormatCheckResult(string? name, bool? available, string? timeZone) =>
+        CheckProgressLog.FormatResult(
+            name,
+            available,
+            StreamDaylight.TryDescribe(timeZone, DateTimeOffset.Now));
+
     private void RecordProbeResult(CatalogStream stream, bool available)
     {
-        _checkProgress.Write(CheckProgressLog.FormatResult(stream.Name, available));
+        _checkProgress.Write(FormatCheckResult(stream.Name, available, stream.TimeZone));
         if (_availabilityLog is null)
         {
             return;
@@ -1259,7 +1265,7 @@ public partial class App : System.Windows.Application
 
     private void ReportUnchecked(CatalogStream stream)
     {
-        _checkProgress.Write(CheckProgressLog.FormatResult(stream.Name, null));
+        _checkProgress.Write(FormatCheckResult(stream.Name, null, stream.TimeZone));
     }
 
     private void RememberChannelCheck(string channelId, string? liveVideoId)
@@ -1295,7 +1301,9 @@ public partial class App : System.Windows.Application
             }
 
             changed = true;
-            _checkProgress.Write(CheckProgressLog.FormatResult(update.Name, update.Available));
+            var zone = catalog.FirstOrDefault(stream =>
+                string.Equals(stream.Id, update.StreamId, StringComparison.OrdinalIgnoreCase))?.TimeZone;
+            _checkProgress.Write(FormatCheckResult(update.Name, update.Available, zone));
         }
 
         // A repeated live answer still refreshes CheckedAt. The menu drops a check older than

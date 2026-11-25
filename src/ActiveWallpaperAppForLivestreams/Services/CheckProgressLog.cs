@@ -129,15 +129,16 @@ internal sealed class CheckProgressLog
         }
     }
 
-    internal static string FormatResult(string? name, bool? available)
+    internal static string FormatResult(string? name, bool? available, string? daylight = null)
     {
         var label = string.IsNullOrWhiteSpace(name) ? "Stream" : name.Trim();
-        return available switch
+        var outcome = available switch
         {
             true => label + " — live",
             false => label + " — not live",
             _ => label + " — could not check"
         };
+        return string.IsNullOrWhiteSpace(daylight) ? outcome : outcome + " " + daylight.Trim();
     }
 
     internal static string NextCheckMessage(TimeSpan delay, DateTime localNow)
