@@ -27,7 +27,7 @@ public partial class CatalogPickerDialog : Window
     {
         InitializeComponent();
 
-        var any = true;
+        var any = false;
         var none = CatalogMenuLayout.NoLiveStreamRow(noLiveStream);
         CatalogTree.Items.Add(new TreeViewItem
         {
@@ -56,6 +56,17 @@ public partial class CatalogPickerDialog : Window
                 IsEnabled = false,
                 Focusable = false
             });
+        }
+
+        if (noLiveStream)
+        {
+            // The tree may not raise selection until it is shown. OK has to work immediately.
+            SelectedNoLiveStream = true;
+            NotesText.Text = CatalogMenuLayout.NoLiveStreamToolTip;
+            OkButton.IsEnabled = true;
+        }
+        else if (!any)
+        {
             NotesText.Text = EmptyCatalogMessage;
             OkButton.IsEnabled = false;
         }

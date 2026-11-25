@@ -194,6 +194,53 @@ internal static class CatalogAvailability
         return true;
     }
 
+    /// <summary>
+    /// True when two menu maps would draw the same dots and the same Live now rows.
+    /// A null map is the same as another null map. An empty map is a finished check with no answers.
+    /// </summary>
+    internal static bool SameMenuAvailability(
+        IReadOnlyDictionary<string, bool>? left,
+        IReadOnlyDictionary<string, bool>? right)
+    {
+        if (left is null || right is null)
+        {
+            return left is null && right is null;
+        }
+
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        foreach (var pair in left)
+        {
+            if (!right.TryGetValue(pair.Key, out var value) || value != pair.Value)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool MenuShowsALiveStream(IReadOnlyDictionary<string, bool>? availability)
+    {
+        if (availability is null)
+        {
+            return false;
+        }
+
+        foreach (var pair in availability)
+        {
+            if (pair.Value)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal readonly record struct ChannelCheckUpdate(string StreamId, string Name, string? ChannelId, bool Available);
 
     /// <summary>

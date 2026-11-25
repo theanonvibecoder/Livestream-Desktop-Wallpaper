@@ -42,6 +42,8 @@ public partial class App : System.Windows.Application
     private readonly CancellationTokenSource _liveLookupCts = new();
     private int _catalogProbeBusy;
     private bool _catalogSweepRunning;
+    private bool _availabilityMenuBuilt;
+    private bool _menuBuiltDuringSweep;
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
     private AvailabilityLog? _availabilityLog;
     private RecordedBroadcastLog? _recordedLog;
@@ -668,6 +670,12 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (_settings.NoLiveStream)
+        {
+            await NavigateBlankUnderLockAsync(force: true);
+            return;
+        }
+
         var url = NavigationRequestUrl(_settings.LastUrl);
 
         if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error, _settings.Paused))
@@ -812,12 +820,14 @@ public partial class App : System.Windows.Application
 
     private void RebuildCatalogMenu()
     {
-        if (_catalogService is null)
+        if (_catalogService is null || _tray is null)
         {
             return;
         }
 
-        _tray?.RebuildCatalogMenu(
+        _availabilityMenuBuilt = true;
+        _menuBuiltDuringSweep = _catalogSweepRunning;
+        _tray.RebuildCatalogMenu(
             _catalogService.FamilyFriendlyCategories,
             _settings.SelectedStreamId,
             _streamAvailability,
@@ -1217,15 +1227,23 @@ public partial class App : System.Windows.Application
         }
 
         var menu = CatalogAvailability.MenuAvailability(CatalogStreams(), _availabilityLog.Find, DateTimeOffset.UtcNow);
-        if (menu is null && probeLearnedNothing)
+        IReadOnlyDictionary<string, bool>? next = menu is null && probeLearnedNothing
+            ? new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+            : menu;
+
+        // Rebuilding the tray menu walks every category. Skip that when the dots, Live now rows,
+        // and the checking placeholder would look the same. A sweep that already shows a live
+        // stream does not need a second rebuild just because the sweep started or finished.
+        var mapUnchanged = CatalogAvailability.SameMenuAvailability(_streamAvailability, next);
+        var sweepUnchanged = _menuBuiltDuringSweep == _catalogSweepRunning;
+        if (_availabilityMenuBuilt
+            && mapUnchanged
+            && (sweepUnchanged || CatalogAvailability.MenuShowsALiveStream(next)))
         {
-            _streamAvailability = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        }
-        else
-        {
-            _streamAvailability = menu;
+            return;
         }
 
+        _streamAvailability = next;
         RebuildCatalogMenu();
     }
 

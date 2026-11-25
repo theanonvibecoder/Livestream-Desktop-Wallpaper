@@ -95,6 +95,29 @@ public class AvailabilityLogTests
     }
 
     [Fact]
+    public void SameMenuAvailability_MatchesKeysAndValues()
+    {
+        var left = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["live"] = true,
+            ["off"] = false
+        };
+        var copy = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["off"] = false,
+            ["live"] = true
+        };
+
+        Assert.True(CatalogAvailability.SameMenuAvailability(left, copy));
+        Assert.True(CatalogAvailability.SameMenuAvailability(null, null));
+        Assert.False(CatalogAvailability.SameMenuAvailability(null, left));
+        Assert.False(CatalogAvailability.SameMenuAvailability(left, new Dictionary<string, bool> { ["live"] = false }));
+        Assert.False(CatalogAvailability.MenuShowsALiveStream(null));
+        Assert.False(CatalogAvailability.MenuShowsALiveStream(new Dictionary<string, bool> { ["off"] = false }));
+        Assert.True(CatalogAvailability.MenuShowsALiveStream(left));
+    }
+
+    [Fact]
     public void ChannelLookup_ClearsPinnedSiblingWhenNothingIsOnAir()
     {
         var north = Pinned("international-wolf-center-north", "deRE0lmDDu4", WolfChannel);
