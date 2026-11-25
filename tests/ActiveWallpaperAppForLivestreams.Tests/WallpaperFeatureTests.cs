@@ -1,0 +1,245 @@
+using ActiveWallpaperAppForLivestreams.Models;
+using ActiveWallpaperAppForLivestreams.Services;
+using Xunit;
+
+namespace ActiveWallpaperAppForLivestreams.Tests;
+
+public class WallpaperFeatureTests
+{
+    private static WallpaperScreen Screen(string name, int left, int top, int width, int height, bool primary) =>
+        new(name, left, top, width, height, primary);
+
+    private static IReadOnlyList<WallpaperScreen> TwoScreens() => new[]
+    {
+        Screen(@"\\.\DISPLAY1", 0, 0, 1920, 1080, primary: true),
+        Screen(@"\\.\DISPLAY2", 1920, 0, 1920, 1080, primary: false)
+    };
+
+    [Fact]
+    public void Screens_DefaultToThePrimary_AndAllScreensSpansBoth()
+    {
+        var connected = TwoScreens();
+        var primary = WallpaperScreens.Resolve(connected, WallpaperChoice.PrimaryOnly);
+        var only = Assert.Single(primary);
+        Assert.True(only.Primary);
+
+        var all = WallpaperScreens.Resolve(connected, new WallpaperChoice(true, Array.Empty<string>()));
+        Assert.Equal(2, all.Count);
+        var span = WallpaperScreens.Union(all);
+        Assert.Equal(0, span.Left);
+        Assert.Equal(0, span.Top);
+        Assert.Equal(3840, span.Width);
+        Assert.Equal(1080, span.Height);
+    }
+
+    [Fact]
+    public void Screens_SkipAMissingDevice_AndClipTheGapBetweenChosenScreens()
+    {
+        var connected = new[]
+        {
+            Screen(@"\\.\DISPLAY1", 0, 0, 100, 100, primary: true),
+            Screen(@"\\.\DISPLAY2", 300, 0, 100, 100, primary: false)
+        };
+
+        var missing = WallpaperScreens.Resolve(
+            connected,
+            WallpaperScreens.FromSettings(allScreens: false, new[] { @"\\.\DISPLAY9" }));
+        Assert.Equal(@"\\.\DISPLAY1", Assert.Single(missing).DeviceName);
+
+        var both = WallpaperScreens.Resolve(
+            connected,
+            WallpaperScreens.FromSettings(allScreens: false, new[] { @"\\.\DISPLAY2", @"\\.\DISPLAY1" }));
+        var rects = WallpaperScreens.RegionRects(both);
+        Assert.Equal(2, rects.Count);
+        Assert.Contains(rects, rect => rect.X == 0 && rect.Width == 100);
+        Assert.Contains(rects, rect => rect.X == 300 && rect.Width == 100);
+        Assert.DoesNotContain(rects, rect => rect.X == 100);
+    }
+
+    [Fact]
+    public void Screens_ToggleKeepsOneScreen_AndTreatsEveryScreenAsAll()
+    {
+        var connected = TwoScreens();
+        var all = WallpaperScreens.Toggle(connected, WallpaperChoice.PrimaryOnly, deviceName: null, toggleAll: true);
+        Assert.True(all.AllScreens);
+
+        var back = WallpaperScreens.Toggle(connected, all, deviceName: null, toggleAll: true);
+        Assert.False(back.AllScreens);
+        Assert.Empty(back.DeviceNames);
+
+        var added = WallpaperScreens.Toggle(
+            connected,
+            WallpaperChoice.PrimaryOnly,
+            @"\\.\DISPLAY2",
+            toggleAll: false);
+        Assert.True(added.AllScreens);
+
+        var oneLeft = WallpaperScreens.Toggle(
+            connected,
+            new WallpaperChoice(false, new[] { @"\\.\DISPLAY2" }),
+            @"\\.\DISPLAY2",
+            toggleAll: false);
+        Assert.Equal(@"\\.\DISPLAY2", Assert.Single(oneLeft.DeviceNames));
+    }
+
+    [Fact]
+    public void Pins_StayAboveLiveNow_AndCapAtEight()
+    {
+        var category = new StreamCategory
+        {
+            Name = "Habitat",
+            FamilyFriendly = true,
+            Streams =
+            {
+                Stream("a", "A"),
+                Stream("b", "B"),
+                Stream("c", "C")
+            }
+        };
+        var categories = new[] { category };
+        var pinned = CatalogMenuLayout.TogglePin(null, "b", categories);
+        pinned = CatalogMenuLayout.TogglePin(pinned, "a", categories);
+        Assert.Equal(new[] { "a", "b" }, pinned);
+
+        var folders = CatalogMenuLayout.Build(categories, selectedStreamId: null, availability: null, pinnedStreamIds: pinned);
+        Assert.Equal(CatalogMenuLayout.PinnedFolderName, folders[0].Name);
+        Assert.Equal(CatalogMenuLayout.LiveNowFolderName, folders[1].Name);
+        Assert.Equal("a", folders[0].Rows[0].Stream?.Id);
+        Assert.StartsWith(CatalogMenuLayout.PinMark, folders[0].Rows[0].Label);
+        Assert.Contains("Right-click to unpin", folders[0].Rows[0].ToolTip, StringComparison.Ordinal);
+
+        var many = Enumerable.Range(0, 10).Select(index => "s" + index).ToList();
+        var wide = new StreamCategory
+        {
+            Name = "Wide",
+            FamilyFriendly = true,
+            Streams = many.Select(id => Stream(id, id)).ToList()
+        };
+        var capped = CatalogMenuLayout.NormalizePins(many, new[] { wide });
+        Assert.Equal(CatalogMenuLayout.MaxPinnedStreams, capped.Count);
+        Assert.Equal("s0", capped[0]);
+
+        var removed = CatalogMenuLayout.TogglePin(pinned, "a", categories);
+        Assert.Equal("b", Assert.Single(removed));
+        Assert.Equal(pinned, CatalogMenuLayout.TogglePin(pinned, "recorded:nope", categories));
+        Assert.Empty(CatalogMenuLayout.NormalizePins(new[] { "missing" }, categories));
+    }
+
+    [Fact]
+    public void DonationLink_RejectsAnythingButHttps_AndHidesWhenNothingIsPlaying()
+    {
+        Assert.True(DonationLinks.TryNormalize(" https://wolf.org/support/ ", out var url));
+        Assert.Equal("https://wolf.org/support/", url);
+        Assert.False(DonationLinks.TryNormalize("http://wolf.org/support/", out _));
+        Assert.False(DonationLinks.TryNormalize("https://user:secret@wolf.org/support/", out _));
+        Assert.False(DonationLinks.TryNormalize("/donate", out _));
+
+        var stream = Stream("wolf", "International Wolf Center");
+        stream.DonationUrl = "https://wolf.org/support/";
+        Assert.Equal("Donate to International Wolf Center", DonationLinks.MenuText(stream, noLiveStream: false));
+        Assert.Null(DonationLinks.MenuText(stream, noLiveStream: true));
+        stream.DonationUrl = null;
+        Assert.Null(DonationLinks.MenuText(stream, noLiveStream: false));
+        Assert.Null(DonationLinks.MenuText(null, noLiveStream: false));
+    }
+
+    [Fact]
+    public void EmbeddedCatalog_KeepsOnlyVerifiedHttpsDonationPages()
+    {
+        var streams = new StreamCatalogService().FamilyFriendlyCategories
+            .SelectMany(category => category.Streams)
+            .ToList();
+        var withDonation = streams.Where(stream => stream.DonationUrl is not null).ToList();
+        Assert.Equal(19, withDonation.Count);
+        Assert.All(withDonation, stream =>
+        {
+            Assert.True(DonationLinks.TryNormalize(stream.DonationUrl, out var url));
+            Assert.Equal(stream.DonationUrl, url);
+        });
+        Assert.Equal(
+            "https://www.birds.cornell.edu/home/give/",
+            streams.Single(stream => stream.Id == "cornell-lab-bird-cams").DonationUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "explore-org").DonationUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "dustups-texas").DonationUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "wwf-international").DonationUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "us-fish-and-wildlife").DonationUrl);
+    }
+
+    [Fact]
+    public void Sanitize_DropsADonationLinkThatIsNotHttps()
+    {
+        var raw = new StreamCatalogDocument
+        {
+            DefaultStreamId = "a",
+            Categories =
+            {
+                new StreamCategory
+                {
+                    Id = "habitat",
+                    Name = "Habitat",
+                    FamilyFriendly = true,
+                    Streams =
+                    {
+                        new CatalogStream
+                        {
+                            Id = "a",
+                            Name = "A",
+                            Url = "https://www.youtube.com/@dustupstexas/live",
+                            ChannelId = "UCuH95ifiMkXSCEj5TEdc_Cw",
+                            DonationUrl = "http://example.com/donate"
+                        }
+                    }
+                }
+            }
+        };
+
+        var sanitized = StreamCatalogService.Sanitize(raw);
+        Assert.Null(sanitized.Categories[0].Streams[0].DonationUrl);
+    }
+
+    [Fact]
+    public void Settings_RoundTripVolumePinsAndScreens()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aw-settings-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "settings.json");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var service = new SettingsService(path);
+            service.Save(new AppSettings
+            {
+                Muted = true,
+                Volume = 40,
+                WallpaperAllScreens = false,
+                WallpaperScreenDeviceNames = new List<string> { @"\\.\DISPLAY2" },
+                PinnedStreamIds = new List<string> { "cornell-lab-bird-cams" }
+            });
+
+            var loaded = new SettingsService(path).Load();
+            Assert.Equal(40, loaded.Volume);
+            Assert.False(loaded.WallpaperAllScreens);
+            Assert.Equal(@"\\.\DISPLAY2", Assert.Single(loaded.WallpaperScreenDeviceNames));
+            Assert.Equal("cornell-lab-bird-cams", Assert.Single(loaded.PinnedStreamIds));
+
+            File.WriteAllText(path, """{"muted":true,"volume":400}""");
+            var clamped = new SettingsService(path).Load();
+            Assert.Equal(100, clamped.Volume);
+            Assert.NotNull(clamped.PinnedStreamIds);
+            Assert.NotNull(clamped.WallpaperScreenDeviceNames);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    private static CatalogStream Stream(string id, string name) => new()
+    {
+        Id = id,
+        Name = name,
+        Url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    };
+}

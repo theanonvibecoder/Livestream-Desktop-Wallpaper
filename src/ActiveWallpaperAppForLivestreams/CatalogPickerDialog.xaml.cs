@@ -16,6 +16,17 @@ public partial class CatalogPickerDialog : Window
 
     public bool SelectedNoLiveStream { get; private set; }
 
+    public event EventHandler<IReadOnlyList<string>>? PinsChanged;
+
+    private readonly IReadOnlyList<StreamCategory> _categories;
+    private readonly string? _selectedStreamId;
+    private readonly IReadOnlyDictionary<string, bool>? _availability;
+    private readonly bool _availabilitySweepRunning;
+    private readonly RecordedBroadcasts.Menu? _recorded;
+    private readonly string? _selectedRecordingUrl;
+    private readonly bool _noLiveStream;
+    private List<string> _pins;
+
     internal CatalogPickerDialog(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId = null,
@@ -23,12 +34,32 @@ public partial class CatalogPickerDialog : Window
         bool availabilitySweepRunning = false,
         RecordedBroadcasts.Menu? recorded = null,
         string? selectedRecordingUrl = null,
-        bool noLiveStream = false)
+        bool noLiveStream = false,
+        IReadOnlyList<string>? pinnedStreamIds = null)
     {
         InitializeComponent();
+        _categories = categories as IReadOnlyList<StreamCategory> ?? categories.ToList();
+        _selectedStreamId = selectedStreamId;
+        _availability = availability;
+        _availabilitySweepRunning = availabilitySweepRunning;
+        _recorded = recorded;
+        _selectedRecordingUrl = selectedRecordingUrl;
+        _noLiveStream = noLiveStream;
+        _pins = CatalogMenuLayout.NormalizePins(pinnedStreamIds, _categories).ToList();
+        FillTree();
 
+        Loaded += (_, _) =>
+        {
+            Activate();
+            CatalogTree.Focus();
+        };
+    }
+
+    private void FillTree()
+    {
+        CatalogTree.Items.Clear();
         var any = false;
-        var none = CatalogMenuLayout.NoLiveStreamRow(noLiveStream);
+        var none = CatalogMenuLayout.NoLiveStreamRow(_noLiveStream);
         CatalogTree.Items.Add(new TreeViewItem
         {
             Header = none.Label,
@@ -38,14 +69,15 @@ public partial class CatalogPickerDialog : Window
         });
 
         foreach (var folder in CatalogMenuLayout.Build(
-            categories,
-            selectedStreamId,
-            availability,
-            availabilitySweepRunning,
-            recorded,
-            selectedRecordingUrl))
+            _categories,
+            _selectedStreamId,
+            _availability,
+            _availabilitySweepRunning,
+            _recorded,
+            _selectedRecordingUrl,
+            _pins))
         {
-            CatalogTree.Items.Add(CreateNode(folder, selectedStreamId, selectedRecordingUrl, ref any));
+            CatalogTree.Items.Add(CreateNode(folder, _selectedStreamId, _selectedRecordingUrl, ref any));
         }
 
         if (!any)
@@ -58,7 +90,7 @@ public partial class CatalogPickerDialog : Window
             });
         }
 
-        if (noLiveStream)
+        if (_noLiveStream)
         {
             // The tree may not raise selection until it is shown. OK has to work immediately.
             SelectedNoLiveStream = true;
@@ -70,16 +102,75 @@ public partial class CatalogPickerDialog : Window
             NotesText.Text = EmptyCatalogMessage;
             OkButton.IsEnabled = false;
         }
-        else
+        else if (SelectedStream is null && !SelectedNoLiveStream)
         {
             NotesText.Text = SelectPrompt;
         }
 
-        Loaded += (_, _) =>
+        UpdatePinButton();
+    }
+
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedStream is not { } stream || !CanPin(stream))
         {
-            Activate();
-            CatalogTree.Focus();
-        };
+            return;
+        }
+
+        _pins = CatalogMenuLayout.TogglePin(_pins, stream.Id, _categories).ToList();
+        PinsChanged?.Invoke(this, _pins);
+        var keep = stream.Id;
+        FillTree();
+        SelectStream(keep);
+        UpdatePinButton();
+    }
+
+    private void UpdatePinButton()
+    {
+        var stream = SelectedStream;
+        var canPin = stream is not null && CanPin(stream);
+        PinButton.IsEnabled = canPin;
+        var pinned = canPin && CatalogMenuLayout.IsPinned(_pins, stream!.Id);
+        PinButton.Content = pinned ? "_Unpin" : "_Pin";
+        PinButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, pinned ? "Unpin" : "Pin");
+    }
+
+    private static bool CanPin(CatalogStream stream) =>
+        !stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal);
+
+    private void SelectStream(string streamId)
+    {
+        if (FindItem(CatalogTree.Items, streamId) is { } item)
+        {
+            item.IsSelected = true;
+            item.BringIntoView();
+        }
+    }
+
+    private static TreeViewItem? FindItem(ItemCollection items, string streamId)
+    {
+        foreach (var entry in items)
+        {
+            if (entry is not TreeViewItem item)
+            {
+                continue;
+            }
+
+            if (item.Tag is CatalogStream stream
+                && string.Equals(stream.Id, streamId, StringComparison.OrdinalIgnoreCase))
+            {
+                return item;
+            }
+
+            var nested = FindItem(item.Items, streamId);
+            if (nested is not null)
+            {
+                item.IsExpanded = true;
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private static TreeViewItem CreateNode(
@@ -91,7 +182,7 @@ public partial class CatalogPickerDialog : Window
         var node = new TreeViewItem
         {
             Header = folder.Name,
-            IsExpanded = folder.Name == CatalogMenuLayout.LiveNowFolderName,
+            IsExpanded = folder.Name is CatalogMenuLayout.LiveNowFolderName or CatalogMenuLayout.PinnedFolderName,
             Focusable = true
         };
 
@@ -142,6 +233,7 @@ public partial class CatalogPickerDialog : Window
                 SelectedNoLiveStream = true;
                 NotesText.Text = CatalogMenuLayout.NoLiveStreamToolTip;
                 OkButton.IsEnabled = true;
+                UpdatePinButton();
                 return;
             }
 
@@ -149,6 +241,7 @@ public partial class CatalogPickerDialog : Window
             SelectedNoLiveStream = false;
             NotesText.Text = SelectPrompt;
             OkButton.IsEnabled = false;
+            UpdatePinButton();
             return;
         }
 
@@ -158,6 +251,7 @@ public partial class CatalogPickerDialog : Window
             SelectedNoLiveStream = true;
             NotesText.Text = CatalogMenuLayout.NoLiveStreamToolTip;
             OkButton.IsEnabled = true;
+            UpdatePinButton();
         }
         else if (item.Tag is CatalogStream stream)
         {
@@ -167,6 +261,7 @@ public partial class CatalogPickerDialog : Window
                 ? stream.Url
                 : $"{stream.Notes}\n{stream.Url}";
             OkButton.IsEnabled = true;
+            UpdatePinButton();
         }
         else
         {
@@ -176,6 +271,7 @@ public partial class CatalogPickerDialog : Window
                 ? EmptyCatalogMessage
                 : SelectPrompt;
             OkButton.IsEnabled = false;
+            UpdatePinButton();
         }
     }
 

@@ -40,70 +40,80 @@
           "name": "International Wolf Center (North Cam)",
           "url": "https://www.youtube.com/watch?v=deRE0lmDDu4",
           "channelId": "UCzWBhqMNwisIbGJx4HJ6Nyg",
-          "notes": "Ambassador wolf pack enclosure cam in Ely, Minnesota."
+          "notes": "Ambassador wolf pack enclosure cam in Ely, Minnesota.",
+          "donationUrl": "https://wolf.org/support/"
         },
         {
           "id": "international-wolf-center",
           "name": "International Wolf Center",
           "url": "https://www.youtube.com/@intlwolfcenter/live",
           "channelId": "UCzWBhqMNwisIbGJx4HJ6Nyg",
-          "notes": "Official International Wolf Center channel live stream."
+          "notes": "Official International Wolf Center channel live stream.",
+          "donationUrl": "https://wolf.org/support/"
         },
         {
           "id": "wolf-conservation-center",
           "name": "Wolf Conservation Center",
           "url": "https://www.youtube.com/@nywolforg/live",
           "channelId": "UC7pgxuIaHyodYW0kDD27-dw",
-          "notes": "Wolf Conservation Center in New York — ambassador wolves and conservation programs."
+          "notes": "Wolf Conservation Center in New York — ambassador wolves and conservation programs.",
+          "donationUrl": "https://nywolf.org/donate/"
         },
         {
           "id": "cornell-lab-bird-cams",
           "name": "Cornell Lab Bird Cams",
           "url": "https://www.youtube.com/@CornellBirdCams/live",
           "channelId": "UCZXZQxS3d6NpR-eH_gdDwYA",
-          "notes": "Cornell Lab Bird Cams. The channel live page follows whichever of their cams is current, including nests in the Americas and the New Zealand royal albatross."
+          "notes": "Cornell Lab Bird Cams. The channel live page follows whichever of their cams is current, including nests in the Americas and the New Zealand royal albatross.",
+          "donationUrl": "https://www.birds.cornell.edu/home/give/"
         },
         {
           "id": "raptor-resource-project",
           "name": "Raptor Resource Project",
           "url": "https://www.youtube.com/@RaptorResourceProject/live",
           "channelId": "UCoC_-rIBtLCzAl5l-834jZQ",
-          "notes": "Decorah and related eagle nest cams from the Raptor Resource Project."
+          "notes": "Decorah and related eagle nest cams from the Raptor Resource Project.",
+          "donationUrl": "https://www.raptorresource.org/support-the-raptor-resource-project/make-a-donation/"
         },
         {
           "id": "mpala-live",
           "name": "Mpala Live",
           "url": "https://www.youtube.com/@MpalaLive/live",
           "channelId": "UCZRSCWcz0ZQVApdbQlNPjPg",
-          "notes": "Mpala Research Centre, Kenya — conservancy wildlife cams."
+          "notes": "Mpala Research Centre, Kenya — conservancy wildlife cams.",
+          "donationUrl": "https://mpala.org/donate/"
         },
         {
           "id": "ol-pejeta",
           "name": "Ol Pejeta Conservancy",
           "url": "https://www.youtube.com/@OlPejeta/live",
           "channelId": "UCNpfRIdhiPkwOqVMhsZCyuw",
-          "notes": "Ol Pejeta Conservancy, Kenya — wildlife and habitat conservation."
+          "notes": "Ol Pejeta Conservancy, Kenya — wildlife and habitat conservation.",
+          "donationUrl": "https://www.olpejetaconservancy.org/donate/"
         },
         {
           "id": "sheldrick-wildlife-trust",
           "name": "Sheldrick Wildlife Trust",
           "url": "https://www.youtube.com/@SheldrickTrust/live",
           "channelId": "UCrgRQupv3gyUVN7JjPDco7w",
-          "notes": "Sheldrick Wildlife Trust — orphan elephant rescue and rehabilitation in Kenya."
+          "notes": "Sheldrick Wildlife Trust — orphan elephant rescue and rehabilitation in Kenya.",
+          "donationUrl": "https://www.sheldrickwildlifetrust.org/donate"
         },
         {
           "id": "painted-dog-conservation",
           "name": "Painted Dog Conservation",
           "url": "https://www.youtube.com/@PaintedDogConservation/live",
           "channelId": "UCLIXNFt21ExYqDwrcNmWbgw",
-          "notes": "Painted Dog Conservation — African wild dog protection."
+          "notes": "Painted Dog Conservation — African wild dog protection.",
+          "donationUrl": "https://www.painteddog.org/donate"
         },
         {
           "id": "cheetah-conservation-fund",
           "name": "Cheetah Conservation Fund",
           "url": "https://www.youtube.com/@CCFCheetah/live",
           "channelId": "UCrB_7Ar0REYVh6beEqD975A",
-          "notes": "Cheetah Conservation Fund — cheetah research and habitat protection in Namibia."
+          "notes": "Cheetah Conservation Fund — cheetah research and habitat protection in Namibia.",
+          "donationUrl": "https://cheetah.org/donate/"
         },
         {
           "id": "sanparks",
@@ -159,7 +169,8 @@
           "name": "American Eagle Foundation",
           "url": "https://www.youtube.com/@AmericanEagleFoundation/live",
           "channelId": "UCWl9BI3rn0-YVCuWS_g2FUw",
-          "notes": "American Eagle Foundation nest cameras. Often live through the nesting season."
+          "notes": "American Eagle Foundation nest cameras. Often live through the nesting season.",
+          "donationUrl": "https://eagles.org/donate/"
         },
         {
           "id": "phillip-island-nature-parks",
@@ -208,7 +219,8 @@
           "name": "RSPB",
           "url": "https://www.youtube.com/@rspbvideo/live",
           "channelId": "UCl8QdQ9ZaBT65tF1yOmbMBQ",
-          "notes": "Royal Society for the Protection of Birds, United Kingdom (GMT/BST). Live reserve cameras."
+          "notes": "Royal Society for the Protection of Birds, United Kingdom (GMT/BST). Live reserve cameras.",
+          "donationUrl": "https://www.rspb.org.uk/donate/make-a-donation"
         },
         {
           "id": "scottish-seabird-centre",
@@ -236,21 +248,24 @@
           "name": "Monterey Bay Aquarium",
           "url": "https://www.youtube.com/@MontereyBayAquarium/live",
           "channelId": "UCnM5iMGiKsZg-iOlIO2ZkdQ",
-          "notes": "Official Monterey Bay Aquarium channel live stream."
+          "notes": "Official Monterey Bay Aquarium channel live stream.",
+          "donationUrl": "https://www.montereybayaquarium.org/support-us/ways-to-give"
         },
         {
           "id": "monterey-bay-aquarium-jelly",
           "name": "Monterey Bay Aquarium — Jelly Cam",
           "url": "https://www.youtube.com/watch?v=OMlf71t2oV0",
           "channelId": "UCnM5iMGiKsZg-iOlIO2ZkdQ",
-          "notes": "Official Monterey Bay Aquarium jelly cam."
+          "notes": "Official Monterey Bay Aquarium jelly cam.",
+          "donationUrl": "https://www.montereybayaquarium.org/support-us/ways-to-give"
         },
         {
           "id": "georgia-aquarium",
           "name": "Georgia Aquarium",
           "url": "https://www.youtube.com/@GeorgiaAquarium/live",
           "channelId": "UCCHvyiHdlh78vwUTHMw6NFQ",
-          "notes": "Georgia Aquarium official channel."
+          "notes": "Georgia Aquarium official channel.",
+          "donationUrl": "https://www.georgiaaquarium.org/donations/"
         },
         {
           "id": "shedd-aquarium",
@@ -320,14 +335,16 @@
           "name": "Smithsonian's National Zoo",
           "url": "https://www.youtube.com/@SmithsonianNZP/live",
           "channelId": "UCM9o4LFMuM_y0COTi0VO2DA",
-          "notes": "Smithsonian's National Zoo official channel."
+          "notes": "Smithsonian's National Zoo official channel.",
+          "donationUrl": "https://nationalzoo.si.edu/support"
         },
         {
           "id": "houston-zoo",
           "name": "Houston Zoo",
           "url": "https://www.youtube.com/@HoustonZoo/live",
           "channelId": "UCqKNzUHmCrvZsFDzpAR3GjA",
-          "notes": "Houston Zoo official channel."
+          "notes": "Houston Zoo official channel.",
+          "donationUrl": "https://www.houstonzoo.org/save-wildlife/donate-to-save-animals-in-the-wild/"
         },
         {
           "id": "cincinnati-zoo",
@@ -397,7 +414,8 @@
           "name": "The Nature Conservancy",
           "url": "https://www.youtube.com/@TheNatureConservancy/live",
           "channelId": "UCot7TSJfrZ3a0McduoFeYuA",
-          "notes": "The Nature Conservancy official channel."
+          "notes": "The Nature Conservancy official channel.",
+          "donationUrl": "https://preserve.nature.org/page/80429/donate/1"
         },
         {
           "id": "wwf-international",
@@ -411,7 +429,8 @@
           "name": "African Wildlife Foundation",
           "url": "https://www.youtube.com/@AfricanWildlifeFoundation/live",
           "channelId": "UCPUPiqnkzeYhvbTJJ-cv-vQ",
-          "notes": "African Wildlife Foundation official channel."
+          "notes": "African Wildlife Foundation official channel.",
+          "donationUrl": "https://secure.awf.org/page/112544/donate/1"
         },
         {
           "id": "us-fish-and-wildlife",

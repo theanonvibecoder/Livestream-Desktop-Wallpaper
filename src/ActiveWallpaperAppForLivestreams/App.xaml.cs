@@ -156,6 +156,12 @@ public partial class App : System.Windows.Application
                 _settings.AutoSwitchToFirstAvailable = false;
             }
 
+            _settings.Volume = WallpaperHost.ClampVolume(_settings.Volume);
+            _settings.PinnedStreamIds = CatalogMenuLayout.NormalizePins(
+                _settings.PinnedStreamIds,
+                _catalogService.FamilyFriendlyCategories).ToList();
+            _settings.WallpaperScreenDeviceNames ??= new List<string>();
+
             if (_settings.NoLiveStream)
             {
                 _settings.LastUrl = null;
@@ -233,6 +239,8 @@ public partial class App : System.Windows.Application
             };
             // Construct before Show so SourceInitialized can parent the HWND before the first paint.
             _desktop = new DesktopWallpaper(_host);
+            _host.RememberVolume(_settings.Volume);
+            _desktop.Place(CurrentWallpaperScreens());
             _host.Show();
             var attached = _desktop.Attach();
             AppLog.Info(attached
@@ -243,6 +251,8 @@ public partial class App : System.Windows.Application
             SystemEvents.SessionSwitch += OnSessionSwitch;
 
             _tray = new TrayIconService();
+            _tray.UpdateVolume(_settings.Volume);
+            ApplyWallpaperScreens();
             PublishAvailabilityMenu();
             ApplyAutoFirstAvailableAtStartup();
             RefreshTrayStatus();
@@ -253,6 +263,11 @@ public partial class App : System.Windows.Application
             _tray.FirstAvailableRequested += (_, _) => QueueUi(SwitchToFirstAvailableAsync);
             _tray.AutoFirstAvailableToggled += (_, _) => QueueUi(ToggleAutoFirstAvailableAsync);
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
+            _tray.VolumeChanging += (_, volume) => QueueUi(() => PreviewVolumeAsync(volume));
+            _tray.VolumeChanged += (_, volume) => QueueUi(() => CommitVolumeAsync(volume));
+            _tray.StreamPinToggled += (_, stream) => QueueUi(() => TogglePinAsync(stream));
+            _tray.WallpaperScreensChanged += (_, choice) => QueueUi(() => SetWallpaperScreensAsync(choice));
+            _tray.DonateRequested += (_, _) => QueueUi(OpenDonationAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
             _tray.ChecksRequested += (_, _) => QueueUi(() =>
             {
@@ -361,6 +376,7 @@ public partial class App : System.Windows.Application
 
             try
             {
+                ApplyWallpaperScreens();
                 _desktop?.EnsureAttached("display-change");
             }
             catch (Exception ex)
@@ -865,7 +881,8 @@ public partial class App : System.Windows.Application
             SelectedRecordingUrl(),
             _settings.NoLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip);
+            firstAvailableToolTip,
+            _settings.PinnedStreamIds);
         // A rebuild that waits for the menu to close still leaves the command clickable.
         _tray.SetFirstAvailableOffer(firstAvailableEnabled, firstAvailableToolTip);
     }
@@ -1539,9 +1556,16 @@ public partial class App : System.Windows.Application
                 MenuShowsCheckInProgress(),
                 CurrentRecordedMenu(),
                 SelectedRecordingUrl(),
-                _settings.NoLiveStream)
+                _settings.NoLiveStream,
+                _settings.PinnedStreamIds)
             {
                 ShowActivated = true
+            };
+            dialog.PinsChanged += (_, pins) =>
+            {
+                _settings.PinnedStreamIds = pins.ToList();
+                _settingsService?.Save(_settings);
+                RebuildCatalogMenu();
             };
 
             var accepted = dialog.ShowDialog() == true;
@@ -2107,6 +2131,113 @@ public partial class App : System.Windows.Application
             _settings.NoLiveStream);
         _tray?.UpdateUnavailableNotice(_settings.ShowUnavailableNotice);
         _tray?.UpdateAutoFirstAvailable(_settings.AutoSwitchToFirstAvailable);
+        var playing = PlayingCatalogStream();
+        _tray?.UpdateDonation(DonationLinks.MenuText(playing, _settings.NoLiveStream), playing?.DonationUrl);
+    }
+
+    private CatalogStream? PlayingCatalogStream()
+    {
+        if (_settings.NoLiveStream || _catalogService is null)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settings.SelectedStreamId))
+        {
+            var named = _catalogService.FindById(_settings.SelectedStreamId);
+            if (named is null || named.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            return named;
+        }
+
+        return _catalogService.FindByUrl(_settings.LastUrl);
+    }
+
+    private WallpaperChoice CurrentWallpaperChoice() =>
+        WallpaperScreens.FromSettings(_settings.WallpaperAllScreens, _settings.WallpaperScreenDeviceNames);
+
+    private IReadOnlyList<WallpaperScreen> CurrentWallpaperScreens() =>
+        WallpaperScreens.Resolve(WallpaperScreens.Connected(), CurrentWallpaperChoice());
+
+    private void ApplyWallpaperScreens()
+    {
+        var connected = WallpaperScreens.Connected();
+        var choice = CurrentWallpaperChoice();
+        _desktop?.Place(WallpaperScreens.Resolve(connected, choice));
+        _tray?.UpdateWallpaperScreens(connected, choice);
+    }
+
+    private Task SetWallpaperScreensAsync(WallpaperChoice choice)
+    {
+        _settings.WallpaperAllScreens = choice.AllScreens;
+        _settings.WallpaperScreenDeviceNames = choice.DeviceNames.ToList();
+        _settingsService?.Save(_settings);
+        ApplyWallpaperScreens();
+        return Task.CompletedTask;
+    }
+
+    private Task TogglePinAsync(CatalogStream stream)
+    {
+        if (_catalogService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _settings.PinnedStreamIds = CatalogMenuLayout.TogglePin(
+            _settings.PinnedStreamIds,
+            stream.Id,
+            _catalogService.FamilyFriendlyCategories).ToList();
+        _settingsService?.Save(_settings);
+        RebuildCatalogMenu();
+        return Task.CompletedTask;
+    }
+
+    private Task PreviewVolumeAsync(int volume)
+    {
+        if (_quitting || _host is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _settings.Volume = WallpaperHost.ClampVolume(volume);
+        return _host.SetVolumeAsync(_settings.Volume);
+    }
+
+    private Task CommitVolumeAsync(int volume)
+    {
+        _settings.Volume = WallpaperHost.ClampVolume(volume);
+        _settingsService?.Save(_settings);
+        RefreshTrayStatus();
+        return _host is null || _quitting
+            ? Task.CompletedTask
+            : _host.SetVolumeAsync(_settings.Volume);
+    }
+
+    private Task OpenDonationAsync()
+    {
+        var stream = PlayingCatalogStream();
+        if (_settings.NoLiveStream || stream is null || !DonationLinks.TryNormalize(stream.DonationUrl, out var url))
+        {
+            _tray?.UpdateDonation(null, null);
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not open the donation page: {ex.Message}");
+        }
+
+        return Task.CompletedTask;
     }
 
     private string ResolveCurrentStreamName()

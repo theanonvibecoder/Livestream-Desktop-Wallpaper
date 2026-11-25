@@ -1,6 +1,6 @@
 # Livestream Desktop Wallpaper
 
-**Version:** `v0.0.1.10` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.0.2.0` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -58,10 +58,10 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.10-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.2.0-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.10-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.10-sideload.msix` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.2.0-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.2.0-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -78,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.10-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.2.0-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
@@ -96,8 +96,8 @@ Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `Activ
 The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line:
 
 ```powershell
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.10-win-x64.msi REMOVE=StartAtLogon
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.10-win-x64.msi NOFIRSTAVAILABLE=1
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.2.0-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.2.0-win-x64.msi NOFIRSTAVAILABLE=1
 ```
 
 Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.
@@ -110,7 +110,7 @@ If settings are missing, the app starts on:
 
 Audio is **muted by default**. **Auto-switch to the first livestream** is on: startup plays the first catalog livestream a check has marked live, or waits for that check and then switches. The choice is `autoSwitchToFirstAvailable` in `settings.json`. A file that omits the key keeps it on. Turning it off in the tray stays off on the next launch. Quick Install `-NoFirstAvailable`, or `msiexec /i` with `NOFIRSTAVAILABLE=1`, writes a `no-first-available` marker so the first launch starts with it off. That marker does not replace a settings file that is already there.
 
-Last URL, selected catalog stream id, and mute/pause flags are saved under:
+Last URL, selected catalog stream id, mute, volume, pinned streams, wallpaper screens, and pause are saved under:
 
 `%AppData%\ActiveWallpaperAppForLivestreams\settings.json`
 
@@ -118,10 +118,10 @@ Last URL, selected catalog stream id, and mute/pause flags are saved under:
 
 A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embedded in the assembly).
 
-- Categories → streams (`id`, `name`, `url`, optional `channelId`, optional `notes`)
+- Categories → streams (`id`, `name`, `url`, optional `channelId`, optional `notes`, optional `donationUrl`)
 - MVP ships only **Family Friendly** content
 - Categories: **Wildlife & Habitat Restoration**, **Aquariums**, **Zoos**, and **Conservation Organizations**. Dust Ups Texas stays the default.
-- Tray and **Browse catalog…** share the same list. A background check adds a stream to **Live now** as soon as that stream is found live, marks playable streams with **●**, and sorts those to the top of each category. The lookup for the stream that is playing does the same when its saved answer had dropped out of the menu. Live now does not wait until every stream has been checked. If the tray menu is open, the new row is applied when the menu closes. A failed check is left unmarked. Streams that were recently live are checked first. The last completed check is saved in `%AppData%\ActiveWallpaperAppForLivestreams\availability-log.json` and kept across uninstall unless you pass `-Purge`. A stream is not asked again until the check interval has passed.
+- Tray and **Browse catalog…** share the same list. **Pinned** sits above **Live now** for up to eight Family Friendly streams. Right-click a catalog or Live now row to pin or unpin it, or use **Pin** in **Browse catalog…**. A background check adds a stream to **Live now** as soon as that stream is found live, marks playable streams with **●**, and sorts those to the top of each category. A pinned row also shows **★**. The lookup for the stream that is playing does the same when its saved answer had dropped out of the menu. Live now does not wait until every stream has been checked. If the tray menu is open, the new row is applied when the menu closes. A failed check is left unmarked. Streams that were recently live are checked first. The last completed check is saved in `%AppData%\ActiveWallpaperAppForLivestreams\availability-log.json` and kept across uninstall unless you pass `-Purge`. A stream is not asked again until the check interval has passed.
 - **Pre-recorded** lists links to recent completed livestreams from those channels. explore.org is left out of that list, and a Dustups stream or category lists only Shaun Overton's Dustups Ranch channel. The timeline and the tray name use that same list, so a saved link from a channel that is left out is not treated as a pre-recorded video. The app does not download the videos. It reads one channel's Streams page at a time, about every 3 minutes, and skips that channel for 12 hours after a successful check. The tray list is updated when those links change. The links are saved in `%AppData%\ActiveWallpaperAppForLivestreams\prerecorded.json` and kept across uninstall unless you pass `-Purge`.
 - Selecting a stream persists it; custom **Set YouTube URL…** also persists
 
@@ -130,7 +130,8 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 Left-click or right-click the leaf icon to open the menu. Choosing a stream does not show a balloon.
 
 - **Set YouTube URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
-- **None (No Live Stream)** — the first item under **Family Friendly streams**, above **Live now**, and the same row at the top of **Browse catalog…**. It stops the player and clears the unavailable and loading messages. The tray stays open. The choice is saved in `settings.json`, so the next start stays blank until you pick a stream or paste a URL.
+- **Donate to …** — shown only while the playing stream is a Family Friendly catalog stream whose `donationUrl` is an https page for that project. It opens that page. The item is hidden for **None (No Live Stream)**, a custom URL, a pre-recorded video, and any stream with no donation link. The catalog does not invent links. explore.org is omitted because its public donate page says it cannot accept a direct donation.
+- **None (No Live Stream)** — the first item under **Family Friendly streams**, above **Pinned** and **Live now**, and the same row at the top of **Browse catalog…**. It stops the player and clears the unavailable and loading messages. The tray stays open. The choice is saved in `settings.json`, so the next start stays blank until you pick a stream or paste a URL.
 - **Browse catalog…** / **Family Friendly streams** — pick a curated stream
 - **Switch to first available livestream** — plays the first catalog stream a check has marked live, in catalog order. Pre-recorded links are skipped. The item stays enabled while no live stream is known, including at startup while checks are still running. Choosing it then waits for a live stream or for that check to finish, switches when one is found, and shows a balloon when the check finishes with none live or cannot tell. When a saved check already shows that none are live, choosing it shows that balloon right away. While startup auto-switch is still waiting for the catalog check, this command stays in that waiting state: a lookup of the stream already on screen does not make it say none are live, and choosing it does not cancel the wait. The item is disabled when that first live stream is already playing. A channel lookup that finds nothing on air also clears the other catalog rows for that channel, so this command does not open a pinned video from the same channel.
 - **Auto-switch to the first livestream** / **Stop auto-switch to the first livestream** — the caption is the action, with no checkmark. On is the default. While it is on, startup uses the same choice as the command above and does it without a balloon: it plays a livestream a saved check has already marked live, or waits until the catalog check finishes and switches when one is found. A lookup of the stream already on screen does not cancel that wait, and Live now keeps saying the check is still running. The one-shot command stays available either way. The choice is saved as `autoSwitchToFirstAvailable` in `settings.json`.
@@ -138,7 +139,9 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Recording transport…** — a thin bar on the desktop, separate from the wallpaper, mostly the timeline. It opens at the bottom-right of the usable desktop, beside the system tray. While a pre-recorded video is playing it offers pause, restart, back and forward 15 seconds, back and forward 1 minute, a slider, and a readout such as `12:40 of 48:00`. It stays open while you move through a long recording. The controls are available for a pre-recorded video. Pause and seeking are best-effort, the same as tray pause.
 - **Hide unavailable message** / **Show unavailable message** — the desktop sentence is on by default. Hiding it leaves a black desktop when the selected stream has nothing on air, including when the player reports that the video is unavailable. A playing video is not reloaded. The choice is saved in `settings.json`.
 - **Loading** — while a livestream is opening, the desktop shows a message and a progress estimate, such as `Loading "Dust Ups Texas". About 42% — opening the player.` The estimate moves through finding the broadcast, opening the player, and waiting for the picture. The page shown while the broadcast is still being found has no video, and that estimate stays up until the player opens. It stays short of done until the picture is actually up. If the player reports that the video is unavailable, the message comes down: the named sentence replaces it, or the desktop stays black when that sentence is hidden.
-- **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation
+- **Screens** — choose **All screens** or check the monitors that should show the wallpaper. The default is the primary screen. One picture spans the screens you check, and a screen left unchecked stays clear even when it sits between two that are checked. The choice is `wallpaperAllScreens` and `wallpaperScreenDeviceNames` in `settings.json`. A saved screen that is unplugged is skipped; if none of the saved screens are connected, the primary screen is used until one returns.
+- **Volume** — a slider from 0 to 100, saved as `volume`. Mute still silences the stream. Unmute uses the slider level.
+- **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation. The caption is the action, with no checkmark.
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
 - **Reload**
 - **About…** — the product name, version, that this is a free Family Friendly livestream wallpaper, and where to read the Apache License 2.0 text
@@ -151,7 +154,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Channel `/live` URLs:** when a UC channel id is known, the app looks up the current broadcast and plays that video. A finished lookup with nothing on air shows `Livestream "Name" is unavailable.` and marks every catalog row for that channel offline, including a pinned watch URL. **Hide unavailable message** leaves that desktop black instead, and an embed error does not invent the sentence. A failed lookup keeps the previous broadcast instead of treating the channel as offline. A lookup that finds a broadcast marks the channel live rows, and marks a pinned watch URL live only when that video is the one on air. The background catalog check asks one stream at a time, recently live streams first, and does not repeat a completed check until 15 minutes have passed. **Livestream Checks Progress Log…** shows that progress and the check frequency.
 - **Pre-recorded links:** a channel that stays live around the clock may have few saved recordings on its Streams page. Choosing a recording plays that video and does not follow the channel's next live broadcast.
 - **Pause/resume and recording transport:** not guaranteed across all YouTube page variants. The transport window can pause and move through a saved recording; a livestream has no timeline.
-- **Multi-monitor:** primary monitor only in this cut.
+- **Multi-monitor:** one player covers the screens you check. Monitors with different scaling share that one window's scale. A screen you do not check is not covered.
 - **Performance:** full-screen WebView2 uses GPU/CPU; session lock attempts WebView2 suspend; quit or pause when idle.
 - **Explorer restart:** WorkerW attachment is retried with backoff if the desktop shell restarts.
 

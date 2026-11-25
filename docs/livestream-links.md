@@ -73,3 +73,27 @@ Default stream: Dust Ups Texas.
 - WWF International (`wwf-international`) — https://www.youtube.com/@WWF/live
 - African Wildlife Foundation (`african-wildlife-foundation`) — https://www.youtube.com/@AfricanWildlifeFoundation/live
 - U.S. Fish & Wildlife Service (`us-fish-and-wildlife`) — https://www.youtube.com/@USFWS/live
+
+## Donation pages
+
+`donationUrl` on a stream is optional. The tray shows **Donate to …** only while that stream is playing, and only for an https link stored here. These are the project's own public pages, checked before they were added. Streams with no line below have no donation item.
+
+- Cornell Lab Bird Cams — https://www.birds.cornell.edu/home/give/
+- International Wolf Center, including the North Cam — https://wolf.org/support/
+- Wolf Conservation Center — https://nywolf.org/donate/
+- Raptor Resource Project — https://www.raptorresource.org/support-the-raptor-resource-project/make-a-donation/
+- Mpala Live — https://mpala.org/donate/
+- Ol Pejeta Conservancy — https://www.olpejetaconservancy.org/donate/
+- Sheldrick Wildlife Trust — https://www.sheldrickwildlifetrust.org/donate
+- Painted Dog Conservation — https://www.painteddog.org/donate
+- Cheetah Conservation Fund — https://cheetah.org/donate/
+- American Eagle Foundation — https://eagles.org/donate/
+- RSPB — https://www.rspb.org.uk/donate/make-a-donation
+- Monterey Bay Aquarium, including the Jelly Cam — https://www.montereybayaquarium.org/support-us/ways-to-give
+- Georgia Aquarium — https://www.georgiaaquarium.org/donations/
+- Smithsonian's National Zoo — https://nationalzoo.si.edu/support
+- Houston Zoo — https://www.houstonzoo.org/save-wildlife/donate-to-save-animals-in-the-wild/
+- The Nature Conservancy — https://preserve.nature.org/page/80429/donate/1
+- African Wildlife Foundation — https://secure.awf.org/page/112544/donate/1
+
+explore.org's public donate page says it cannot accept a direct donation, so the explore.org channels have no donation item. WWF International is omitted because the public give page found for WWF is the U.S. organization, not a page confirmed for the International channel. Park service and U.S. Fish & Wildlife Service entries are omitted because no project-owned donation page was verified. Other streams stay without a link until a public page for that project is checked.

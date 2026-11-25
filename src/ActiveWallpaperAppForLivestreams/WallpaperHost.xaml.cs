@@ -16,6 +16,7 @@ public partial class WallpaperHost : Window
     private bool _disposed;
     private bool _desiredMuted = true;
     private bool _desiredPaused;
+    private int _desiredVolume = 100;
     private string? _lastNavigatedUrl;
     private int _navigationGeneration;
     private EventHandler<CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
@@ -1137,24 +1138,30 @@ public partial class WallpaperHost : Window
               if (window.__wallpaperReady !== true) return 'waiting';
               var muted = window.__wallpaperMuted === true;
               var paused = window.__wallpaperPaused === true;
+              var level = window.__wallpaperVolume;
+              if (typeof level !== 'number' || !isFinite(level)) level = 1;
+              level = Math.max(0, Math.min(1, level));
               var muteFunc = muted ? 'mute' : 'unMute';
               document.querySelectorAll('video').forEach(function(el) {
                 if (muted) { el.muted = true; el.volume = 0; }
-                else { el.muted = false; el.volume = 1; }
+                else { el.muted = false; el.volume = level; }
                 if (paused) { try { el.pause(); } catch (e) {} }
                 else if (el.paused) { try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
               });
               if (!top) return muteFunc;
               var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
               var muteMsg = JSON.stringify({event:'command', func:muteFunc, args:[]});
+              var volumeMsg = JSON.stringify({event:'command', func:'setVolume', args:[Math.round(level * 100)]});
               var pauseMsg = paused ? JSON.stringify({event:'command', func:'pauseVideo', args:[]}) : null;
-              var state = {event:'wallpaper-state', muted: muted, paused: paused};
+              var state = {event:'wallpaper-state', muted: muted, paused: paused, volume: level};
               function send(win) {
                 try { win.postMessage(listen, 'https://www.youtube.com'); } catch (e) {}
+                try { win.postMessage(volumeMsg, 'https://www.youtube.com'); } catch (e) {}
                 try { win.postMessage(muteMsg, 'https://www.youtube.com'); } catch (e) {}
                 if (pauseMsg) { try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (e) {} }
                 try { win.postMessage(state, 'https://www.youtube.com'); } catch (e) {}
                 try { win.postMessage(listen, '*'); } catch (e) {}
+                try { win.postMessage(volumeMsg, '*'); } catch (e) {}
                 try { win.postMessage(muteMsg, '*'); } catch (e) {}
                 if (pauseMsg) { try { win.postMessage(pauseMsg, '*'); } catch (e) {} }
                 try { win.postMessage(state, '*'); } catch (e) {}
@@ -1183,6 +1190,9 @@ public partial class WallpaperHost : Window
                 window.__wallpaperReady = true;
                 window.__wallpaperMuted = data.muted === true;
                 window.__wallpaperPaused = data.paused === true;
+                if (typeof data.volume === 'number' && isFinite(data.volume)) {
+                  window.__wallpaperVolume = Math.max(0, Math.min(1, data.volume));
+                }
                 window.__wallpaperEnforce();
               });
               if (!window.__wallpaperPositionTimer) {
@@ -1229,11 +1239,21 @@ public partial class WallpaperHost : Window
     internal static bool LoadingScriptReportsReady(string? result) =>
         result is not null && result.Contains("ready", StringComparison.Ordinal);
 
-    internal static string BuildPlayerStateScript(bool muted, bool paused)
+    internal static int ClampVolume(int volume) => Math.Clamp(volume, 0, 100);
+
+    /// <summary>HTML media volume is 0 through 1. 100 becomes <c>1</c>, 40 becomes <c>0.4</c>.</summary>
+    internal static string FormatGain(int volume) =>
+        (ClampVolume(volume) / 100d).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string BuildPlayerStateScript(bool muted, bool paused, int volume = 100)
     {
         var muteFunc = muted ? "mute" : "unMute";
         var pauseFunc = paused ? "pauseVideo" : "playVideo";
-        var videoMute = muted ? "el.muted = true; el.volume = 0;" : "el.muted = false; el.volume = 1;";
+        var level = ClampVolume(volume);
+        var gain = FormatGain(level);
+        var videoMute = muted
+            ? "el.muted = true; el.volume = 0;"
+            : "el.muted = false; el.volume = " + gain + ";";
         var videoTransport = paused
             ? "try { el.pause(); } catch (_) {}"
             : "try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (_) {}";
@@ -1243,20 +1263,24 @@ public partial class WallpaperHost : Window
               window.__wallpaperReady = true;
               window.__wallpaperMuted = {{(muted ? "true" : "false")}};
               window.__wallpaperPaused = {{(paused ? "true" : "false")}};
+              window.__wallpaperVolume = {{gain}};
               document.querySelectorAll('video').forEach(function(el) {
                 {{videoMute}}
                 {{videoTransport}}
               });
               var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
               var muteMsg = JSON.stringify({event:'command', func:'{{muteFunc}}', args:[]});
+              var volumeMsg = JSON.stringify({event:'command', func:'setVolume', args:[{{level.ToString(System.Globalization.CultureInfo.InvariantCulture)}}]});
               var pauseMsg = JSON.stringify({event:'command', func:'{{pauseFunc}}', args:[]});
-              var state = {event:'wallpaper-state', muted: {{(muted ? "true" : "false")}}, paused: {{(paused ? "true" : "false")}}};
+              var state = {event:'wallpaper-state', muted: {{(muted ? "true" : "false")}}, paused: {{(paused ? "true" : "false")}}, volume: {{gain}}};
               function send(win) {
                 try { win.postMessage(listen, 'https://www.youtube.com'); } catch (_) {}
+                try { win.postMessage(volumeMsg, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(muteMsg, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(pauseMsg, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(state, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(listen, '*'); } catch (_) {}
+                try { win.postMessage(volumeMsg, '*'); } catch (_) {}
                 try { win.postMessage(muteMsg, '*'); } catch (_) {}
                 try { win.postMessage(pauseMsg, '*'); } catch (_) {}
                 try { win.postMessage(state, '*'); } catch (_) {}
@@ -1334,6 +1358,36 @@ public partial class WallpaperHost : Window
         {
             AppLog.Warn($"WebView IsMuted skipped: {ex.Message}");
         }
+    }
+
+    /// <summary>Stores the level used the next time player commands run. Safe before the WebView exists.</summary>
+    public void RememberVolume(int volume)
+    {
+        lock (_gate)
+        {
+            _desiredVolume = ClampVolume(volume);
+        }
+    }
+
+    public async Task SetVolumeAsync(int volume)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _desiredVolume = ClampVolume(volume);
+            _playerEpoch++;
+        }
+
+        await ApplyPlayerCommandsAsync();
     }
 
     public async Task SetMutedAsync(bool muted)
@@ -1621,6 +1675,7 @@ public partial class WallpaperHost : Window
                 int epoch;
                 bool muted;
                 bool paused;
+                int volume;
                 lock (_gate)
                 {
                     if (_disposed)
@@ -1631,12 +1686,13 @@ public partial class WallpaperHost : Window
                     epoch = _playerEpoch;
                     muted = _desiredMuted;
                     paused = _desiredPaused;
+                    volume = _desiredVolume;
                 }
 
                 ApplyOutputMute(muted);
                 try
                 {
-                    var result = await WebView.CoreWebView2.ExecuteScriptAsync(BuildPlayerStateScript(muted, paused));
+                    var result = await WebView.CoreWebView2.ExecuteScriptAsync(BuildPlayerStateScript(muted, paused, volume));
                     Debug.WriteLine($"Player command result: {result}");
                 }
                 catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)

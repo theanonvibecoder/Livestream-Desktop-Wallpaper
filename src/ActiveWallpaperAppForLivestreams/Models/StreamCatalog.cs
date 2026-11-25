@@ -34,4 +34,10 @@ public sealed class CatalogStream
     public string? ChannelId { get; set; }
 
     public string? Notes { get; set; }
+
+    /// <summary>
+    /// Optional https donation page for this project. Empty when the project has no public donation page
+    /// we could verify. The tray shows it only while this stream is playing.
+    /// </summary>
+    public string? DonationUrl { get; set; }
 }

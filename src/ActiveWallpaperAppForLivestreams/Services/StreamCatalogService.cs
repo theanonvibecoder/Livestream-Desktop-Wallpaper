@@ -138,6 +138,20 @@ public sealed class StreamCatalogService
                     continue;
                 }
 
+                if (string.IsNullOrWhiteSpace(stream.DonationUrl))
+                {
+                    stream.DonationUrl = null;
+                }
+                else if (!DonationLinks.TryNormalize(stream.DonationUrl, out var donationUrl))
+                {
+                    AppLog.Warn($"Dropping donation link for '{stream.Id}'.");
+                    stream.DonationUrl = null;
+                }
+                else
+                {
+                    stream.DonationUrl = donationUrl;
+                }
+
                 streams.Add(stream);
             }
 

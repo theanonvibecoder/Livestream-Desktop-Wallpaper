@@ -31,6 +31,8 @@ public sealed class DesktopWallpaper : IDisposable
     private DateTime _nextRetryUtc = DateTime.MinValue;
     private bool _inPosition;
     private bool _inAttach;
+    private WallpaperScreen[] _chosenScreens = Array.Empty<WallpaperScreen>();
+    private string? _lastPlacementLog;
     private readonly EventHandler _sourceInitialized;
     private static DateTime _lastWorkerSpawnUtc = DateTime.MinValue;
     private static IntPtr _lastSpawnedProgman = IntPtr.Zero;
@@ -186,7 +188,7 @@ public sealed class DesktopWallpaper : IDisposable
 
             if (IsAttached)
             {
-                PositionOverPrimaryMonitor(attached: true);
+                PositionOverChosenScreens(attached: true);
                 NoteSuccess();
                 StartHealthTimer();
                 return true;
@@ -213,7 +215,7 @@ public sealed class DesktopWallpaper : IDisposable
             }
 
             _attached = true;
-            PositionOverPrimaryMonitor(attached: true);
+            PositionOverChosenScreens(attached: true);
             NoteSuccess();
             AppLog.Info($"Attached wallpaper HWND 0x{_hwnd.ToInt64():X} under WorkerW 0x{_workerW.ToInt64():X}.");
             StartHealthTimer();
@@ -257,7 +259,7 @@ public sealed class DesktopWallpaper : IDisposable
         {
             if (reason == "display-change")
             {
-                PositionOverPrimaryMonitor(attached: true);
+                PositionOverChosenScreens(attached: true);
             }
 
             return;
@@ -315,10 +317,35 @@ public sealed class DesktopWallpaper : IDisposable
             AppLog.Warn($"Could not unparent wallpaper window: {ex.Message}");
         }
 
-        PositionOverPrimaryMonitor(attached: false);
+        PositionOverChosenScreens(attached: false);
     }
 
-    public void PositionOverPrimaryMonitor(bool? attached = null)
+    /// <summary>
+    /// Remember the screens to cover. Positioning waits until the window handle exists,
+    /// so this can run before the first show.
+    /// </summary>
+    internal void Place(IReadOnlyList<WallpaperScreen> screens)
+    {
+        _chosenScreens = screens
+            .Where(screen => screen.Width > 0 && screen.Height > 0)
+            .ToArray();
+        if (_hwnd != IntPtr.Zero && !_disposed)
+        {
+            PositionOverChosenScreens();
+        }
+    }
+
+    private IReadOnlyList<WallpaperScreen> ScreensToCover()
+    {
+        if (_chosenScreens.Length > 0)
+        {
+            return _chosenScreens;
+        }
+
+        return WallpaperScreens.Resolve(WallpaperScreens.Connected(), WallpaperChoice.PrimaryOnly);
+    }
+
+    private void PositionOverChosenScreens(bool? attached = null)
     {
         if (_disposed || _inPosition)
         {
@@ -329,15 +356,14 @@ public sealed class DesktopWallpaper : IDisposable
         try
         {
             var isAttached = attached ?? IsAttached;
-            var screen = System.Windows.Forms.Screen.PrimaryScreen
-                         ?? System.Windows.Forms.Screen.AllScreens.FirstOrDefault();
-            if (screen is null)
+            var screens = ScreensToCover();
+            if (screens.Count == 0)
             {
                 AppLog.Warn("No screen information available for wallpaper sizing.");
                 return;
             }
 
-            var bounds = screen.Bounds;
+            var bounds = WallpaperScreens.Union(screens);
             _window.WindowState = WindowState.Normal;
 
             if (_hwnd == IntPtr.Zero)
@@ -353,8 +379,8 @@ public sealed class DesktopWallpaper : IDisposable
             }
 
             // MoveWindow uses physical pixels. WPF Left/Top/Width/Height are DIPs.
-            // Use the primary monitor's DPI, not the window's current monitor: PerMonitorV2
-            // reports the DPI of wherever the HWND is now, which is wrong before the move.
+            // Use the DPI at the center of the covered rectangle, not the window's current monitor:
+            // PerMonitorV2 reports the DPI of wherever the HWND is now, which is wrong before the move.
             // When parented to WorkerW, coordinates are relative to the virtual desktop, not the primary origin.
             var virtualScreen = System.Windows.Forms.SystemInformation.VirtualScreen;
             var origin = WallpaperPixelOrigin(
@@ -373,15 +399,74 @@ public sealed class DesktopWallpaper : IDisposable
             _window.Height = DipsFromPhysical(bounds.Height, scale);
             ApplyClickThrough(_hwnd, enabled: !isAttached);
             MoveWindow(_hwnd, origin.X, origin.Y, bounds.Width, bounds.Height, true);
-            if (isAttached && (origin.X != 0 || origin.Y != 0))
+            ApplyScreenRegion(screens);
+            var description =
+                $"{screens.Count} screen(s) at ({origin.X},{origin.Y}), size {bounds.Width}x{bounds.Height}";
+            if (!string.Equals(_lastPlacementLog, description, StringComparison.Ordinal))
             {
-                AppLog.Info(
-                    $"Wallpaper placed on primary at virtual offset ({origin.X},{origin.Y}), size {bounds.Width}x{bounds.Height}.");
+                _lastPlacementLog = description;
+                AppLog.Info("Wallpaper placed across " + description + ".");
             }
         }
         finally
         {
             _inPosition = false;
+        }
+    }
+
+    /// <summary>
+    /// One window is a rectangle. The region keeps a screen that sits inside that rectangle,
+    /// but was not chosen, from being covered.
+    /// </summary>
+    private void ApplyScreenRegion(IReadOnlyList<WallpaperScreen> screens)
+    {
+        if (_hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var rects = WallpaperScreens.RegionRects(screens);
+        if (rects.Count <= 1)
+        {
+            SetWindowRgn(_hwnd, IntPtr.Zero, true);
+            return;
+        }
+
+        IntPtr combined = IntPtr.Zero;
+        try
+        {
+            foreach (var rect in rects)
+            {
+                var part = CreateRectRgn(rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height);
+                if (part == IntPtr.Zero)
+                {
+                    continue;
+                }
+
+                if (combined == IntPtr.Zero)
+                {
+                    combined = part;
+                    continue;
+                }
+
+                var next = CreateRectRgn(0, 0, 0, 0);
+                CombineRgn(next, combined, part, RgnOr);
+                DeleteObject(combined);
+                DeleteObject(part);
+                combined = next;
+            }
+
+            if (combined != IntPtr.Zero && SetWindowRgn(_hwnd, combined, true) != 0)
+            {
+                combined = IntPtr.Zero;
+            }
+        }
+        finally
+        {
+            if (combined != IntPtr.Zero)
+            {
+                DeleteObject(combined);
+            }
         }
     }
 
@@ -412,7 +497,7 @@ public sealed class DesktopWallpaper : IDisposable
 
         try
         {
-            PositionOverPrimaryMonitor();
+            PositionOverChosenScreens();
         }
         catch (Exception ex)
         {
@@ -999,6 +1084,20 @@ public sealed class DesktopWallpaper : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool MoveWindow(IntPtr hWnd, int x, int y, int nWidth, int nHeight, bool bRepaint);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [DllImport("gdi32.dll")]
+    private static extern int CombineRgn(IntPtr dest, IntPtr source1, IntPtr source2, int mode);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    private const int RgnOr = 2;
 
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hWnd);

@@ -88,8 +88,12 @@ public sealed class SettingsService
                     settings.LastUrl = settings.LastUrl.Trim();
                 }
 
+                settings.Volume = Math.Clamp(settings.Volume, 0, 100);
+                settings.WallpaperScreenDeviceNames ??= new List<string>();
+                settings.PinnedStreamIds ??= new List<string>();
+
                 AppLog.Info(
-                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, noLiveStream={settings.NoLiveStream}, stream={settings.SelectedStreamId ?? "-"}).");
+                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, volume={settings.Volume}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, allScreens={settings.WallpaperAllScreens}, pins={settings.PinnedStreamIds.Count}, noLiveStream={settings.NoLiveStream}, stream={settings.SelectedStreamId ?? "-"}).");
                 return settings;
             }
             catch (Exception ex)

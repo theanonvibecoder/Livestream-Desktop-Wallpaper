@@ -12,6 +12,11 @@ public sealed class TrayIconService : IDisposable
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _statusItem;
     private readonly ToolStripMenuItem _muteItem;
+    private readonly ToolStripMenuItem _volumeCaption;
+    private readonly TrackBar _volumeTrack;
+    private readonly ToolStripControlHost _volumeHost;
+    private readonly ToolStripMenuItem _screensRoot;
+    private readonly ToolStripMenuItem _donateItem;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _noticeItem;
     private readonly ToolStripMenuItem _catalogRoot;
@@ -33,9 +38,18 @@ public sealed class TrayIconService : IDisposable
     private RecordedBroadcasts.Menu? _deferredRecorded;
     private string? _deferredRecordingUrl;
     private bool _deferredNoLiveStream;
+    private IReadOnlyList<string>? _deferredPins;
     private bool _deferredFirstAvailableEnabled = true;
     private string? _deferredFirstAvailableToolTip;
     private bool _noLiveStream;
+    private string? _donateUrl;
+    private int _volume = 100;
+    private int _committedVolume = 100;
+    private bool _volumeInternal;
+    private bool _suppressStreamClick;
+    private bool _screensDeferred;
+    private IReadOnlyList<WallpaperScreen> _deferredConnectedScreens = Array.Empty<WallpaperScreen>();
+    private WallpaperChoice _deferredScreenChoice = WallpaperChoice.PrimaryOnly;
 
     private static readonly MethodInfo? ShowContextMenuMethod =
         typeof(NotifyIcon).GetMethod(
@@ -48,7 +62,12 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? SetUrlRequested;
     public event EventHandler? PickStreamRequested;
     public event EventHandler? MuteToggled;
+    public event EventHandler<int>? VolumeChanging;
+    public event EventHandler<int>? VolumeChanged;
     public event EventHandler? PauseToggled;
+    public event EventHandler<CatalogStream>? StreamPinToggled;
+    internal event EventHandler<WallpaperChoice>? WallpaperScreensChanged;
+    public event EventHandler? DonateRequested;
     public event EventHandler? ChecksRequested;
     public event EventHandler? TransportRequested;
     public event EventHandler? FirstAvailableRequested;
@@ -65,6 +84,61 @@ public sealed class TrayIconService : IDisposable
         _statusItem = new ToolStripMenuItem("Playing: Starting…")
         {
             Enabled = false
+        };
+
+        _donateItem = new ToolStripMenuItem("Donate")
+        {
+            Visible = false
+        };
+        _donateItem.Click += (_, _) =>
+        {
+            if (!_disposed && _donateUrl is not null)
+            {
+                DonateRequested?.Invoke(this, EventArgs.Empty);
+            }
+        };
+
+        _volumeCaption = new ToolStripMenuItem(VolumeCaption(100))
+        {
+            Enabled = false
+        };
+        _volumeTrack = new TrackBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            TickFrequency = 25,
+            SmallChange = 5,
+            LargeChange = 10,
+            Value = 100,
+            Width = 168,
+            Height = 32,
+            AutoSize = false
+        };
+        _volumeTrack.ValueChanged += (_, _) =>
+        {
+            if (_disposed || _volumeInternal)
+            {
+                return;
+            }
+
+            _volume = _volumeTrack.Value;
+            _volumeCaption.Text = VolumeCaption(_volume);
+            VolumeChanging?.Invoke(this, _volume);
+        };
+        _volumeTrack.MouseUp += (_, _) => CommitVolume();
+        _volumeTrack.KeyUp += (_, _) => CommitVolume();
+        _volumeHost = new ToolStripControlHost(_volumeTrack)
+        {
+            AutoSize = false,
+            Width = 180,
+            Height = 36,
+            Margin = new Padding(12, 2, 8, 2)
+        };
+        _volumeHost.ToolTipText = "Volume used when audio is on. Mute still silences the stream.";
+
+        _screensRoot = new ToolStripMenuItem("Screens")
+        {
+            ToolTipText = "Choose which screens show the wallpaper. One picture spans the screens you check."
         };
 
         _muteItem = new ToolStripMenuItem { CheckOnClick = false };
@@ -117,6 +191,7 @@ public sealed class TrayIconService : IDisposable
             ShowImageMargin = false
         };
         _menu.Items.Add(_statusItem);
+        _menu.Items.Add(_donateItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
@@ -128,12 +203,25 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem(RecordingTransport.WindowTitle + "…", () => TransportRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_noticeItem);
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(_screensRoot);
+        _menu.Items.Add(_volumeCaption);
+        _menu.Items.Add(_volumeHost);
         _menu.Items.Add(_muteItem);
         _menu.Items.Add(_pauseItem);
         _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("About…", () => AboutRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Closing += (_, e) =>
+        {
+            if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && VolumeSliderHasPointer())
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            CommitVolume();
+        };
         _menu.Closed += (_, _) => QueueCatalogRebuild();
 
         ApplyMutePauseLabels();
@@ -235,7 +323,8 @@ public sealed class TrayIconService : IDisposable
         string? selectedRecordingUrl = null,
         bool noLiveStream = false,
         bool firstAvailableEnabled = true,
-        string? firstAvailableToolTip = null)
+        string? firstAvailableToolTip = null,
+        IReadOnlyList<string>? pinnedStreamIds = null)
     {
         if (_disposed)
         {
@@ -254,6 +343,7 @@ public sealed class TrayIconService : IDisposable
             _deferredRecorded = recorded;
             _deferredRecordingUrl = selectedRecordingUrl;
             _deferredNoLiveStream = noLiveStream;
+            _deferredPins = pinnedStreamIds;
             _deferredFirstAvailableEnabled = firstAvailableEnabled;
             _deferredFirstAvailableToolTip = firstAvailableToolTip;
             return;
@@ -268,7 +358,8 @@ public sealed class TrayIconService : IDisposable
             selectedRecordingUrl,
             noLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip);
+            firstAvailableToolTip,
+            pinnedStreamIds);
     }
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
@@ -296,12 +387,18 @@ public sealed class TrayIconService : IDisposable
         if (RebuildCatalogOnMenuClosedStack())
         {
             ApplyDeferredCatalogRebuild();
+            ApplyDeferredScreenMenu();
             return;
         }
 
         if (_ui is not null)
         {
-            _ui.Post(static state => ((TrayIconService)state!).ApplyDeferredCatalogRebuild(), this);
+            _ui.Post(static state =>
+            {
+                var tray = (TrayIconService)state!;
+                tray.ApplyDeferredCatalogRebuild();
+                tray.ApplyDeferredScreenMenu();
+            }, this);
             return;
         }
 
@@ -309,7 +406,11 @@ public sealed class TrayIconService : IDisposable
         {
             if (_menu.IsHandleCreated)
             {
-                _menu.BeginInvoke(new Action(ApplyDeferredCatalogRebuild));
+                _menu.BeginInvoke(new Action(() =>
+                {
+                    ApplyDeferredCatalogRebuild();
+                    ApplyDeferredScreenMenu();
+                }));
                 return;
             }
         }
@@ -339,6 +440,7 @@ public sealed class TrayIconService : IDisposable
         var recorded = _deferredRecorded;
         var recordingUrl = _deferredRecordingUrl;
         var noLiveStream = _deferredNoLiveStream;
+        var pins = _deferredPins;
         var firstAvailableEnabled = _deferredFirstAvailableEnabled;
         var firstAvailableToolTip = _deferredFirstAvailableToolTip;
         _catalogRebuildDeferred = false;
@@ -348,6 +450,7 @@ public sealed class TrayIconService : IDisposable
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
         _deferredNoLiveStream = false;
+        _deferredPins = null;
         _deferredFirstAvailableEnabled = true;
         _deferredFirstAvailableToolTip = null;
         ApplyCatalogRebuild(
@@ -359,7 +462,9 @@ public sealed class TrayIconService : IDisposable
             recordingUrl,
             noLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip);
+            firstAvailableToolTip,
+            pins);
+        ApplyDeferredScreenMenu();
     }
 
     private bool IsCatalogMenuOpen()
@@ -399,7 +504,8 @@ public sealed class TrayIconService : IDisposable
         string? selectedRecordingUrl,
         bool noLiveStream,
         bool firstAvailableEnabled = true,
-        string? firstAvailableToolTip = null)
+        string? firstAvailableToolTip = null,
+        IReadOnlyList<string>? pinnedStreamIds = null)
     {
         if (_disposed)
         {
@@ -415,6 +521,7 @@ public sealed class TrayIconService : IDisposable
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
         _deferredNoLiveStream = false;
+        _deferredPins = null;
         _deferredFirstAvailableEnabled = true;
         _deferredFirstAvailableToolTip = null;
 
@@ -429,7 +536,8 @@ public sealed class TrayIconService : IDisposable
             availability,
             availabilitySweepRunning,
             recorded,
-            selectedRecordingUrl))
+            selectedRecordingUrl,
+            pinnedStreamIds))
         {
             var categoryItem = CreateFolderItem(folder, selectedStreamId, selectedRecordingUrl);
             if (categoryItem.DropDownItems.Count > 0)
@@ -717,8 +825,38 @@ public sealed class TrayIconService : IDisposable
             };
             if (row.Stream is not null)
             {
+                var stream = row.Stream;
+                if (row.CanPin)
+                {
+                    item.MouseDown += (_, e) =>
+                    {
+                        if (_disposed || e.Button != MouseButtons.Right)
+                        {
+                            return;
+                        }
+
+                        // Click is raised later for a left button. A right-click only pins.
+                        _suppressStreamClick = true;
+                        StreamPinToggled?.Invoke(this, stream);
+                        try
+                        {
+                            _menu.BeginInvoke(new Action(() => _suppressStreamClick = false));
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            _suppressStreamClick = false;
+                        }
+                    };
+                }
+
                 item.Click += (_, _) =>
                 {
+                    if (_suppressStreamClick)
+                    {
+                        _suppressStreamClick = false;
+                        return;
+                    }
+
                     if (_disposed)
                     {
                         return;
@@ -760,7 +898,7 @@ public sealed class TrayIconService : IDisposable
     }
 
     private string BuildTooltip() =>
-        FormatTooltip(_noLiveStream, _statusText, _paused, _muted);
+        FormatTooltip(_noLiveStream, _statusText, _paused, _muted, _volume);
 
     /// <summary>
     /// .NET 8 <see cref="NotifyIcon"/> accepts 127 characters. Playback state stays ahead of the
@@ -768,9 +906,14 @@ public sealed class TrayIconService : IDisposable
     /// </summary>
     internal const int TrayTipLimit = 127;
 
-    internal static string FormatTooltip(bool noLiveStream, string statusText, bool paused, bool muted)
+    internal static string FormatTooltip(
+        bool noLiveStream,
+        string statusText,
+        bool paused,
+        bool muted,
+        int volume = 100)
     {
-        var audio = muted ? "muted" : "sound on";
+        var audio = muted ? "muted" : volume >= 100 ? "sound on" : $"sound {Math.Clamp(volume, 0, 100)}%";
         var prefix = AppVersion.ProductName + " " + AppVersion.Display;
         string tip;
         if (noLiveStream)
@@ -798,6 +941,164 @@ public sealed class TrayIconService : IDisposable
             }
         };
         return item;
+    }
+
+    public void UpdateVolume(int volume)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _volume = Math.Clamp(volume, 0, 100);
+        _committedVolume = _volume;
+        _volumeInternal = true;
+        _volumeTrack.Value = _volume;
+        _volumeInternal = false;
+        _volumeCaption.Text = VolumeCaption(_volume);
+        _notifyIcon.Text = BuildTooltip();
+    }
+
+    public void UpdateDonation(string? label, string? url)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(label) || !DonationLinks.TryNormalize(url, out var safe))
+        {
+            _donateUrl = null;
+            _donateItem.Visible = false;
+            return;
+        }
+
+        _donateUrl = safe;
+        _donateItem.Text = EscapeMenuText(label);
+        _donateItem.ToolTipText = "Opens this project's donation page.";
+        _donateItem.Visible = true;
+    }
+
+    internal void UpdateWallpaperScreens(IReadOnlyList<WallpaperScreen> connected, WallpaperChoice choice)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!ShouldApplyCatalogRebuild(IsCatalogMenuOpen()))
+        {
+            _screensDeferred = true;
+            _deferredConnectedScreens = connected;
+            _deferredScreenChoice = choice;
+            return;
+        }
+
+        ApplyScreenMenu(connected, choice);
+    }
+
+    internal static string VolumeCaption(int volume) => $"Volume {Math.Clamp(volume, 0, 100)}%";
+
+    private void CommitVolume()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var value = _volumeTrack.Value;
+        if (value == _committedVolume)
+        {
+            return;
+        }
+
+        _committedVolume = value;
+        _volume = value;
+        VolumeChanged?.Invoke(this, value);
+    }
+
+    private bool VolumeSliderHasPointer()
+    {
+        try
+        {
+            return _volumeTrack.Capture
+                || _volumeTrack.ClientRectangle.Contains(_volumeTrack.PointToClient(Cursor.Position));
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    private void ApplyDeferredScreenMenu()
+    {
+        if (_disposed || !_screensDeferred)
+        {
+            return;
+        }
+
+        if (!ShouldApplyCatalogRebuild(IsCatalogMenuOpen()))
+        {
+            return;
+        }
+
+        var connected = _deferredConnectedScreens;
+        var choice = _deferredScreenChoice;
+        _screensDeferred = false;
+        ApplyScreenMenu(connected, choice);
+    }
+
+    private void ApplyScreenMenu(IReadOnlyList<WallpaperScreen> connected, WallpaperChoice choice)
+    {
+        _screensDeferred = false;
+        DisposeDropDownItems(_screensRoot);
+        var resolved = WallpaperScreens.Resolve(connected, choice);
+        var all = new ToolStripMenuItem("All screens")
+        {
+            Checked = choice.AllScreens,
+            ToolTipText = "Cover every screen, including a monitor plugged in later."
+        };
+        all.Click += (_, _) =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            WallpaperScreensChanged?.Invoke(
+                this,
+                WallpaperScreens.Toggle(connected, choice, deviceName: null, toggleAll: true));
+        };
+        _screensRoot.DropDownItems.Add(all);
+
+        if (connected.Count == 0)
+        {
+            _screensRoot.DropDownItems.Add(new ToolStripMenuItem("No screens found") { Enabled = false });
+            return;
+        }
+
+        foreach (var screen in connected)
+        {
+            var deviceName = screen.DeviceName;
+            var item = new ToolStripMenuItem(EscapeMenuText(screen.MenuLabel))
+            {
+                Checked = resolved.Any(chosen =>
+                    string.Equals(chosen.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase)),
+                ToolTipText = deviceName
+            };
+            item.Click += (_, _) =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                WallpaperScreensChanged?.Invoke(
+                    this,
+                    WallpaperScreens.Toggle(connected, choice, deviceName, toggleAll: false));
+            };
+            _screensRoot.DropDownItems.Add(item);
+        }
     }
 
     private static void DisposeDropDownItems(ToolStripMenuItem root)

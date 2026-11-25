@@ -16,6 +16,12 @@ public sealed class AppSettings
 
     public bool Muted { get; set; } = true;
 
+    /// <summary>
+    /// Playback level from 0 to 100, used when audio is on. Mute is separate and wins while it is on.
+    /// Missing from an older settings file means full volume.
+    /// </summary>
+    public int Volume { get; set; } = 100;
+
     public bool Paused { get; set; }
 
     /// <summary>
@@ -29,4 +35,18 @@ public sealed class AppSettings
     /// Missing from an older settings file keeps this on. A saved false stays off.
     /// </summary>
     public bool AutoSwitchToFirstAvailable { get; set; } = true;
+
+    /// <summary>
+    /// When true, the wallpaper covers every connected screen.
+    /// When false, <see cref="WallpaperScreenDeviceNames"/> lists the screens, and an empty list means the primary screen only.
+    /// </summary>
+    public bool WallpaperAllScreens { get; set; }
+
+    /// <summary>Windows device names, such as <c>\\.\DISPLAY1</c>. Ignored while <see cref="WallpaperAllScreens"/> is true.</summary>
+    public List<string> WallpaperScreenDeviceNames { get; set; } = new();
+
+    /// <summary>
+    /// Family Friendly catalog stream ids, most recently pinned first. The tray shows at most eight.
+    /// </summary>
+    public List<string> PinnedStreamIds { get; set; } = new();
 }
