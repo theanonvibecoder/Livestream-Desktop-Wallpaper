@@ -95,6 +95,72 @@ public class CatalogMenuLayoutTests
         Assert.True(CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, "offline"));
         Assert.True(CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, null));
         Assert.False(CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(null, null));
+        Assert.False(CatalogMenuLayout.ShouldEnableFirstAvailableSwitch(first, "later"));
+        Assert.True(CatalogMenuLayout.ShouldEnableFirstAvailableSwitch(first, "offline"));
+        Assert.True(CatalogMenuLayout.ShouldEnableFirstAvailableSwitch(null, null));
+        Assert.True(CatalogMenuLayout.ShouldEnableFirstAvailableSwitch(null, "later"));
+    }
+
+    [Fact]
+    public void FirstAvailableSwitch_StaysEnabledBeforeALiveMark()
+    {
+        Assert.True(CatalogMenuLayout.ChecksStillRunning(false, false, false));
+        Assert.False(CatalogMenuLayout.ChecksStillRunning(false, false, true));
+        Assert.True(CatalogMenuLayout.ChecksStillRunning(true, false, true));
+        Assert.True(CatalogMenuLayout.ChecksStillRunning(true, true, true));
+        Assert.False(CatalogMenuLayout.ChecksStillRunning(false, true, true));
+
+        var live = Stream("later", "Later Cam");
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableChoice.WaitForCheck,
+            CatalogMenuLayout.ChooseFirstAvailableAction(null, "later", checksStillRunning: true, lastCheckFailed: false));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableChoice.NoneLive,
+            CatalogMenuLayout.ChooseFirstAvailableAction(null, "later", checksStillRunning: false, lastCheckFailed: false));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableChoice.CheckDidNotFinish,
+            CatalogMenuLayout.ChooseFirstAvailableAction(null, "later", checksStillRunning: false, lastCheckFailed: true));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableChoice.CheckDidNotFinish,
+            CatalogMenuLayout.ChooseFirstAvailableAction(
+                null,
+                null,
+                checksStillRunning: false,
+                lastCheckFailed: false,
+                checkHadNoAnswers: true));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableChoice.SwitchNow,
+            CatalogMenuLayout.ChooseFirstAvailableAction(live, "other", checksStillRunning: true, lastCheckFailed: false));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableChoice.AlreadyPlaying,
+            CatalogMenuLayout.ChooseFirstAvailableAction(live, "later", checksStillRunning: false, lastCheckFailed: true));
+
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableWaitingMessage,
+            CatalogMenuLayout.FirstAvailableResultMessage(CatalogMenuLayout.FirstAvailableChoice.WaitForCheck, null));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableNoneMessage,
+            CatalogMenuLayout.FirstAvailableResultMessage(CatalogMenuLayout.FirstAvailableChoice.NoneLive, null));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableCheckFailedMessage,
+            CatalogMenuLayout.FirstAvailableResultMessage(CatalogMenuLayout.FirstAvailableChoice.CheckDidNotFinish, null));
+        Assert.Equal(
+            "Already playing Later Cam.",
+            CatalogMenuLayout.FirstAvailableResultMessage(CatalogMenuLayout.FirstAvailableChoice.AlreadyPlaying, live));
+        Assert.Equal(
+            string.Empty,
+            CatalogMenuLayout.FirstAvailableResultMessage(CatalogMenuLayout.FirstAvailableChoice.SwitchNow, live));
+        Assert.Contains(
+            "first one found",
+            CatalogMenuLayout.FirstAvailableToolTip(null, null, checksStillRunning: true, lastCheckFailed: false),
+            StringComparison.Ordinal);
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableNoneToolTip,
+            CatalogMenuLayout.FirstAvailableToolTip(null, null, checksStillRunning: false, lastCheckFailed: false));
+        Assert.Contains(
+            "Play Later Cam",
+            CatalogMenuLayout.FirstAvailableToolTip(live, "other", checksStillRunning: true, lastCheckFailed: false),
+            StringComparison.Ordinal);
     }
 
     [Fact]

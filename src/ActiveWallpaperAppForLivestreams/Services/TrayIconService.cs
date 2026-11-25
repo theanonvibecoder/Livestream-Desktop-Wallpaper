@@ -32,6 +32,8 @@ public sealed class TrayIconService : IDisposable
     private RecordedBroadcasts.Menu? _deferredRecorded;
     private string? _deferredRecordingUrl;
     private bool _deferredNoLiveStream;
+    private bool _deferredFirstAvailableEnabled = true;
+    private string? _deferredFirstAvailableToolTip;
     private bool _noLiveStream;
 
     private static readonly MethodInfo? ShowContextMenuMethod =
@@ -94,8 +96,9 @@ public sealed class TrayIconService : IDisposable
         _firstAvailableItem = CreateItem(
             "Switch to first available livestream",
             () => FirstAvailableRequested?.Invoke(this, EventArgs.Empty));
-        _firstAvailableItem.Enabled = false;
-        _firstAvailableItem.ToolTipText = "No livestream is known to be available yet.";
+        // Enabled before any live mark so a click during the startup sweep is accepted.
+        _firstAvailableItem.Enabled = true;
+        _firstAvailableItem.ToolTipText = CatalogMenuLayout.FirstAvailablePendingToolTip;
 
         _menu = new ContextMenuStrip
         {
@@ -218,7 +221,9 @@ public sealed class TrayIconService : IDisposable
         bool availabilitySweepRunning = false,
         RecordedBroadcasts.Menu? recorded = null,
         string? selectedRecordingUrl = null,
-        bool noLiveStream = false)
+        bool noLiveStream = false,
+        bool firstAvailableEnabled = true,
+        string? firstAvailableToolTip = null)
     {
         if (_disposed)
         {
@@ -237,6 +242,8 @@ public sealed class TrayIconService : IDisposable
             _deferredRecorded = recorded;
             _deferredRecordingUrl = selectedRecordingUrl;
             _deferredNoLiveStream = noLiveStream;
+            _deferredFirstAvailableEnabled = firstAvailableEnabled;
+            _deferredFirstAvailableToolTip = firstAvailableToolTip;
             return;
         }
 
@@ -247,7 +254,9 @@ public sealed class TrayIconService : IDisposable
             availabilitySweepRunning,
             recorded,
             selectedRecordingUrl,
-            noLiveStream);
+            noLiveStream,
+            firstAvailableEnabled,
+            firstAvailableToolTip);
     }
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
@@ -318,6 +327,8 @@ public sealed class TrayIconService : IDisposable
         var recorded = _deferredRecorded;
         var recordingUrl = _deferredRecordingUrl;
         var noLiveStream = _deferredNoLiveStream;
+        var firstAvailableEnabled = _deferredFirstAvailableEnabled;
+        var firstAvailableToolTip = _deferredFirstAvailableToolTip;
         _catalogRebuildDeferred = false;
         _deferredCategories = null;
         _deferredAvailability = null;
@@ -325,7 +336,18 @@ public sealed class TrayIconService : IDisposable
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
         _deferredNoLiveStream = false;
-        ApplyCatalogRebuild(categories, selected, availability, sweepRunning, recorded, recordingUrl, noLiveStream);
+        _deferredFirstAvailableEnabled = true;
+        _deferredFirstAvailableToolTip = null;
+        ApplyCatalogRebuild(
+            categories,
+            selected,
+            availability,
+            sweepRunning,
+            recorded,
+            recordingUrl,
+            noLiveStream,
+            firstAvailableEnabled,
+            firstAvailableToolTip);
     }
 
     private bool IsCatalogMenuOpen()
@@ -363,7 +385,9 @@ public sealed class TrayIconService : IDisposable
         bool availabilitySweepRunning,
         RecordedBroadcasts.Menu? recorded,
         string? selectedRecordingUrl,
-        bool noLiveStream)
+        bool noLiveStream,
+        bool firstAvailableEnabled = true,
+        string? firstAvailableToolTip = null)
     {
         if (_disposed)
         {
@@ -379,9 +403,11 @@ public sealed class TrayIconService : IDisposable
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
         _deferredNoLiveStream = false;
+        _deferredFirstAvailableEnabled = true;
+        _deferredFirstAvailableToolTip = null;
 
         var categoryList = categories as IReadOnlyList<StreamCategory> ?? categories.ToList();
-        ApplyFirstAvailableItem(categoryList, selectedStreamId, availability);
+        ApplyFirstAvailableItem(firstAvailableEnabled, firstAvailableToolTip);
         DisposeDropDownItems(_catalogRoot);
         _catalogRoot.DropDownItems.Add(CreateNoLiveStreamItem(noLiveStream));
 
@@ -406,19 +432,29 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
-    private void ApplyFirstAvailableItem(
-        IEnumerable<StreamCategory> categories,
-        string? selectedStreamId,
-        IReadOnlyDictionary<string, bool>? availability)
+    private void ApplyFirstAvailableItem(bool enabled, string? toolTip) =>
+        SetFirstAvailableOffer(
+            enabled,
+            string.IsNullOrWhiteSpace(toolTip) ? CatalogMenuLayout.FirstAvailablePendingToolTip : toolTip);
+
+    /// <summary>
+    /// The command stays clickable while checks are still running. A catalog rebuild that is waiting
+    /// for the menu to close keeps this offer, so closing the menu does not gray the item out again.
+    /// </summary>
+    internal void SetFirstAvailableOffer(bool enabled, string toolTip)
     {
-        var first = CatalogMenuLayout.FirstAvailableLiveStream(categories, availability);
-        var offer = CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, selectedStreamId);
-        _firstAvailableItem.Enabled = offer;
-        _firstAvailableItem.ToolTipText = first is null
-            ? "No livestream is known to be available yet."
-            : offer
-                ? $"Play {first.Name}. Pre-recorded streams are skipped."
-                : "Already playing the first available livestream.";
+        if (_disposed)
+        {
+            return;
+        }
+
+        _firstAvailableItem.Enabled = enabled;
+        _firstAvailableItem.ToolTipText = toolTip;
+        if (_catalogRebuildDeferred)
+        {
+            _deferredFirstAvailableEnabled = enabled;
+            _deferredFirstAvailableToolTip = toolTip;
+        }
     }
 
     public void ShowInfo(string title, string text)

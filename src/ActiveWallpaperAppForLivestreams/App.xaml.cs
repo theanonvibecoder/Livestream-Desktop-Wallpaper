@@ -42,6 +42,10 @@ public partial class App : System.Windows.Application
     private readonly CancellationTokenSource _liveLookupCts = new();
     private int _catalogProbeBusy;
     private bool _catalogSweepRunning;
+    private bool _catalogSweepCompleted;
+    private bool _catalogSweepFailed;
+    // Chosen before a live stream was known. The next check result or the end of the sweep resolves it.
+    private bool _awaitingFirstAvailable;
     private bool _availabilityMenuBuilt;
     private bool _menuBuiltDuringSweep;
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
@@ -836,6 +840,7 @@ public partial class App : System.Windows.Application
 
         _availabilityMenuBuilt = true;
         _menuBuiltDuringSweep = _catalogSweepRunning;
+        var (firstAvailableEnabled, firstAvailableToolTip) = DescribeFirstAvailableOffer();
         _tray.RebuildCatalogMenu(
             _catalogService.FamilyFriendlyCategories,
             _settings.SelectedStreamId,
@@ -843,7 +848,11 @@ public partial class App : System.Windows.Application
             _catalogSweepRunning,
             CurrentRecordedMenu(),
             SelectedRecordingUrl(),
-            _settings.NoLiveStream);
+            _settings.NoLiveStream,
+            firstAvailableEnabled,
+            firstAvailableToolTip);
+        // A rebuild that waits for the menu to close still leaves the command clickable.
+        _tray.SetFirstAvailableOffer(firstAvailableEnabled, firstAvailableToolTip);
     }
 
     private async Task StopForNoLiveStreamAsync()
@@ -900,6 +909,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        _awaitingFirstAvailable = false;
         _settings.NoLiveStream = true;
         _settings.LastUrl = null;
         _settings.SelectedStreamId = null;
@@ -1110,6 +1120,7 @@ public partial class App : System.Windows.Application
             {
                 AppLog.Info("Catalog availability: no streams are due for a check.");
                 _checkProgress.Write("No streams are due for a check.");
+                FinishCatalogSweep(failed: false);
                 PublishAvailabilityMenu();
                 return;
             }
@@ -1140,16 +1151,33 @@ public partial class App : System.Windows.Application
             var unknown = due.Count - availability.Count;
             AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {unknown} unknown.");
             _checkProgress.Write($"Done. {live} live, {availability.Count - live} not live, {unknown} could not be checked.");
+            FinishCatalogSweep(failed: false);
             PublishAvailabilityMenu(probeLearnedNothing: availability.Count == 0);
         }
         catch (OperationCanceledException)
         {
             _checkProgress.Write("Check stopped.");
+            if (_quitting)
+            {
+                _catalogSweepRunning = false;
+                return;
+            }
+
+            FinishCatalogSweep(failed: true);
+            PublishAvailabilityMenu(probeLearnedNothing: _streamAvailability is null);
         }
         catch (Exception ex)
         {
             AppLog.Error("Catalog availability check failed.", ex);
             _checkProgress.Write("The livestream check stopped because of an error.");
+            if (_quitting)
+            {
+                _catalogSweepRunning = false;
+                return;
+            }
+
+            FinishCatalogSweep(failed: true);
+            PublishAvailabilityMenu(probeLearnedNothing: _streamAvailability is null);
         }
         finally
         {
@@ -1252,15 +1280,21 @@ public partial class App : System.Windows.Application
         // stream does not need a second rebuild just because the sweep started or finished.
         var mapUnchanged = CatalogAvailability.SameMenuAvailability(_streamAvailability, next);
         var sweepUnchanged = _menuBuiltDuringSweep == _catalogSweepRunning;
-        if (_availabilityMenuBuilt
+        var skipRebuild = _availabilityMenuBuilt
             && mapUnchanged
-            && (sweepUnchanged || CatalogAvailability.MenuShowsALiveStream(next)))
+            && (sweepUnchanged || CatalogAvailability.MenuShowsALiveStream(next));
+        if (!skipRebuild)
         {
-            return;
+            _streamAvailability = next;
+            RebuildCatalogMenu();
         }
 
-        _streamAvailability = next;
-        RebuildCatalogMenu();
+        // A skipped catalog rebuild still has to enable the command and finish a pending switch.
+        RefreshFirstAvailableOffer();
+        if (_awaitingFirstAvailable)
+        {
+            QueueUi(FulfillAwaitingFirstAvailableAsync);
+        }
     }
 
     private List<CatalogStream> CatalogStreams() =>
@@ -1449,6 +1483,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            _awaitingFirstAvailable = false;
             _settings.NoLiveStream = false;
             _settings.LastUrl = confirmed;
             var match = _catalogService?.FindByUrl(_settings.LastUrl);
@@ -1532,6 +1567,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        _awaitingFirstAvailable = false;
         _settings.NoLiveStream = false;
         if (recording)
         {
@@ -1555,22 +1591,105 @@ public partial class App : System.Windows.Application
         // The tray status already names the stream. A balloon tip also plays the Windows alert chime.
     }
 
-    private async Task SwitchToFirstAvailableAsync()
+    private async Task SwitchToFirstAvailableAsync() =>
+        await ResolveFirstAvailableAsync(allowWait: true);
+
+    private Task FulfillAwaitingFirstAvailableAsync()
+    {
+        if (!_awaitingFirstAvailable || _quitting)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ResolveFirstAvailableAsync(allowWait: false);
+    }
+
+    private Task ResolveFirstAvailableAsync(bool allowWait)
     {
         if (_quitting || _catalogService is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        var first = CatalogMenuLayout.FirstAvailableLiveStream(
-            _catalogService.FamilyFriendlyCategories,
-            _streamAvailability);
-        if (first is null || !CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, _settings.SelectedStreamId))
+        var first = CurrentFirstAvailable();
+        var choice = CatalogMenuLayout.ChooseFirstAvailableAction(
+            first,
+            _settings.SelectedStreamId,
+            ChecksStillRunning(),
+            _catalogSweepFailed,
+            _streamAvailability is { Count: 0 });
+        if (!allowWait && choice == CatalogMenuLayout.FirstAvailableChoice.WaitForCheck)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (choice == CatalogMenuLayout.FirstAvailableChoice.SwitchNow && first is not null)
+        {
+            _awaitingFirstAvailable = false;
+            return ApplyCatalogStreamAsync(first);
+        }
+
+        _awaitingFirstAvailable = choice == CatalogMenuLayout.FirstAvailableChoice.WaitForCheck;
+        var message = CatalogMenuLayout.FirstAvailableResultMessage(choice, first);
+        if (message.Length > 0)
+        {
+            _tray?.ShowInfo(AppVersion.ProductName, message);
+        }
+
+        RefreshFirstAvailableOffer();
+        return Task.CompletedTask;
+    }
+
+    private bool ChecksStillRunning() =>
+        CatalogMenuLayout.ChecksStillRunning(
+            _catalogSweepRunning,
+            _catalogSweepCompleted,
+            _streamAvailability is not null);
+
+    private CatalogStream? CurrentFirstAvailable() =>
+        _catalogService is null
+            ? null
+            : CatalogMenuLayout.FirstAvailableLiveStream(
+                _catalogService.FamilyFriendlyCategories,
+                _streamAvailability);
+
+    private (bool Enabled, string ToolTip) DescribeFirstAvailableOffer()
+    {
+        var first = CurrentFirstAvailable();
+        var checksStillRunning = ChecksStillRunning();
+        var noAnswers = _streamAvailability is { Count: 0 };
+        return (
+            CatalogMenuLayout.ShouldEnableFirstAvailableSwitch(first, _settings.SelectedStreamId),
+            CatalogMenuLayout.FirstAvailableToolTip(
+                first,
+                _settings.SelectedStreamId,
+                checksStillRunning,
+                _catalogSweepFailed,
+                noAnswers));
+    }
+
+    private void RefreshFirstAvailableOffer()
+    {
+        if (_tray is null)
         {
             return;
         }
 
-        await ApplyCatalogStreamAsync(first);
+        var (enabled, toolTip) = DescribeFirstAvailableOffer();
+        _tray.SetFirstAvailableOffer(enabled, toolTip);
+    }
+
+    /// <summary>The sweep reached an answer a pending first-available request can use.</summary>
+    private void FinishCatalogSweep(bool failed)
+    {
+        _catalogSweepRunning = false;
+        if (_quitting)
+        {
+            return;
+        }
+
+        _catalogSweepCompleted = true;
+        _catalogSweepFailed = failed;
     }
 
     private async Task ToggleMuteAsync()

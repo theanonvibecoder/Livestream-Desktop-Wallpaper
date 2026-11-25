@@ -135,10 +135,112 @@ internal static class CatalogMenuLayout
         return null;
     }
 
-    /// <summary>The switch is offered when a live stream exists and it is not the one already selected.</summary>
+    /// <summary>A different live stream is already known, so the command can switch now.</summary>
     internal static bool ShouldOfferFirstAvailableSwitch(CatalogStream? first, string? selectedStreamId) =>
         first is not null
         && !string.Equals(first.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The tray item stays enabled until the first known live stream is the one already playing.
+    /// A missing live mark leaves it enabled.
+    /// </summary>
+    internal static bool ShouldEnableFirstAvailableSwitch(CatalogStream? first, string? selectedStreamId) =>
+        first is null || ShouldOfferFirstAvailableSwitch(first, selectedStreamId);
+
+    /// <summary>
+    /// True while a sweep is in progress, or before this session has a saved check and has not finished a sweep.
+    /// A saved check that already names live or offline streams is a result the menu can show.
+    /// </summary>
+    internal static bool ChecksStillRunning(bool sweepRunning, bool sweepCompleted, bool availabilityKnown) =>
+        sweepRunning || (!sweepCompleted && !availabilityKnown);
+
+    internal enum FirstAvailableChoice
+    {
+        SwitchNow,
+        WaitForCheck,
+        AlreadyPlaying,
+        NoneLive,
+        CheckDidNotFinish,
+    }
+
+    internal const string FirstAvailableWaitingMessage =
+        "Checking which streams are live. This will switch to the first one found.";
+
+    internal const string FirstAvailableNoneMessage = "None are live right now.";
+
+    internal const string FirstAvailableCheckFailedMessage = "Could not check which streams are live.";
+
+    internal const string FirstAvailablePendingToolTip =
+        "No livestream is marked live yet. Choosing this waits for the check, then switches to the first one found.";
+
+    internal const string FirstAvailableNoneToolTip =
+        "No livestream is live right now. Choosing this tells you that.";
+
+    internal const string FirstAvailableCheckFailedToolTip =
+        "The livestream check could not tell which streams are live. Choosing this tells you that.";
+
+    internal const string FirstAvailableAlreadyToolTip =
+        "Already playing the first available livestream.";
+
+    internal static FirstAvailableChoice ChooseFirstAvailableAction(
+        CatalogStream? first,
+        string? selectedStreamId,
+        bool checksStillRunning,
+        bool lastCheckFailed,
+        bool checkHadNoAnswers = false)
+    {
+        if (first is not null)
+        {
+            return ShouldOfferFirstAvailableSwitch(first, selectedStreamId)
+                ? FirstAvailableChoice.SwitchNow
+                : FirstAvailableChoice.AlreadyPlaying;
+        }
+
+        if (checksStillRunning)
+        {
+            return FirstAvailableChoice.WaitForCheck;
+        }
+
+        return lastCheckFailed || checkHadNoAnswers
+            ? FirstAvailableChoice.CheckDidNotFinish
+            : FirstAvailableChoice.NoneLive;
+    }
+
+    internal static string FirstAvailableResultMessage(FirstAvailableChoice choice, CatalogStream? first) =>
+        choice switch
+        {
+            FirstAvailableChoice.WaitForCheck => FirstAvailableWaitingMessage,
+            FirstAvailableChoice.NoneLive => FirstAvailableNoneMessage,
+            FirstAvailableChoice.CheckDidNotFinish => FirstAvailableCheckFailedMessage,
+            FirstAvailableChoice.AlreadyPlaying => first is null
+                ? FirstAvailableAlreadyToolTip
+                : $"Already playing {first.Name}.",
+            _ => string.Empty,
+        };
+
+    internal static string FirstAvailableToolTip(
+        CatalogStream? first,
+        string? selectedStreamId,
+        bool checksStillRunning,
+        bool lastCheckFailed,
+        bool checkHadNoAnswers = false)
+    {
+        if (first is not null)
+        {
+            return ShouldOfferFirstAvailableSwitch(first, selectedStreamId)
+                ? $"Play {first.Name}. Pre-recorded streams are skipped."
+                : FirstAvailableAlreadyToolTip;
+        }
+
+        if (checksStillRunning)
+        {
+            return FirstAvailablePendingToolTip;
+        }
+
+        return lastCheckFailed || checkHadNoAnswers
+            ? FirstAvailableCheckFailedToolTip
+            : FirstAvailableNoneToolTip;
+    }
 
     private static Folder PreRecordedFolder(RecordedBroadcasts.Menu recorded, string? selectedRecordingUrl)
     {
