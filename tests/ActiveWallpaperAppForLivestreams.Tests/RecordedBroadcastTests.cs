@@ -324,10 +324,22 @@ public class RecordedBroadcastTests
         try
         {
             var log = new RecordedBroadcastLog(path);
+            Assert.True(log.Record(
+                ChannelId,
+                new[] { new RecordedBroadcasts.Video("ccccccccccc", "Sunrise") },
+                DateTimeOffset.Parse("2026-11-23T20:00:00Z")));
+            Assert.False(log.Record(
+                ChannelId,
+                new[] { new RecordedBroadcasts.Video("ccccccccccc", "Sunrise") },
+                DateTimeOffset.Parse("2026-11-23T20:30:00Z")));
+            Assert.True(log.Record(
+                ChannelId,
+                new[] { new RecordedBroadcasts.Video("ccccccccccc", "Sunset") },
+                DateTimeOffset.Parse("2026-11-23T20:45:00Z")));
             log.Record(
                 ChannelId,
                 new[] { new RecordedBroadcasts.Video("ccccccccccc", "Sunrise") },
-                DateTimeOffset.Parse("2026-11-23T20:00:00Z"));
+                DateTimeOffset.Parse("2026-11-23T20:50:00Z"));
             log.RecordFailure(ChannelId, DateTimeOffset.Parse("2026-11-23T21:00:00Z"));
 
             var reloaded = new RecordedBroadcastLog(path);

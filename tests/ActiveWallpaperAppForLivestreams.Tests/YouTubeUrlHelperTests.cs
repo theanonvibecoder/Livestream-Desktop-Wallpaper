@@ -372,7 +372,14 @@ public class YouTubeUrlHelperTests
         Assert.Contains("get('unavailable')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("wallpaperSetUnavailable", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("else hideFrame();", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
-        Assert.Contains("if (!src) { hideFrame(); return; }", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        var noSrcAt = WallpaperHost.PlayerShellDocument.IndexOf("if (!src) {", StringComparison.Ordinal);
+        var urlAt = WallpaperHost.PlayerShellDocument.IndexOf("var url;", noSrcAt, StringComparison.Ordinal);
+        Assert.True(noSrcAt >= 0 && urlAt > noSrcAt);
+        var noSrc = WallpaperHost.PlayerShellDocument[noSrcAt..urlAt];
+        Assert.Contains("params.get('loading') === '1'", noSrc, StringComparison.Ordinal);
+        Assert.Contains("hideFrame();", noSrc, StringComparison.Ordinal);
+        Assert.DoesNotContain("if (!src) { hideFrame(); return; }", noSrc, StringComparison.Ordinal);
+        Assert.Contains("catch (e) { hideFrame(); return; }", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         var hideFrameAt = WallpaperHost.PlayerShellDocument.IndexOf("function hideFrame()", StringComparison.Ordinal);
         var hideLoadingAt = WallpaperHost.PlayerShellDocument.IndexOf("function hideLoading()", StringComparison.Ordinal);
         Assert.True(hideFrameAt >= 0 && hideLoadingAt > hideFrameAt);

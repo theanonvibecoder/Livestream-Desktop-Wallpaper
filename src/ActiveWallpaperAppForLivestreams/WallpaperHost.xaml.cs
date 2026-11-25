@@ -537,14 +537,22 @@ public partial class WallpaperHost : Window
             }
           });
           var src = params.get('src') || '';
-          if (!src) { hideFrame(); return; }
+          if (!src) {
+            if (params.get('loading') === '1') {
+              var empty = document.getElementById('yt');
+              if (empty) { empty.removeAttribute('src'); empty.style.display = 'none'; }
+            } else {
+              hideFrame();
+            }
+            return;
+          }
           var url;
-          try { url = new URL(src); } catch (e) { return; }
+          try { url = new URL(src); } catch (e) { hideFrame(); return; }
           var frameHost = url.hostname.toLowerCase();
           var frameYouTube = frameHost === 'www.youtube.com' || frameHost === 'youtube.com'
             || frameHost === 'www.youtube-nocookie.com' || frameHost === 'youtube-nocookie.com'
             || frameHost.endsWith('.youtube.com') || frameHost.endsWith('.youtube-nocookie.com');
-          if (url.protocol !== 'https:' || !frameYouTube || url.pathname.indexOf('/embed/') !== 0) return;
+          if (url.protocol !== 'https:' || !frameYouTube || url.pathname.indexOf('/embed/') !== 0) { hideFrame(); return; }
           document.getElementById('yt').src = url.toString();
         })();
         </script>

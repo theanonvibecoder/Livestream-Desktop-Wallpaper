@@ -112,11 +112,15 @@ internal sealed class RecordedBroadcastLog
         }
     }
 
-    internal void Record(string channelId, IReadOnlyList<RecordedBroadcasts.Video> videos, DateTimeOffset checkedAt)
+    /// <summary>
+    /// Saves the check. Returns true when the links shown in the tray changed.
+    /// A repeated list still updates the check time so the channel is not fetched again immediately.
+    /// </summary>
+    internal bool Record(string channelId, IReadOnlyList<RecordedBroadcasts.Video> videos, DateTimeOffset checkedAt)
     {
         if (!YouTubeUrlHelper.IsCatalogChannelId(channelId))
         {
-            return;
+            return false;
         }
 
         var kept = new List<RecordedBroadcasts.Video>();
@@ -140,9 +144,32 @@ internal sealed class RecordedBroadcastLog
 
         lock (_gate)
         {
+            var changed = !_channels.TryGetValue(channelId, out var previous) || !SameVideos(previous.Videos, kept);
             _channels[channelId] = new Entry(channelId, Succeeded: true, Clamp(checkedAt), kept);
             SaveLocked();
+            return changed;
         }
+    }
+
+    private static bool SameVideos(
+        IReadOnlyList<RecordedBroadcasts.Video> left,
+        IReadOnlyList<RecordedBroadcasts.Video> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!string.Equals(left[i].VideoId, right[i].VideoId, StringComparison.Ordinal)
+                || !string.Equals(left[i].Title, right[i].Title, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal void Load()

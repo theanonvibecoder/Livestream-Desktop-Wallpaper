@@ -409,6 +409,14 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            if (_settings.NoLiveStream)
+            {
+                _showingUnavailableDesktop = false;
+                EndLoad();
+                await NavigateBlankUnderLockAsync(force: true);
+                return;
+            }
+
             started = await _host.NavigateAsync(
                 YouTubeUrlHelper.PlayerShellLoadingUrl(estimate.Message, estimate.Percent, loadId),
                 _settings.Muted,
@@ -1052,9 +1060,12 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            _recordedLog.Record(channel.ChannelId, parsed.Videos, DateTimeOffset.UtcNow);
+            var listChanged = _recordedLog.Record(channel.ChannelId, parsed.Videos, DateTimeOffset.UtcNow);
             AppLog.Info($"Pre-recorded list: {channel.Name} has {parsed.Videos.Count} completed livestreams.");
-            RebuildCatalogMenu();
+            if (listChanged)
+            {
+                RebuildCatalogMenu();
+            }
         }
         catch (OperationCanceledException)
         {
