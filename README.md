@@ -160,13 +160,20 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Performance:** full-screen WebView2 uses GPU/CPU; session lock attempts WebView2 suspend; quit or pause when idle.
 - **Explorer restart:** WorkerW attachment is retried with backoff if the desktop shell restarts.
 
+## Dependencies
+
+The app targets **.NET 8** (`net8.0-windows`) and the pinned **WebView2 SDK** `1.0.4314.35`. Playback uses the Evergreen WebView2 Runtime already installed with Edge; the package does not pin that browser build. The only direct NuGet package in the app is that SDK. Catalog checks use `HttpClient` in `YouTubeUrlHelper` for YouTube documents. The WebView loads YouTube. Nothing else in the app opens a network client.
+
+`scripts/Check-Dependencies.ps1` checks those target frameworks and exact package versions, rejects a floating version, and rejects a new `HttpClient` outside `YouTubeUrlHelper`. It prints the installed Evergreen runtime when it finds one. A missing runtime is a warning unless you pass `-RequireRuntime`.
+
 ## Project layout
 
 ```
 ActiveWallpaperAppForLivestreams.sln
 LICENSE / NOTICE / VERSION
-scripts/Dev.ps1     # Quick Install / Uninstall / test
-packaging/          # MSIX manifest, MSI authoring, cert + build scripts
+scripts/Dev.ps1                  # Quick Install / Uninstall / test
+scripts/Check-Dependencies.ps1   # .NET 8, NuGet pins, YouTube-only HttpClient
+packaging/                       # MSIX manifest, MSI authoring, cert + build scripts
 src/ActiveWallpaperAppForLivestreams/
   WallpaperHost.xaml(.cs)
   Services/...
