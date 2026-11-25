@@ -121,7 +121,8 @@
           "name": "SANParks",
           "url": "https://www.youtube.com/@sanparks/live",
           "channelId": "UCcs71FqwvdMlEOGq6Tnry9Q",
-          "notes": "South African National Parks — protected areas and wildlife."
+          "notes": "South African National Parks — protected areas and wildlife.",
+          "donationUrl": "https://www.sanparks.org/corporate/fundraising"
         },
         {
           "id": "channel-islands-nps",
@@ -142,7 +143,8 @@
           "name": "Glacier National Park",
           "url": "https://www.youtube.com/@glaciernps/live",
           "channelId": "UC1iwWIR-ahlaWdyeN30neuQ",
-          "notes": "U.S. National Park Service — Glacier."
+          "notes": "U.S. National Park Service — Glacier.",
+          "donationUrl": "https://glacier.org/donate-en/"
         },
         {
           "id": "africam",
@@ -185,14 +187,16 @@
           "name": "Sea-EagleCAM",
           "url": "https://www.youtube.com/@SeaEagleCAM4/live",
           "channelId": "UCZss13TJZLtZ0ones3HpYMQ",
-          "notes": "White-bellied sea-eagle nest at Sydney Olympic Park, New South Wales, Australia (AEST/AEDT), with BirdLife Australia."
+          "notes": "White-bellied sea-eagle nest at Sydney Olympic Park, New South Wales, Australia (AEST/AEDT), with BirdLife Australia.",
+          "donationUrl": "https://birdlife.org.au/donate/"
         },
         {
           "id": "falconcam-project",
           "name": "FalconCam Project",
           "url": "https://www.youtube.com/@FalconCamProject/live",
           "channelId": "UCNMulUCdUibAMPnaR1e0kEw",
-          "notes": "Peregrine falcon nest box at Charles Sturt University, Orange, New South Wales, Australia (AEST/AEDT)."
+          "notes": "Peregrine falcon nest box at Charles Sturt University, Orange, New South Wales, Australia (AEST/AEDT).",
+          "donationUrl": "https://falcon.shop.csu.edu.au/store/merchandise/donation"
         },
         {
           "id": "australian-wildlife-cam-queensland",
@@ -228,7 +232,8 @@
           "name": "Scottish Seabird Centre",
           "url": "https://www.youtube.com/@SeabirdCentreScotland/live",
           "channelId": "UCPjCF7QU4d6V2SyVcQZRNOw",
-          "notes": "Bass Rock, Scotland (GMT/BST). Live view of the northern gannet colony from the Scottish Seabird Centre."
+          "notes": "Bass Rock, Scotland (GMT/BST). Live view of the northern gannet colony from the Scottish Seabird Centre.",
+          "donationUrl": "https://www.seabird.org/donate"
         },
         {
           "id": "explore-great-apes",
@@ -273,7 +278,8 @@
           "name": "Shedd Aquarium",
           "url": "https://www.youtube.com/@SheddAquarium/live",
           "channelId": "UCZJGWzdEFC9DqJX0igDaxcw",
-          "notes": "Shedd Aquarium official channel."
+          "notes": "Shedd Aquarium official channel.",
+          "donationUrl": "https://www.sheddaquarium.org/donations/new"
         },
         {
           "id": "seattle-aquarium",
@@ -287,7 +293,8 @@
           "name": "National Aquarium",
           "url": "https://www.youtube.com/@NationalAquarium/live",
           "channelId": "UCR0Y7aSZyj1QScYCMMHVgAA",
-          "notes": "National Aquarium in Baltimore official channel."
+          "notes": "National Aquarium in Baltimore official channel.",
+          "donationUrl": "https://aqua.org/support/donate"
         },
         {
           "id": "birch-aquarium",
@@ -301,7 +308,8 @@
           "name": "Mote Marine Laboratory & Aquarium",
           "url": "https://www.youtube.com/@MoteMarineLab/live",
           "channelId": "UC0Tvo7Chnyvgliwrmiqosbg",
-          "notes": "Mote Marine Laboratory & Aquarium in Sarasota."
+          "notes": "Mote Marine Laboratory & Aquarium in Sarasota.",
+          "donationUrl": "https://mote.org/support/donate/"
         },
         {
           "id": "california-academy",
@@ -352,7 +360,8 @@
           "name": "Cincinnati Zoo",
           "url": "https://www.youtube.com/@CincinnatiZoo/live",
           "channelId": "UCE3VoxyYmyQCReOXk2ogsVg",
-          "notes": "Cincinnati Zoo & Botanical Garden official channel."
+          "notes": "Cincinnati Zoo & Botanical Garden official channel.",
+          "donationUrl": "https://cincinnatizoo.org/support/donate/"
         },
         {
           "id": "oregon-zoo",
@@ -366,7 +375,8 @@
           "name": "Woodland Park Zoo",
           "url": "https://www.youtube.com/@woodlandparkzoo/live",
           "channelId": "UCGrVG0BmCoU1ROg-T3XN7CA",
-          "notes": "Woodland Park Zoo in Seattle official channel."
+          "notes": "Woodland Park Zoo in Seattle official channel.",
+          "donationUrl": "https://zoo.org/donate/"
         },
         {
           "id": "lincoln-park-zoo",
@@ -387,21 +397,24 @@
           "name": "Chester Zoo",
           "url": "https://www.youtube.com/@chesterzoo/live",
           "channelId": "UCZ9UagJLiMdBIFOHYwT7eLA",
-          "notes": "Chester Zoo official channel."
+          "notes": "Chester Zoo official channel.",
+          "donationUrl": "https://www.chesterzoo.org/support-our-charity/donate"
         },
         {
           "id": "zoos-victoria",
           "name": "Zoos Victoria",
           "url": "https://www.youtube.com/@ZoosVictoria/live",
           "channelId": "UCS9UBqaUtoIXUhX0J1BnxwQ",
-          "notes": "Zoos Victoria conservation cameras, including the Werribee Open Range Zoo lion cam."
+          "notes": "Zoos Victoria conservation cameras, including the Werribee Open Range Zoo lion cam.",
+          "donationUrl": "https://www.zoo.org.au/donate/"
         },
         {
           "id": "kansas-city-zoo",
           "name": "Kansas City Zoo & Aquarium",
           "url": "https://www.youtube.com/@KansasCityZoo/live",
           "channelId": "UC_pPFW2jn1pUT1O5D1m3brg",
-          "notes": "Kansas City Zoo & Aquarium polar bear and other live cameras."
+          "notes": "Kansas City Zoo & Aquarium polar bear and other live cameras.",
+          "donationUrl": "https://kansascityzoo.org/support-us/donate-to-the-zoo"
         }
       ]
     },
@@ -423,7 +436,8 @@
           "name": "WWF International",
           "url": "https://www.youtube.com/@WWF/live",
           "channelId": "UC5MDIy3yhWDrx0MyDo4QmYg",
-          "notes": "WWF International official channel."
+          "notes": "WWF International official channel.",
+          "donationUrl": "https://wwf.panda.org/support_wwf/"
         },
         {
           "id": "african-wildlife-foundation",

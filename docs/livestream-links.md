@@ -96,5 +96,19 @@ Default stream: Dust Ups Texas.
 - Houston Zoo — https://www.houstonzoo.org/save-wildlife/donate-to-save-animals-in-the-wild/
 - The Nature Conservancy — https://preserve.nature.org/page/80429/donate/1
 - African Wildlife Foundation — https://secure.awf.org/page/112544/donate/1
+- SANParks — https://www.sanparks.org/corporate/fundraising
+- Glacier National Park — https://glacier.org/donate-en/ (Glacier National Park Conservancy, the park's official fundraising partner)
+- Sea-EagleCAM — https://birdlife.org.au/donate/ (BirdLife Australia, named on the cam)
+- FalconCam Project — https://falcon.shop.csu.edu.au/store/merchandise/donation
+- Scottish Seabird Centre — https://www.seabird.org/donate
+- Shedd Aquarium — https://www.sheddaquarium.org/donations/new
+- National Aquarium — https://aqua.org/support/donate
+- Mote Marine Laboratory & Aquarium — https://mote.org/support/donate/
+- Cincinnati Zoo — https://cincinnatizoo.org/support/donate/
+- Woodland Park Zoo — https://zoo.org/donate/
+- Chester Zoo — https://www.chesterzoo.org/support-our-charity/donate
+- Zoos Victoria — https://www.zoo.org.au/donate/
+- Kansas City Zoo & Aquarium — https://kansascityzoo.org/support-us/donate-to-the-zoo
+- WWF International — https://wwf.panda.org/support_wwf/
 
-explore.org's public donate page says it cannot accept a direct donation, so the explore.org channels have no donation item. WWF International is omitted because the public give page found for WWF is the U.S. organization, not a page confirmed for the International channel. Park service and U.S. Fish & Wildlife Service entries are omitted because no project-owned donation page was verified. Other streams stay without a link until a public page for that project is checked.
+explore.org's public donate page says it cannot accept a direct donation, so the explore.org channels have no donation item. U.S. Fish & Wildlife Service, Channel Islands, and Yellowstone National Park stay without a link: no non-expiring donate page for that stream was verified. Yellowstone Forever's seasonal campaign page was not used. Other streams stay without a link until a public page for that project is checked.

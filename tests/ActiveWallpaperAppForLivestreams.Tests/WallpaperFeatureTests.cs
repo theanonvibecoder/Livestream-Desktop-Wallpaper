@@ -189,7 +189,7 @@ public class WallpaperFeatureTests
             .SelectMany(category => category.Streams)
             .ToList();
         var withDonation = streams.Where(stream => stream.DonationUrl is not null).ToList();
-        Assert.Equal(20, withDonation.Count);
+        Assert.Equal(34, withDonation.Count);
         Assert.All(withDonation, stream =>
         {
             Assert.True(DonationLinks.TryNormalize(stream.DonationUrl, out var url));
@@ -202,8 +202,18 @@ public class WallpaperFeatureTests
         Assert.Equal(
             "https://teamdustups.com/contribute",
             streams.Single(stream => stream.Id == "dustups-texas").DonationUrl);
-        Assert.Null(streams.Single(stream => stream.Id == "wwf-international").DonationUrl);
+        Assert.Equal(
+            "https://wwf.panda.org/support_wwf/",
+            streams.Single(stream => stream.Id == "wwf-international").DonationUrl);
+        Assert.Equal(
+            "https://glacier.org/donate-en/",
+            streams.Single(stream => stream.Id == "glacier-nps").DonationUrl);
+        Assert.Equal(
+            "https://birdlife.org.au/donate/",
+            streams.Single(stream => stream.Id == "sea-eagle-cam").DonationUrl);
         Assert.Null(streams.Single(stream => stream.Id == "us-fish-and-wildlife").DonationUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "yellowstone-nps").DonationUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "explore-great-apes").DonationUrl);
     }
 
     [Fact]
