@@ -206,6 +206,16 @@ internal static class CatalogMenuLayout
             : FirstAvailableChoice.NoneLive;
     }
 
+    /// <summary>
+    /// A startup auto-switch armed before any catalog sweep must stay armed while the only new
+    /// answers are a partial picture. The lookup for the stream already on screen can fill that
+    /// picture before the sweep starts. A different live stream still switches immediately.
+    /// </summary>
+    internal static bool ShouldHoldAutoSwitch(bool sweepCompleted, FirstAvailableChoice choice) =>
+        !sweepCompleted
+        && choice != FirstAvailableChoice.SwitchNow
+        && choice != FirstAvailableChoice.WaitForCheck;
+
     internal static string FirstAvailableResultMessage(FirstAvailableChoice choice, CatalogStream? first) =>
         choice switch
         {

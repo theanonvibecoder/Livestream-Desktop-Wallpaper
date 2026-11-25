@@ -1705,6 +1705,15 @@ public partial class App : System.Windows.Application
             return ApplyCatalogStreamAsync(first);
         }
 
+        // The playing stream's own lookup can publish offline rows before the catalog sweep
+        // starts. That partial picture must not cancel a startup auto-switch.
+        if (!allowWait
+            && fromAuto
+            && CatalogMenuLayout.ShouldHoldAutoSwitch(_catalogSweepCompleted, choice))
+        {
+            return Task.CompletedTask;
+        }
+
         _awaitingFirstAvailable = choice == CatalogMenuLayout.FirstAvailableChoice.WaitForCheck;
         _awaitingFromAuto = _awaitingFirstAvailable && fromAuto;
         if (announce)

@@ -164,6 +164,32 @@ public class CatalogMenuLayoutTests
     }
 
     [Fact]
+    public void AutoSwitch_HoldsAPartialPictureUntilTheCatalogSweepFinishes()
+    {
+        Assert.True(CatalogMenuLayout.ShouldHoldAutoSwitch(
+            sweepCompleted: false,
+            CatalogMenuLayout.FirstAvailableChoice.NoneLive));
+        Assert.True(CatalogMenuLayout.ShouldHoldAutoSwitch(
+            sweepCompleted: false,
+            CatalogMenuLayout.FirstAvailableChoice.AlreadyPlaying));
+        Assert.True(CatalogMenuLayout.ShouldHoldAutoSwitch(
+            sweepCompleted: false,
+            CatalogMenuLayout.FirstAvailableChoice.CheckDidNotFinish));
+        Assert.False(CatalogMenuLayout.ShouldHoldAutoSwitch(
+            sweepCompleted: false,
+            CatalogMenuLayout.FirstAvailableChoice.SwitchNow));
+        Assert.False(CatalogMenuLayout.ShouldHoldAutoSwitch(
+            sweepCompleted: false,
+            CatalogMenuLayout.FirstAvailableChoice.WaitForCheck));
+        Assert.False(CatalogMenuLayout.ShouldHoldAutoSwitch(
+            sweepCompleted: true,
+            CatalogMenuLayout.FirstAvailableChoice.NoneLive));
+        Assert.False(CatalogMenuLayout.ShouldHoldAutoSwitch(
+            sweepCompleted: true,
+            CatalogMenuLayout.FirstAvailableChoice.AlreadyPlaying));
+    }
+
+    [Fact]
     public void Build_ShowsCheckingUntilAResultExists()
     {
         var folders = CatalogMenuLayout.Build(
