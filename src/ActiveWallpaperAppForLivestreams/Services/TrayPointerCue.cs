@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Media;
 
 namespace ActiveWallpaperAppForLivestreams.Services;
 
@@ -25,7 +24,11 @@ internal static class TrayPointerCue
 
     internal readonly record struct Anchor(double Left, double Top, TaskbarEdge Edge);
 
-    internal readonly record struct Palette(Color Background, Color Foreground, Color Accent, bool Animate);
+    internal readonly record struct Palette(
+        System.Windows.Media.Color Background,
+        System.Windows.Media.Color Foreground,
+        System.Windows.Media.Color Accent,
+        bool Animate);
 
     internal static bool DurationIsShortAttention =>
         Duration >= TimeSpan.FromSeconds(2) && Duration <= TimeSpan.FromSeconds(10);
@@ -102,8 +105,8 @@ internal static class TrayPointerCue
 
         var light = appsUseLightTheme ?? true;
         return light
-            ? new Palette(Color.FromRgb(255, 255, 255), Color.FromRgb(20, 20, 20), Color.FromRgb(0, 99, 47), animationsEnabled)
-            : new Palette(Color.FromRgb(32, 32, 32), Color.FromRgb(255, 255, 255), Color.FromRgb(126, 231, 160), animationsEnabled);
+            ? new Palette(System.Windows.Media.Color.FromRgb(255, 255, 255), System.Windows.Media.Color.FromRgb(20, 20, 20), System.Windows.Media.Color.FromRgb(0, 99, 47), animationsEnabled)
+            : new Palette(System.Windows.Media.Color.FromRgb(32, 32, 32), System.Windows.Media.Color.FromRgb(255, 255, 255), System.Windows.Media.Color.FromRgb(126, 231, 160), animationsEnabled);
     }
 
     internal static bool? ReadAppsUseLightTheme()

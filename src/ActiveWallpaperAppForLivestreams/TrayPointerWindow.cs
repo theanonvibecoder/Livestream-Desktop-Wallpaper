@@ -7,6 +7,9 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using ActiveWallpaperAppForLivestreams.Services;
+using Button = System.Windows.Controls.Button;
+using FontFamily = System.Windows.Media.FontFamily;
+using Orientation = System.Windows.Controls.Orientation;
 
 namespace ActiveWallpaperAppForLivestreams;
 
@@ -48,7 +51,7 @@ internal sealed class TrayPointerWindow : Window
             Text = TrayPointerCue.ArrowGlyph(TrayPointerCue.TaskbarEdge.Bottom),
             FontSize = 28,
             Foreground = new SolidColorBrush(palette.Accent),
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 12, 0),
             RenderTransform = new TranslateTransform()
         };
@@ -69,7 +72,7 @@ internal sealed class TrayPointerWindow : Window
         {
             Content = "Close",
             Margin = new Thickness(0, 8, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             Padding = new Thickness(10, 2, 10, 2),
             IsTabStop = true
         };

@@ -59,10 +59,10 @@ public sealed class SettingsService
     public bool HadUnreadableSettings { get; private set; }
 
     /// <summary>How the app version stored in the last readable file compares with this build.</summary>
-    public SettingsAppVersionState LoadedAppVersionState { get; private set; }
+    internal SettingsAppVersionState LoadedAppVersionState { get; private set; }
 
     /// <summary>Trimmed app version from the last readable file, or null when the field was absent.</summary>
-    public string? LoadedAppVersion { get; private set; }
+    internal string? LoadedAppVersion { get; private set; }
 
     internal enum SettingsAppVersionState
     {
