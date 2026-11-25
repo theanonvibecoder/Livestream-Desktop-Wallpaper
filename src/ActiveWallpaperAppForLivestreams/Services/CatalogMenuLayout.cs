@@ -216,6 +216,13 @@ internal static class CatalogMenuLayout
         && choice != FirstAvailableChoice.SwitchNow
         && choice != FirstAvailableChoice.WaitForCheck;
 
+    /// <summary>
+    /// The startup wait is still open, so a partial picture is not the catalog result yet.
+    /// The command and the Live now placeholder stay on "checking" until the sweep finishes.
+    /// </summary>
+    internal static bool StartupWaitKeepsCheckOpen(bool startupWaitOpen, bool sweepCompleted) =>
+        startupWaitOpen && !sweepCompleted;
+
     internal static string FirstAvailableResultMessage(FirstAvailableChoice choice, CatalogStream? first) =>
         choice switch
         {

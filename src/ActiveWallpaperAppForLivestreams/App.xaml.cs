@@ -860,7 +860,7 @@ public partial class App : System.Windows.Application
             _catalogService.FamilyFriendlyCategories,
             _settings.SelectedStreamId,
             _streamAvailability,
-            _catalogSweepRunning,
+            MenuShowsCheckInProgress(),
             CurrentRecordedMenu(),
             SelectedRecordingUrl(),
             _settings.NoLiveStream,
@@ -1536,7 +1536,7 @@ public partial class App : System.Windows.Application
                 _catalogService.FamilyFriendlyCategories,
                 _settings.SelectedStreamId,
                 _streamAvailability,
-                _catalogSweepRunning,
+                MenuShowsCheckInProgress(),
                 CurrentRecordedMenu(),
                 SelectedRecordingUrl(),
                 _settings.NoLiveStream)
@@ -1645,6 +1645,8 @@ public partial class App : System.Windows.Application
             if (_awaitingFromAuto)
             {
                 CancelAwaitingFirstAvailable();
+                // The Live now row was held on "checking" for this wait.
+                RebuildCatalogMenu();
             }
 
             return;
@@ -1705,6 +1707,21 @@ public partial class App : System.Windows.Application
             return ApplyCatalogStreamAsync(first);
         }
 
+        // Turning auto-switch back on before the first sweep must not treat a partial
+        // offline picture as the final "none are live" answer.
+        if (allowWait
+            && fromAuto
+            && !_catalogSweepCompleted
+            && choice is CatalogMenuLayout.FirstAvailableChoice.NoneLive
+                or CatalogMenuLayout.FirstAvailableChoice.CheckDidNotFinish)
+        {
+            _awaitingFirstAvailable = true;
+            _awaitingFromAuto = true;
+            RefreshFirstAvailableOffer();
+            RebuildCatalogMenu();
+            return Task.CompletedTask;
+        }
+
         // The playing stream's own lookup can publish offline rows before the catalog sweep
         // starts. That partial picture must not cancel a startup auto-switch.
         if (!allowWait
@@ -1726,8 +1743,18 @@ public partial class App : System.Windows.Application
         }
 
         RefreshFirstAvailableOffer();
+        // Publish rebuilt the menu before this wait was cleared. Match the row to the result.
+        RebuildCatalogMenu();
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Live now stays on "checking" while a startup wait is open. The sweep flag alone goes false
+    /// during the delay before the first catalog check, and a channel lookup can fill offline rows then.
+    /// </summary>
+    private bool MenuShowsCheckInProgress() =>
+        _catalogSweepRunning
+        || CatalogMenuLayout.StartupWaitKeepsCheckOpen(_awaitingFirstAvailable, _catalogSweepCompleted);
 
     private CatalogMenuLayout.FirstAvailableChoice CurrentFirstAvailableChoice(out CatalogStream? first)
     {
@@ -1741,7 +1768,8 @@ public partial class App : System.Windows.Application
     }
 
     private bool ChecksStillRunning() =>
-        CatalogMenuLayout.ChecksStillRunning(
+        CatalogMenuLayout.StartupWaitKeepsCheckOpen(_awaitingFirstAvailable, _catalogSweepCompleted)
+        || CatalogMenuLayout.ChecksStillRunning(
             _catalogSweepRunning,
             _catalogSweepCompleted,
             _streamAvailability is not null);

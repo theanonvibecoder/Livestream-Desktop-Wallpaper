@@ -190,6 +190,22 @@ public class CatalogMenuLayoutTests
     }
 
     [Fact]
+    public void StartupWait_KeepsTheCheckOpenUntilTheCatalogSweepFinishes()
+    {
+        Assert.True(CatalogMenuLayout.StartupWaitKeepsCheckOpen(startupWaitOpen: true, sweepCompleted: false));
+        Assert.False(CatalogMenuLayout.StartupWaitKeepsCheckOpen(startupWaitOpen: true, sweepCompleted: true));
+        Assert.False(CatalogMenuLayout.StartupWaitKeepsCheckOpen(startupWaitOpen: false, sweepCompleted: false));
+        Assert.Equal(
+            CatalogMenuLayout.FirstAvailableChoice.WaitForCheck,
+            CatalogMenuLayout.ChooseFirstAvailableAction(
+                null,
+                "dustups-texas",
+                checksStillRunning: true,
+                lastCheckFailed: false,
+                checkHadNoAnswers: false));
+    }
+
+    [Fact]
     public void Build_ShowsCheckingUntilAResultExists()
     {
         var folders = CatalogMenuLayout.Build(
