@@ -1,0 +1,96 @@
+using System.Windows;
+using System.Windows.Media;
+using ActiveWallpaperAppForLivestreams.Services;
+using Xunit;
+
+namespace ActiveWallpaperAppForLivestreams.Tests;
+
+public class TrayPointerCueTests
+{
+    [Fact]
+    public void Duration_IsAShortCue()
+    {
+        Assert.True(TrayPointerCue.DurationIsShortAttention);
+        Assert.Equal(TimeSpan.FromSeconds(6), TrayPointerCue.Duration);
+    }
+
+    [Fact]
+    public void Place_PointsAtTheTrayCornerForEachTaskbarEdge()
+    {
+        var bounds = new Rect(0, 0, 1920, 1080);
+        var cue = new Size(TrayPointerCue.WidthDip, TrayPointerCue.HeightDip);
+
+        var bottom = TrayPointerCue.Place(
+            bounds,
+            new Rect(0, 0, 1920, 1040),
+            cue.Width,
+            cue.Height,
+            TrayPointerCue.MarginDip);
+        Assert.Equal(TrayPointerCue.TaskbarEdge.Bottom, bottom.Edge);
+        Assert.Equal(1920 - cue.Width - TrayPointerCue.MarginDip, bottom.Left);
+        Assert.Equal(1040 - cue.Height - TrayPointerCue.MarginDip, bottom.Top);
+        Assert.Equal("\u25BC", TrayPointerCue.ArrowGlyph(bottom.Edge));
+
+        var top = TrayPointerCue.Place(
+            bounds,
+            new Rect(0, 40, 1920, 1040),
+            cue.Width,
+            cue.Height,
+            TrayPointerCue.MarginDip);
+        Assert.Equal(TrayPointerCue.TaskbarEdge.Top, top.Edge);
+        Assert.Equal(40 + TrayPointerCue.MarginDip, top.Top);
+        Assert.Equal("\u25B2", TrayPointerCue.ArrowGlyph(top.Edge));
+
+        var left = TrayPointerCue.Place(
+            bounds,
+            new Rect(48, 0, 1872, 1080),
+            cue.Width,
+            cue.Height,
+            TrayPointerCue.MarginDip);
+        Assert.Equal(TrayPointerCue.TaskbarEdge.Left, left.Edge);
+        Assert.Equal(48 + TrayPointerCue.MarginDip, left.Left);
+        Assert.Equal("\u25C0", TrayPointerCue.ArrowGlyph(left.Edge));
+
+        var right = TrayPointerCue.Place(
+            bounds,
+            new Rect(0, 0, 1872, 1080),
+            cue.Width,
+            cue.Height,
+            TrayPointerCue.MarginDip);
+        Assert.Equal(TrayPointerCue.TaskbarEdge.Right, right.Edge);
+        Assert.Equal(1872 - cue.Width - TrayPointerCue.MarginDip, right.Left);
+        Assert.Equal("\u25B6", TrayPointerCue.ArrowGlyph(right.Edge));
+    }
+
+    [Fact]
+    public void ChoosePalette_UsesSystemColorsInHighContrast_AndOpaquePairsOtherwise()
+    {
+        var contrast = TrayPointerCue.ChoosePalette(highContrast: true, appsUseLightTheme: false, animationsEnabled: false);
+        Assert.Equal(SystemColors.WindowColor, contrast.Background);
+        Assert.Equal(SystemColors.WindowTextColor, contrast.Foreground);
+        Assert.Equal(SystemColors.HighlightColor, contrast.Accent);
+        Assert.False(contrast.Animate);
+
+        var light = TrayPointerCue.ChoosePalette(highContrast: false, appsUseLightTheme: true, animationsEnabled: true);
+        Assert.Equal(255, light.Background.R);
+        Assert.Equal(Color.FromRgb(0, 99, 47), light.Accent);
+        Assert.True(light.Animate);
+
+        var dark = TrayPointerCue.ChoosePalette(highContrast: false, appsUseLightTheme: false, animationsEnabled: true);
+        Assert.Equal(Color.FromRgb(32, 32, 32), dark.Background);
+        Assert.Equal(Color.FromRgb(126, 231, 160), dark.Accent);
+
+        var unknown = TrayPointerCue.ChoosePalette(highContrast: false, appsUseLightTheme: null, animationsEnabled: true);
+        Assert.Equal(light.Background, unknown.Background);
+        Assert.Equal(light.Accent, unknown.Accent);
+    }
+
+    [Fact]
+    public void ToDips_DividesPixelsByTheMonitorScale()
+    {
+        var dips = TrayPointerCue.ToDips(new System.Drawing.Rectangle(100, 40, 200, 80), 2);
+        Assert.Equal(new Rect(50, 20, 100, 40), dips);
+        var fallback = TrayPointerCue.ToDips(new System.Drawing.Rectangle(0, 0, 10, 10), 0);
+        Assert.Equal(new Rect(0, 0, 10, 10), fallback);
+    }
+}

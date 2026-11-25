@@ -136,6 +136,8 @@ public sealed class TrayIconService : IDisposable
             Margin = new Padding(12, 2, 8, 2)
         };
         _volumeHost.ToolTipText = "Volume used when audio is on. Mute still silences the stream.";
+        _volumeHost.AccessibleName = "Volume";
+        _volumeTrack.AccessibleName = "Volume";
 
         _screensRoot = new ToolStripMenuItem("Screens")
         {

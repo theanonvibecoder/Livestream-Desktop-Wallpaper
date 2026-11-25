@@ -27,6 +27,7 @@ public partial class App : System.Windows.Application
     private WallpaperHost? _host;
     private DesktopWallpaper? _desktop;
     private TrayIconService? _tray;
+    private TrayPointerWindow? _trayPointer;
     private string? _channelIdHint;
     private bool _quitting;
     private bool _isFirstRun;
@@ -283,6 +284,7 @@ public partial class App : System.Windows.Application
             _tray.ReloadRequested += (_, _) => QueueUi(ReloadAsync);
             _tray.AboutRequested += (_, _) => QueueUi(ShowAboutDialog);
             _tray.QuitRequested += (_, _) => QueueUi(QuitAsync, isQuit: true);
+            _trayPointer = TrayPointerWindow.TryShow();
 
             await NavigateCurrentAsync(force: true);
             StartLiveFollowTimer();
@@ -2361,6 +2363,25 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void CloseTrayPointer()
+    {
+        var pointer = _trayPointer;
+        _trayPointer = null;
+        if (pointer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            pointer.Close();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Tray pointer close: {ex.Message}");
+        }
+    }
+
     private async Task QuitAsync()
     {
         if (_quitting)
@@ -2386,6 +2407,7 @@ public partial class App : System.Windows.Application
             // ignore
         }
         AppLog.Info("Quit requested — tearing down.");
+        CloseTrayPointer();
         _tray?.BeginQuitVisual();
         CloseTransientDialogs();
         StopQuitSignalWatcher();
@@ -2496,6 +2518,7 @@ public partial class App : System.Windows.Application
 
         try
         {
+            CloseTrayPointer();
             _tray?.Dispose();
             _tray = null;
         }
