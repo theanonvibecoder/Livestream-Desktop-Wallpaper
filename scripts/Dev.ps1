@@ -388,12 +388,12 @@ function Invoke-Uninstall {
             Remove-Item $portableDir -Recurse -Force
             Write-Host "Removed portable folder: $portableDir"
         }
-        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.2-win-x64-portable.zip"
+        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.3-win-x64-portable.zip"
         if (Test-Path $zip) {
             Remove-Item $zip -Force
             Write-Host "Removed portable zip: $zip"
         }
-        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.2-win-x64.msi"
+        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.0.2.3-win-x64.msi"
         if (Test-Path $msi) {
             Remove-Item $msi -Force
             Write-Host "Removed MSI: $msi"
