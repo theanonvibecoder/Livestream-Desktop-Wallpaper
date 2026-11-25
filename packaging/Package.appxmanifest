@@ -15,7 +15,7 @@
   <Identity
     Name="ActiveWallpaperAppForLivestreams"
     Publisher="CN=Active Wallpaper Sideload Authors"
-    Version="0.0.2.4" />
+    Version="0.3.0.0" />
 
   <Properties>
     <DisplayName>Livestream Desktop Wallpaper</DisplayName>
