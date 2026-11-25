@@ -14,6 +14,12 @@ internal static class TrayPointerCue
     internal const double HeightDip = 92;
     internal const double MarginDip = 12;
 
+    /// <summary>
+    /// A Windows toast or balloon is about 396 DIPs wide in the notification corner.
+    /// This is that width plus a small gap, so the cue sits just to the left of it.
+    /// </summary>
+    internal const double ToastClearanceDip = 396 + 16;
+
     internal enum TaskbarEdge
     {
         Bottom,
@@ -55,19 +61,31 @@ internal static class TrayPointerCue
     }
 
     /// <summary>
-    /// Puts the cue in the working-area corner nearest the notification area.
+    /// Puts the cue beside the notification area, just left of the corner a toast occupies.
     /// A bottom or top taskbar keeps the tray at the right; a side taskbar keeps it at the bottom.
+    /// The arrow still points at that tray edge.
     /// </summary>
     internal static Anchor Place(Rect bounds, Rect working, double width, double height, double margin)
     {
         var edge = EdgeFrom(bounds, working);
+        var leftOfToast = LeftOfToast(working, width, margin);
         return edge switch
         {
-            TaskbarEdge.Top => new Anchor(working.Right - width - margin, working.Top + margin, edge),
+            TaskbarEdge.Top => new Anchor(leftOfToast, working.Top + margin, edge),
             TaskbarEdge.Left => new Anchor(working.Left + margin, working.Bottom - height - margin, edge),
-            TaskbarEdge.Right => new Anchor(working.Right - width - margin, working.Bottom - height - margin, edge),
-            _ => new Anchor(working.Right - width - margin, working.Bottom - height - margin, TaskbarEdge.Bottom)
+            TaskbarEdge.Right => new Anchor(leftOfToast, working.Bottom - height - margin, edge),
+            _ => new Anchor(leftOfToast, working.Bottom - height - margin, TaskbarEdge.Bottom)
         };
+    }
+
+    /// <summary>
+    /// Right-aligned cues move left by <see cref="ToastClearanceDip"/>. A narrow screen keeps the cue on the desktop.
+    /// </summary>
+    internal static double LeftOfToast(Rect working, double width, double margin)
+    {
+        var left = working.Right - width - margin - ToastClearanceDip;
+        var min = working.Left + margin;
+        return left < min ? min : left;
     }
 
     internal static Rect ToDips(System.Drawing.Rectangle pixels, double scale)

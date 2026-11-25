@@ -27,9 +27,10 @@ public class TrayPointerCueTests
             cue.Height,
             TrayPointerCue.MarginDip);
         Assert.Equal(TrayPointerCue.TaskbarEdge.Bottom, bottom.Edge);
-        Assert.Equal(1920 - cue.Width - TrayPointerCue.MarginDip, bottom.Left);
+        Assert.Equal(1920 - cue.Width - TrayPointerCue.MarginDip - TrayPointerCue.ToastClearanceDip, bottom.Left);
         Assert.Equal(1040 - cue.Height - TrayPointerCue.MarginDip, bottom.Top);
         Assert.Equal("\u25BC", TrayPointerCue.ArrowGlyph(bottom.Edge));
+        Assert.True(bottom.Left + cue.Width <= 1920 - TrayPointerCue.MarginDip - 396);
 
         var top = TrayPointerCue.Place(
             bounds,
@@ -38,6 +39,7 @@ public class TrayPointerCueTests
             cue.Height,
             TrayPointerCue.MarginDip);
         Assert.Equal(TrayPointerCue.TaskbarEdge.Top, top.Edge);
+        Assert.Equal(bottom.Left, top.Left);
         Assert.Equal(40 + TrayPointerCue.MarginDip, top.Top);
         Assert.Equal("\u25B2", TrayPointerCue.ArrowGlyph(top.Edge));
 
@@ -58,8 +60,16 @@ public class TrayPointerCueTests
             cue.Height,
             TrayPointerCue.MarginDip);
         Assert.Equal(TrayPointerCue.TaskbarEdge.Right, right.Edge);
-        Assert.Equal(1872 - cue.Width - TrayPointerCue.MarginDip, right.Left);
+        Assert.Equal(1872 - cue.Width - TrayPointerCue.MarginDip - TrayPointerCue.ToastClearanceDip, right.Left);
         Assert.Equal("\u25B6", TrayPointerCue.ArrowGlyph(right.Edge));
+
+        var narrow = TrayPointerCue.Place(
+            new Rect(0, 0, 500, 400),
+            new Rect(0, 0, 500, 360),
+            cue.Width,
+            cue.Height,
+            TrayPointerCue.MarginDip);
+        Assert.Equal(TrayPointerCue.MarginDip, narrow.Left);
     }
 
     [Fact]
