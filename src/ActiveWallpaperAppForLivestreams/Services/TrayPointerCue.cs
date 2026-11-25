@@ -63,7 +63,7 @@ internal static class TrayPointerCue
     /// <summary>
     /// Puts the cue beside the notification area, just left of the corner a toast occupies.
     /// A bottom or top taskbar keeps the tray at the right; a side taskbar keeps it at the bottom.
-    /// The arrow still points at that tray edge.
+    /// The arrow sits on the side toward that corner and angles toward it.
     /// </summary>
     internal static Anchor Place(Rect bounds, Rect working, double width, double height, double margin)
     {
@@ -98,12 +98,23 @@ internal static class TrayPointerCue
         return new Rect(pixels.X / scale, pixels.Y / scale, pixels.Width / scale, pixels.Height / scale);
     }
 
-    internal static string ArrowGlyph(TaskbarEdge edge) => edge switch
+    /// <summary>How far the arrow turns off its straight edge so it aims at the tray corner.</summary>
+    internal const double ArrowAngleDegrees = 45;
+
+    internal const double ArrowNudgeDip = 6;
+
+    /// <summary>
+    /// Glyph, clockwise rotation, whether it sits to the right of the message, and the nudge toward the tray.
+    /// The cue is left of a corner toast, so a bottom-taskbar triangle points down-right instead of straight down.
+    /// </summary>
+    internal readonly record struct ArrowHint(string Glyph, double AngleDegrees, bool OnRight, double NudgeX, double NudgeY);
+
+    internal static ArrowHint ArrowFor(TaskbarEdge edge) => edge switch
     {
-        TaskbarEdge.Top => "\u25B2",
-        TaskbarEdge.Left => "\u25C0",
-        TaskbarEdge.Right => "\u25B6",
-        _ => "\u25BC"
+        TaskbarEdge.Top => new("\u25B2", ArrowAngleDegrees, true, ArrowNudgeDip, -ArrowNudgeDip),
+        TaskbarEdge.Left => new("\u25C0", -ArrowAngleDegrees, false, -ArrowNudgeDip, ArrowNudgeDip),
+        TaskbarEdge.Right => new("\u25B6", ArrowAngleDegrees, true, ArrowNudgeDip, ArrowNudgeDip),
+        _ => new("\u25BC", -ArrowAngleDegrees, true, ArrowNudgeDip, ArrowNudgeDip)
     };
 
     /// <summary>

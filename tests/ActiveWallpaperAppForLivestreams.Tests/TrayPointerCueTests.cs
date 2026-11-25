@@ -29,7 +29,11 @@ public class TrayPointerCueTests
         Assert.Equal(TrayPointerCue.TaskbarEdge.Bottom, bottom.Edge);
         Assert.Equal(1920 - cue.Width - TrayPointerCue.MarginDip - TrayPointerCue.ToastClearanceDip, bottom.Left);
         Assert.Equal(1040 - cue.Height - TrayPointerCue.MarginDip, bottom.Top);
-        Assert.Equal("\u25BC", TrayPointerCue.ArrowGlyph(bottom.Edge));
+        var bottomArrow = TrayPointerCue.ArrowFor(bottom.Edge);
+        Assert.Equal("\u25BC", bottomArrow.Glyph);
+        Assert.Equal(-TrayPointerCue.ArrowAngleDegrees, bottomArrow.AngleDegrees);
+        Assert.True(bottomArrow.OnRight);
+        Assert.True(bottomArrow.NudgeX > 0 && bottomArrow.NudgeY > 0);
         Assert.True(bottom.Left + cue.Width <= 1920 - TrayPointerCue.MarginDip - 396);
 
         var top = TrayPointerCue.Place(
@@ -41,7 +45,11 @@ public class TrayPointerCueTests
         Assert.Equal(TrayPointerCue.TaskbarEdge.Top, top.Edge);
         Assert.Equal(bottom.Left, top.Left);
         Assert.Equal(40 + TrayPointerCue.MarginDip, top.Top);
-        Assert.Equal("\u25B2", TrayPointerCue.ArrowGlyph(top.Edge));
+        var topArrow = TrayPointerCue.ArrowFor(top.Edge);
+        Assert.Equal("\u25B2", topArrow.Glyph);
+        Assert.Equal(TrayPointerCue.ArrowAngleDegrees, topArrow.AngleDegrees);
+        Assert.True(topArrow.OnRight);
+        Assert.True(topArrow.NudgeX > 0 && topArrow.NudgeY < 0);
 
         var left = TrayPointerCue.Place(
             bounds,
@@ -51,7 +59,11 @@ public class TrayPointerCueTests
             TrayPointerCue.MarginDip);
         Assert.Equal(TrayPointerCue.TaskbarEdge.Left, left.Edge);
         Assert.Equal(48 + TrayPointerCue.MarginDip, left.Left);
-        Assert.Equal("\u25C0", TrayPointerCue.ArrowGlyph(left.Edge));
+        var leftArrow = TrayPointerCue.ArrowFor(left.Edge);
+        Assert.Equal("\u25C0", leftArrow.Glyph);
+        Assert.Equal(-TrayPointerCue.ArrowAngleDegrees, leftArrow.AngleDegrees);
+        Assert.False(leftArrow.OnRight);
+        Assert.True(leftArrow.NudgeX < 0 && leftArrow.NudgeY > 0);
 
         var right = TrayPointerCue.Place(
             bounds,
@@ -61,7 +73,11 @@ public class TrayPointerCueTests
             TrayPointerCue.MarginDip);
         Assert.Equal(TrayPointerCue.TaskbarEdge.Right, right.Edge);
         Assert.Equal(1872 - cue.Width - TrayPointerCue.MarginDip - TrayPointerCue.ToastClearanceDip, right.Left);
-        Assert.Equal("\u25B6", TrayPointerCue.ArrowGlyph(right.Edge));
+        var rightArrow = TrayPointerCue.ArrowFor(right.Edge);
+        Assert.Equal("\u25B6", rightArrow.Glyph);
+        Assert.Equal(TrayPointerCue.ArrowAngleDegrees, rightArrow.AngleDegrees);
+        Assert.True(rightArrow.OnRight);
+        Assert.True(rightArrow.NudgeX > 0 && rightArrow.NudgeY > 0);
 
         var narrow = TrayPointerCue.Place(
             new Rect(0, 0, 500, 400),

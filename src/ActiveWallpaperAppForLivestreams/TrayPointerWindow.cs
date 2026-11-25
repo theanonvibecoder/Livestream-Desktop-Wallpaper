@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using ActiveWallpaperAppForLivestreams.Services;
 using Button = System.Windows.Controls.Button;
 using FontFamily = System.Windows.Media.FontFamily;
-using Orientation = System.Windows.Controls.Orientation;
+using Grid = System.Windows.Controls.Grid;
 
 namespace ActiveWallpaperAppForLivestreams;
 
@@ -23,7 +23,10 @@ internal sealed class TrayPointerWindow : Window
     private const int WsExToolWindow = 0x00000080;
 
     private readonly TextBlock _arrow;
+    private readonly StackPanel _words;
+    private readonly Grid _row;
     private readonly DispatcherTimer _timer;
+    private TrayPointerCue.TaskbarEdge _edge = TrayPointerCue.TaskbarEdge.Bottom;
     private bool _closed;
 
     private TrayPointerWindow()
@@ -48,12 +51,10 @@ internal sealed class TrayPointerWindow : Window
 
         _arrow = new TextBlock
         {
-            Text = TrayPointerCue.ArrowGlyph(TrayPointerCue.TaskbarEdge.Bottom),
             FontSize = 28,
             Foreground = new SolidColorBrush(palette.Accent),
             VerticalAlignment = System.Windows.VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 12, 0),
-            RenderTransform = new TranslateTransform()
+            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5)
         };
 
         var title = new TextBlock
@@ -79,21 +80,24 @@ internal sealed class TrayPointerWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(dismiss, "Close tray hint");
         dismiss.Click += (_, _) => Dismiss();
 
-        var words = new StackPanel();
-        words.Children.Add(title);
-        words.Children.Add(detail);
-        words.Children.Add(dismiss);
+        _words = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
+        _words.Children.Add(title);
+        _words.Children.Add(detail);
+        _words.Children.Add(dismiss);
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(_arrow);
-        row.Children.Add(words);
+        _row = new Grid();
+        _row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition());
+        _row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition());
+        _row.Children.Add(_words);
+        _row.Children.Add(_arrow);
+        ApplyArrow(TrayPointerCue.TaskbarEdge.Bottom);
 
         Content = new Border
         {
             BorderBrush = new SolidColorBrush(palette.Accent),
             BorderThickness = new Thickness(2),
             Padding = new Thickness(12, 8, 12, 8),
-            Child = row
+            Child = _row
         };
         System.Windows.Automation.AutomationProperties.SetName(
             this,
@@ -140,7 +144,7 @@ internal sealed class TrayPointerWindow : Window
                 TrayPointerCue.MarginDip);
             window.Left = anchor.Left;
             window.Top = anchor.Top;
-            window._arrow.Text = TrayPointerCue.ArrowGlyph(anchor.Edge);
+            window.ApplyArrow(anchor.Edge);
             window.Show();
             return window;
         }
@@ -151,6 +155,33 @@ internal sealed class TrayPointerWindow : Window
         }
     }
 
+    private void ApplyArrow(TrayPointerCue.TaskbarEdge edge)
+    {
+        _edge = edge;
+        var hint = TrayPointerCue.ArrowFor(edge);
+        _arrow.Text = hint.Glyph;
+        _arrow.LayoutTransform = new RotateTransform(hint.AngleDegrees);
+        _arrow.RenderTransform = new TranslateTransform();
+        if (hint.OnRight)
+        {
+            _row.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            _row.ColumnDefinitions[1].Width = GridLength.Auto;
+            Grid.SetColumn(_words, 0);
+            Grid.SetColumn(_arrow, 1);
+            _arrow.Margin = new Thickness(12, 0, 0, 0);
+            _arrow.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+        }
+        else
+        {
+            _row.ColumnDefinitions[0].Width = GridLength.Auto;
+            _row.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+            Grid.SetColumn(_arrow, 0);
+            Grid.SetColumn(_words, 1);
+            _arrow.Margin = new Thickness(0, 0, 12, 0);
+            _arrow.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        }
+    }
+
     private void StartNudge()
     {
         if (_arrow.RenderTransform is not TranslateTransform transform)
@@ -158,17 +189,19 @@ internal sealed class TrayPointerWindow : Window
             return;
         }
 
-        var towardTray = _arrow.Text is "\u25C0" or "\u25B6"
-            ? TranslateTransform.XProperty
-            : TranslateTransform.YProperty;
-        var distance = _arrow.Text is "\u25B2" or "\u25C0" ? -8d : 8d;
-        var animation = new DoubleAnimation(0, distance, TimeSpan.FromMilliseconds(450))
+        var hint = TrayPointerCue.ArrowFor(_edge);
+        Nudge(transform, TranslateTransform.XProperty, hint.NudgeX);
+        Nudge(transform, TranslateTransform.YProperty, hint.NudgeY);
+    }
+
+    private static void Nudge(TranslateTransform transform, DependencyProperty property, double distance)
+    {
+        transform.BeginAnimation(property, new DoubleAnimation(0, distance, TimeSpan.FromMilliseconds(450))
         {
             AutoReverse = true,
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
-        };
-        transform.BeginAnimation(towardTray, animation);
+        });
     }
 
     private void Dismiss()
