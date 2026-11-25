@@ -33,6 +33,8 @@ public partial class WallpaperHost : Window
     /// <summary>0 = none, 1 = reload in place, 2 = recreate the control. Never downgraded.</summary>
     private int _pendingRecovery;
     private int _playerEpoch;
+    private int _volumeGeneration;
+    private readonly CoalescedApply _volumeApply = new();
     private int _loadingId;
     private bool _loadingOverlayActive;
     private readonly SemaphoreSlim _playerApply = new(1, 1);
@@ -1369,25 +1371,87 @@ public partial class WallpaperHost : Window
         }
     }
 
-    public async Task SetVolumeAsync(int volume)
+    /// <summary>
+    /// Applies the newest level. Ticks that arrive while a script is running collapse into one
+    /// follow-up, and they do not bump the player epoch, so a drag does not restart the script
+    /// already in flight or trip the retry cap.
+    /// </summary>
+    public Task SetVolumeAsync(int volume)
     {
         if (_disposed)
         {
-            return;
+            return Task.CompletedTask;
         }
 
+        int generation;
         lock (_gate)
         {
             if (_disposed)
             {
-                return;
+                return Task.CompletedTask;
             }
 
             _desiredVolume = ClampVolume(volume);
-            _playerEpoch++;
+            generation = ++_volumeGeneration;
         }
 
-        await ApplyPlayerCommandsAsync();
+        if (!_volumeApply.TryBegin(generation))
+        {
+            return Task.CompletedTask;
+        }
+
+        return DrainVolumeAppliesAsync(allowRestart: true);
+    }
+
+    private async Task DrainVolumeAppliesAsync(bool allowRestart)
+    {
+        var stoppedCleanly = false;
+        try
+        {
+            while (!_disposed)
+            {
+                int generation;
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    generation = _volumeGeneration;
+                }
+
+                await ApplyPlayerCommandsAsync();
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (!_volumeApply.ContinueAfter(generation))
+                {
+                    stoppedCleanly = true;
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Volume apply stopped: {ex.Message}");
+        }
+        finally
+        {
+            if (!stoppedCleanly)
+            {
+                if (_disposed || !allowRestart)
+                {
+                    _volumeApply.ForceIdle();
+                }
+                else if (_volumeApply.AbandonAndRestartIfPending())
+                {
+                    _ = DrainVolumeAppliesAsync(allowRestart: false);
+                }
+            }
+        }
     }
 
     public async Task SetMutedAsync(bool muted)

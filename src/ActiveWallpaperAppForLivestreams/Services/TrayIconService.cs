@@ -46,7 +46,7 @@ public sealed class TrayIconService : IDisposable
     private int _volume = 100;
     private int _committedVolume = 100;
     private bool _volumeInternal;
-    private bool _suppressStreamClick;
+    private readonly PinClickGate _pinClicks = new();
     private bool _screensDeferred;
     private IReadOnlyList<WallpaperScreen> _deferredConnectedScreens = Array.Empty<WallpaperScreen>();
     private WallpaperChoice _deferredScreenChoice = WallpaperChoice.PrimaryOnly;
@@ -826,38 +826,24 @@ public sealed class TrayIconService : IDisposable
             if (row.Stream is not null)
             {
                 var stream = row.Stream;
-                if (row.CanPin)
+                item.MouseDown += (_, e) =>
                 {
-                    item.MouseDown += (_, e) =>
+                    if (_disposed)
                     {
-                        if (_disposed || e.Button != MouseButtons.Right)
-                        {
-                            return;
-                        }
-
-                        // Click is raised later for a left button. A right-click only pins.
-                        _suppressStreamClick = true;
-                        StreamPinToggled?.Invoke(this, stream);
-                        try
-                        {
-                            _menu.BeginInvoke(new Action(() => _suppressStreamClick = false));
-                        }
-                        catch (InvalidOperationException)
-                        {
-                            _suppressStreamClick = false;
-                        }
-                    };
-                }
-
-                item.Click += (_, _) =>
-                {
-                    if (_suppressStreamClick)
-                    {
-                        _suppressStreamClick = false;
                         return;
                     }
 
-                    if (_disposed)
+                    // A right-click pins. A later left press clears that gesture so the
+                    // click that follows it still plays, including on the row just pinned.
+                    if (_pinClicks.OnMouseDown(e.Button == MouseButtons.Right) && row.CanPin)
+                    {
+                        StreamPinToggled?.Invoke(this, stream);
+                    }
+                };
+
+                item.Click += (_, _) =>
+                {
+                    if (!_pinClicks.ShouldPlay() || _disposed)
                     {
                         return;
                     }

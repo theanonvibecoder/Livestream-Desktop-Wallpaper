@@ -57,6 +57,25 @@ public class WallpaperFeatureTests
     }
 
     [Fact]
+    public void Screens_RegionStaysInsideTheWindowWhenAMonitorIsLeftOfThePrimary()
+    {
+        var connected = new[]
+        {
+            Screen(@"\\.\DISPLAY1", 0, 0, 100, 100, primary: true),
+            Screen(@"\\.\DISPLAY2", -200, 10, 80, 60, primary: false)
+        };
+
+        var rects = WallpaperScreens.RegionRects(connected);
+        Assert.All(rects, rect =>
+        {
+            Assert.True(rect.X >= 0);
+            Assert.True(rect.Y >= 0);
+        });
+        Assert.Contains(rects, rect => rect.X == 0 && rect.Y == 10 && rect.Width == 80 && rect.Height == 60);
+        Assert.Contains(rects, rect => rect.X == 200 && rect.Y == 0 && rect.Width == 100 && rect.Height == 100);
+    }
+
+    [Fact]
     public void Screens_ToggleKeepsOneScreen_AndTreatsEveryScreenAsAll()
     {
         var connected = TwoScreens();
@@ -130,8 +149,15 @@ public class WallpaperFeatureTests
     {
         Assert.True(DonationLinks.TryNormalize(" https://wolf.org/support/ ", out var url));
         Assert.Equal("https://wolf.org/support/", url);
+        Assert.True(DonationLinks.TryNormalize("https://wolf.org:443/support/", out _));
         Assert.False(DonationLinks.TryNormalize("http://wolf.org/support/", out _));
         Assert.False(DonationLinks.TryNormalize("https://user:secret@wolf.org/support/", out _));
+        Assert.False(DonationLinks.TryNormalize("https://wolf.org:8443/support/", out _));
+        Assert.False(DonationLinks.TryNormalize("https://localhost/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://127.0.0.1/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://[::1]/donate", out _));
+        Assert.False(DonationLinks.TryNormalize("https://wolf.org/a b", out var spaced));
+        Assert.Equal(string.Empty, spaced);
         Assert.False(DonationLinks.TryNormalize("/donate", out _));
 
         var stream = Stream("wolf", "International Wolf Center");
@@ -234,6 +260,48 @@ public class WallpaperFeatureTests
                 Directory.Delete(dir, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public void CoalescedApply_KeepsOneRunnerAndAppliesTheNewestRequest()
+    {
+        var gate = new CoalescedApply();
+        Assert.True(gate.TryBegin(1));
+        Assert.False(gate.TryBegin(2));
+        Assert.False(gate.TryBegin(4));
+        Assert.True(gate.ContinueAfter(1));
+        Assert.False(gate.ContinueAfter(4));
+        Assert.True(gate.TryBegin(5));
+        Assert.False(gate.ContinueAfter(5));
+    }
+
+    [Fact]
+    public void CoalescedApply_AbandonRestartsOnlyWhileARequestIsWaiting()
+    {
+        var gate = new CoalescedApply();
+        Assert.True(gate.TryBegin(1));
+        Assert.True(gate.AbandonAndRestartIfPending());
+        Assert.False(gate.TryBegin(2));
+        Assert.False(gate.ContinueAfter(2));
+        Assert.False(gate.AbandonAndRestartIfPending());
+
+        Assert.True(gate.TryBegin(3));
+        gate.ForceIdle();
+        Assert.True(gate.TryBegin(4));
+        Assert.False(gate.ContinueAfter(4));
+    }
+
+    [Fact]
+    public void PinClick_RightClickDoesNotPlay_AndTheNextLeftClickDoes()
+    {
+        var gate = new PinClickGate();
+        Assert.True(gate.OnMouseDown(rightButton: true));
+        Assert.False(gate.ShouldPlay());
+
+        Assert.True(gate.OnMouseDown(rightButton: true));
+        Assert.False(gate.OnMouseDown(rightButton: false));
+        Assert.True(gate.ShouldPlay());
+        Assert.True(gate.ShouldPlay());
     }
 
     private static CatalogStream Stream(string id, string name) => new()

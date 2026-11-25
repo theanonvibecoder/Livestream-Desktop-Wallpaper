@@ -1,8 +1,9 @@
 namespace ActiveWallpaperAppForLivestreams.Services;
 
 /// <summary>
-/// A catalog donation link must be an https address with no user name or password.
-/// The catalog is the only source. A missing or rejected link stays hidden.
+/// A catalog donation link must be an https address on the default port, with a real host,
+/// no user name or password, and no loopback target. The catalog is the only source.
+/// A missing or rejected link stays hidden.
 /// </summary>
 internal static class DonationLinks
 {
@@ -15,6 +16,14 @@ internal static class DonationLinks
         }
 
         var trimmed = raw.Trim();
+        foreach (var ch in trimmed)
+        {
+            if (char.IsWhiteSpace(ch) || char.IsControl(ch))
+            {
+                return false;
+            }
+        }
+
         if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
         {
             return false;
@@ -22,7 +31,9 @@ internal static class DonationLinks
 
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             || !string.IsNullOrEmpty(uri.UserInfo)
-            || string.IsNullOrEmpty(uri.Host))
+            || string.IsNullOrEmpty(uri.Host)
+            || !uri.IsDefaultPort
+            || uri.IsLoopback)
         {
             return false;
         }

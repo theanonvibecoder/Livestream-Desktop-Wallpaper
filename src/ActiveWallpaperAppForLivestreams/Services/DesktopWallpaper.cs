@@ -437,7 +437,14 @@ public sealed class DesktopWallpaper : IDisposable
         {
             foreach (var rect in rects)
             {
-                var part = CreateRectRgn(rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height);
+                var right = (long)rect.X + rect.Width;
+                var bottom = (long)rect.Y + rect.Height;
+                if (rect.Width <= 0 || rect.Height <= 0 || right > int.MaxValue || bottom > int.MaxValue)
+                {
+                    continue;
+                }
+
+                var part = CreateRectRgn(rect.X, rect.Y, (int)right, (int)bottom);
                 if (part == IntPtr.Zero)
                 {
                     continue;
@@ -450,13 +457,34 @@ public sealed class DesktopWallpaper : IDisposable
                 }
 
                 var next = CreateRectRgn(0, 0, 0, 0);
-                CombineRgn(next, combined, part, RgnOr);
-                DeleteObject(combined);
+                if (next == IntPtr.Zero)
+                {
+                    DeleteObject(part);
+                    continue;
+                }
+
+                // A failed combine must not replace the region already built. An empty
+                // replacement would hide the whole wallpaper.
+                var kind = CombineRgn(next, combined, part, RgnOr);
                 DeleteObject(part);
+                if (kind == RegionError)
+                {
+                    DeleteObject(next);
+                    continue;
+                }
+
+                DeleteObject(combined);
                 combined = next;
             }
 
-            if (combined != IntPtr.Zero && SetWindowRgn(_hwnd, combined, true) != 0)
+            if (combined == IntPtr.Zero)
+            {
+                AppLog.Warn("Could not build a screen region; leaving the window unclipped.");
+                SetWindowRgn(_hwnd, IntPtr.Zero, true);
+                return;
+            }
+
+            if (SetWindowRgn(_hwnd, combined, true) != 0)
             {
                 combined = IntPtr.Zero;
             }
@@ -1098,6 +1126,7 @@ public sealed class DesktopWallpaper : IDisposable
     private static extern bool DeleteObject(IntPtr hObject);
 
     private const int RgnOr = 2;
+    private const int RegionError = 0;
 
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hWnd);
