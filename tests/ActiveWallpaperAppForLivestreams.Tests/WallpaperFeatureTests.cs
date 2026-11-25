@@ -1,3 +1,4 @@
+using System.Drawing;
 using ActiveWallpaperAppForLivestreams.Models;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
@@ -291,6 +292,26 @@ public class WallpaperFeatureTests
         gate.ForceIdle();
         Assert.True(gate.TryBegin(4));
         Assert.False(gate.ContinueAfter(4));
+    }
+
+    [Fact]
+    public void DonateEmphasis_UsesAReadableColorOnLightDarkAndHighContrast()
+    {
+        var onWhite = DonateMenuEmphasis.TextColor(Color.White, highContrast: false, highContrastColor: Color.Red);
+        Assert.Equal(DonateMenuEmphasis.OnLightBackground, onWhite);
+        Assert.True(DonateMenuEmphasis.Contrast(onWhite, Color.White) >= DonateMenuEmphasis.MinimumContrast);
+
+        var onNearBlack = DonateMenuEmphasis.TextColor(Color.FromArgb(32, 32, 32), highContrast: false, highContrastColor: Color.Red);
+        Assert.Equal(DonateMenuEmphasis.OnDarkBackground, onNearBlack);
+        Assert.True(DonateMenuEmphasis.Contrast(onNearBlack, Color.FromArgb(32, 32, 32)) >= DonateMenuEmphasis.MinimumContrast);
+
+        var onGray = DonateMenuEmphasis.TextColor(Color.FromArgb(128, 128, 128), highContrast: false, highContrastColor: Color.Red);
+        Assert.True(DonateMenuEmphasis.Contrast(onGray, Color.FromArgb(128, 128, 128)) >= DonateMenuEmphasis.MinimumContrast);
+
+        var highContrastColor = Color.FromArgb(255, 255, 0);
+        Assert.Equal(
+            highContrastColor,
+            DonateMenuEmphasis.TextColor(Color.Black, highContrast: true, highContrastColor));
     }
 
     [Fact]

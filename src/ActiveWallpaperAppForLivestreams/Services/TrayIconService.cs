@@ -47,6 +47,7 @@ public sealed class TrayIconService : IDisposable
     private int _committedVolume = 100;
     private bool _volumeInternal;
     private readonly PinClickGate _pinClicks = new();
+    private Font? _donateFont;
     private bool _screensDeferred;
     private IReadOnlyList<WallpaperScreen> _deferredConnectedScreens = Array.Empty<WallpaperScreen>();
     private WallpaperChoice _deferredScreenChoice = WallpaperChoice.PrimaryOnly;
@@ -223,6 +224,11 @@ public sealed class TrayIconService : IDisposable
             CommitVolume();
         };
         _menu.Closed += (_, _) => QueueCatalogRebuild();
+        _menu.Renderer = Application.RenderWithVisualStyles
+            ? new DonateMenuEmphasis.ProfessionalRenderer(_donateItem)
+            : new DonateMenuEmphasis.SystemRenderer(_donateItem);
+        _menu.Opening += (_, _) => ApplyDonateEmphasis();
+        ApplyDonateEmphasis();
 
         ApplyMutePauseLabels();
         ApplyUnavailableNoticeLabel();
@@ -649,6 +655,13 @@ public sealed class TrayIconService : IDisposable
 
         try
         {
+            if (_donateFont is not null)
+            {
+                _donateItem.Font = _menu.Font;
+                _donateFont.Dispose();
+                _donateFont = null;
+            }
+
             _menu.Dispose();
         }
         catch
@@ -962,7 +975,38 @@ public sealed class TrayIconService : IDisposable
         _donateUrl = safe;
         _donateItem.Text = EscapeMenuText(label);
         _donateItem.ToolTipText = "Opens this project's donation page.";
+        ApplyDonateEmphasis();
         _donateItem.Visible = true;
+    }
+
+    /// <summary>
+    /// Bold text and a color chosen for the menu surface. Reapplied when the menu opens
+    /// so a theme change is picked up without a timer.
+    /// </summary>
+    private void ApplyDonateEmphasis()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var source = _menu.Font;
+        if (_donateFont is null
+            || _donateFont.Style != FontStyle.Bold
+            || !string.Equals(_donateFont.FontFamily.Name, source.FontFamily.Name, StringComparison.Ordinal)
+            || Math.Abs(_donateFont.SizeInPoints - source.SizeInPoints) > 0.1f)
+        {
+            var next = new Font(source, FontStyle.Bold);
+            var previous = _donateFont;
+            _donateFont = next;
+            _donateItem.Font = next;
+            previous?.Dispose();
+        }
+
+        _donateItem.ForeColor = DonateMenuEmphasis.TextColor(
+            DonateMenuEmphasis.MenuSurface(_menu),
+            SystemInformation.HighContrast,
+            SystemColors.HotTrack);
     }
 
     internal void UpdateWallpaperScreens(IReadOnlyList<WallpaperScreen> connected, WallpaperChoice choice)
