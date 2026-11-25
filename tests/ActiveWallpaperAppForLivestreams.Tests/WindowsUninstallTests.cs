@@ -55,6 +55,9 @@ public class WindowsUninstallTests
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("LICENSE", AppVersion.LicenseLine, StringComparison.Ordinal);
+        Assert.Contains("YouTube", AppVersion.PrivacyLine, StringComparison.Ordinal);
+        Assert.Contains("does not send its own telemetry", AppVersion.PrivacyLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("http", AppVersion.PrivacyLine, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

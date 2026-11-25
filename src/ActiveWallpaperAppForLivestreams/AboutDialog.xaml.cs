@@ -14,6 +14,7 @@ public partial class AboutDialog : Window
         SummaryText.Text = AppVersion.Summary;
         PriceText.Text = AppVersion.PriceLine;
         LicenseText.Text = AppVersion.LicenseLine;
+        PrivacyText.Text = AppVersion.PrivacyLine;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

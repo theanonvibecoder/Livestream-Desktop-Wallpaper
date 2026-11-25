@@ -14,5 +14,8 @@ public static class AppVersion
     public const string LicenseLine =
         "Licensed under the Apache License 2.0. The license text is in the LICENSE file next to the app.";
 
+    public const string PrivacyLine =
+        "Playback and live checks contact YouTube. Donate opens that page in your browser. Settings and logs stay on this PC. This app does not send its own telemetry.";
+
     public const string AboutTitle = "About " + ProductName;
 }

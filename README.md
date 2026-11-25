@@ -146,7 +146,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation. The caption is the action, with no checkmark.
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
 - **Reload**
-- **About…** — the product name, version, that this is a free Family Friendly livestream wallpaper, and where to read the Apache License 2.0 text
+- **About…** — the product name, version, that this is a free Family Friendly livestream wallpaper, where to read the Apache License 2.0 text, and a short privacy sentence: playback and live checks contact YouTube, Donate opens the browser, settings and logs stay on this PC, and the app does not send its own telemetry. A public privacy-policy URL for a Microsoft Store listing is not in the repo yet.
 - **Quit Livestream Desktop Wallpaper** — detaches WorkerW, waits briefly for an in-flight suspend or player command, disposes WebView2, and removes the tray icon. If that player work does not finish, quit continues.
 
 ## Known limitations
@@ -165,6 +165,12 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 The app targets **.NET 8** (`net8.0-windows`) and the pinned **WebView2 SDK** `1.0.4314.35`. Playback uses the Evergreen WebView2 Runtime already installed with Edge; the package does not pin that browser build. The only direct NuGet package in the app is that SDK. Catalog checks use `HttpClient` in `YouTubeUrlHelper` for YouTube documents. The WebView loads YouTube. Nothing else in the app opens a network client.
 
 `scripts/Check-Dependencies.ps1` checks those target frameworks and exact package versions, rejects a floating version, and rejects a new `HttpClient` outside `YouTubeUrlHelper`. It prints the installed Evergreen runtime when it finds one. A missing runtime is a warning unless you pass `-RequireRuntime`.
+
+## Privacy
+
+Playback and the catalog live check contact YouTube. **Donate** opens that project's https page in the system browser. Settings, the availability log, pre-recorded links, and `app.log` stay under `%AppData%\ActiveWallpaperAppForLivestreams`. The app does not send its own telemetry.
+
+**About…** states that. A Microsoft Store listing needs a public privacy policy URL. This repo does not have one. Add the URL when a page is published; do not invent one.
 
 ## Project layout
 
