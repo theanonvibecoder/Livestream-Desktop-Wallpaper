@@ -49,4 +49,10 @@ public sealed class AppSettings
     /// Family Friendly catalog stream ids, most recently pinned first. The tray shows at most eight.
     /// </summary>
     public List<string> PinnedStreamIds { get; set; } = new();
+
+    /// <summary>
+    /// Program version that last wrote this file, such as <c>v0.0.2.4</c>.
+    /// Missing from an older file means those choices were saved before a version was stored.
+    /// </summary>
+    public string? AppVersion { get; set; }
 }

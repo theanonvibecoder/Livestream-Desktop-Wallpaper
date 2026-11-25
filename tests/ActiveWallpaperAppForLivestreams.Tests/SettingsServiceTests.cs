@@ -1,3 +1,4 @@
+using ActiveWallpaperAppForLivestreams;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
 
@@ -108,6 +109,66 @@ public class SettingsServiceTests
             Assert.True(blank.NoLiveStream);
             Assert.Contains("\"noLiveStream\": true", File.ReadAllText(path), StringComparison.Ordinal);
             Assert.True(blank.AutoSwitchToFirstAvailable);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ClassifyAppVersion_TreatsBlankAsMissing_AndAnyOtherTextAsDifferent()
+    {
+        Assert.Equal(SettingsService.SettingsAppVersionState.Missing, SettingsService.ClassifyAppVersion(null, AppVersion.Display));
+        Assert.Equal(SettingsService.SettingsAppVersionState.Missing, SettingsService.ClassifyAppVersion("  ", AppVersion.Display));
+        Assert.Equal(SettingsService.SettingsAppVersionState.Current, SettingsService.ClassifyAppVersion("  " + AppVersion.Display + " ", AppVersion.Display));
+        Assert.Equal(SettingsService.SettingsAppVersionState.Different, SettingsService.ClassifyAppVersion("v0.0.0.1", AppVersion.Display));
+        Assert.Equal(SettingsService.SettingsAppVersionState.Different, SettingsService.ClassifyAppVersion("v9.9.9.9\nextra", AppVersion.Display));
+    }
+
+    [Fact]
+    public void Save_WritesTheRunningAppVersion_AndLoadKeepsAnOlderOrDifferentFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aw-settings-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "settings.json");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(path, """{"muted":false,"volume":40}""");
+
+        try
+        {
+            var service = new SettingsService(path);
+            var loaded = service.Load();
+            Assert.False(loaded.Muted);
+            Assert.Equal(40, loaded.Volume);
+            Assert.Null(loaded.AppVersion);
+            Assert.Equal(SettingsService.SettingsAppVersionState.Missing, service.LoadedAppVersionState);
+            Assert.True(service.HadPersistedSettings);
+            Assert.False(service.HadUnreadableSettings);
+
+            service.Save(loaded);
+            var saved = File.ReadAllText(path);
+            Assert.Contains("\"appVersion\": \"" + AppVersion.Display + "\"", saved, StringComparison.Ordinal);
+            Assert.Equal(AppVersion.Display, loaded.AppVersion);
+
+            File.WriteAllText(path, """{"muted":true,"volume":15,"appVersion":"v0.0.0.1"}""");
+            var other = new SettingsService(path);
+            var mismatched = other.Load();
+            Assert.True(mismatched.Muted);
+            Assert.Equal(15, mismatched.Volume);
+            Assert.Equal("v0.0.0.1", other.LoadedAppVersion);
+            Assert.Equal(SettingsService.SettingsAppVersionState.Different, other.LoadedAppVersionState);
+            Assert.True(File.Exists(path));
+            Assert.False(other.HadUnreadableSettings);
+
+            other.Save(mismatched);
+            var roundTrip = new SettingsService(path);
+            var current = roundTrip.Load();
+            Assert.Equal(AppVersion.Display, current.AppVersion);
+            Assert.Equal(15, current.Volume);
+            Assert.Equal(SettingsService.SettingsAppVersionState.Current, roundTrip.LoadedAppVersionState);
         }
         finally
         {

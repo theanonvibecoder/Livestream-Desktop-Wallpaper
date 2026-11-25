@@ -114,6 +114,8 @@ Last URL, selected catalog stream id, mute, volume, pinned streams, wallpaper sc
 
 `%AppData%\ActiveWallpaperAppForLivestreams\settings.json`
 
+Every save writes `appVersion` with the running program version. A file that omits it still loads, and the log says the version was missing. A file written by a different version also loads; the log names both versions and the known fields are kept. The next save records this build. A file that cannot be parsed is still moved to `settings.json.bad` and the app starts from defaults.
+
 ## Family Friendly stream catalog
 
 A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embedded in the assembly).
