@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <InstallerPlatform>x64</InstallerPlatform>
-    <OutputName>ActiveWallpaperAppForLivestreams-v0.0.1.6-win-x64</OutputName>
+    <OutputName>ActiveWallpaperAppForLivestreams-v0.0.1.7-win-x64</OutputName>
     <Cultures>en-US</Cultures>
   </PropertyGroup>
   <ItemGroup>
