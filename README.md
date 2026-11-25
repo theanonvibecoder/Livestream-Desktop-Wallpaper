@@ -126,6 +126,7 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 Left-click or right-click the leaf icon to open the menu. Choosing a stream does not show a balloon.
 
 - **Set YouTube URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
+- **None (No Live Stream)** — the first item under **Family Friendly streams**, above **Live now**, and the same row at the top of **Browse catalog…**. It stops the player and clears the unavailable and loading messages. The tray stays open. The choice is saved in `settings.json`, so the next start stays blank until you pick a stream or paste a URL.
 - **Browse catalog…** / **Family Friendly streams** — pick a curated stream
 - **Switch to first available livestream** — plays the first catalog stream a check has marked live, in catalog order. Pre-recorded links are skipped. The item stays disabled when none are known to be live, or when that stream is already playing. A channel lookup that finds nothing on air also clears the other catalog rows for that channel, so this command does not open a pinned video from the same channel.
 - **Livestream Checks Progress Log…** — a window that lists each catalog availability check as it finishes, including when the next check starts. The check frequency is shown in its own area at the top. Opening it does not check more often.

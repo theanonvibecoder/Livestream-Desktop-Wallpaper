@@ -16,13 +16,34 @@ internal static class CatalogMenuLayout
     internal const string PreRecordedFolderName = "Pre-recorded";
     internal const string PreRecordedLookingMessage = "Looking for pre-recorded streams…";
     internal const string PreRecordedNoneMessage = "No pre-recorded streams found yet";
+    internal const string NoLiveStreamLabel = "None (No Live Stream)";
+    internal const string NoLiveStreamToolTip =
+        "Clear the wallpaper livestream. The app stays in the tray until you pick a stream.";
+    internal const string NoLiveStreamStatus = "No livestream";
+
+    /// <summary>Picker tag for the blank-desktop choice. It is not a catalog stream.</summary>
+    internal static readonly object NoLiveStreamTag = new();
 
     internal readonly record struct Folder(string Name, IReadOnlyList<Row> Rows)
     {
         public IReadOnlyList<Folder> Children { get; init; } = Array.Empty<Folder>();
     }
 
-    internal readonly record struct Row(string Label, CatalogStream? Stream, string ToolTip);
+    internal readonly record struct Row(string Label, CatalogStream? Stream, string ToolTip)
+    {
+        public bool ClearsLiveStream { get; init; }
+
+        public bool IsCurrent { get; init; }
+    }
+
+    internal static Row NoLiveStreamRow(bool selected) => new(
+        selected ? NoLiveStreamLabel + "  (current)" : NoLiveStreamLabel,
+        null,
+        NoLiveStreamToolTip)
+    {
+        ClearsLiveStream = true,
+        IsCurrent = selected
+    };
 
     internal static IReadOnlyList<Folder> Build(
         IEnumerable<StreamCategory> categories,

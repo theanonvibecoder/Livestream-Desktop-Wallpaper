@@ -166,6 +166,17 @@ public class StreamCatalogSanitizeTests
             Assert.True(target.Kind is "video-embed" or "channel-live-embed", stream.Id);
         });
         Assert.Equal("dustups-texas", service.GetDefaultStream()?.Id);
+
+        var blank = service.ResolveStartupUrl(
+            new AppSettings
+            {
+                NoLiveStream = true,
+                LastUrl = "https://www.youtube.com/@dustupstexas/live",
+                SelectedStreamId = "dustups-texas"
+            },
+            out var matched);
+        Assert.Equal(string.Empty, blank);
+        Assert.Null(matched);
     }
 
     [Theory]

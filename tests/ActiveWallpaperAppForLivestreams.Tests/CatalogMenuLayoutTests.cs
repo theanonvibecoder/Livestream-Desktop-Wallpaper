@@ -7,6 +7,21 @@ namespace ActiveWallpaperAppForLivestreams.Tests;
 public class CatalogMenuLayoutTests
 {
     [Fact]
+    public void NoLiveStreamRow_ClearsTheDesktopWithoutACatalogStream()
+    {
+        var idle = CatalogMenuLayout.NoLiveStreamRow(selected: false);
+        Assert.True(idle.ClearsLiveStream);
+        Assert.Null(idle.Stream);
+        Assert.False(idle.IsCurrent);
+        Assert.Equal(CatalogMenuLayout.NoLiveStreamLabel, idle.Label);
+        Assert.Equal(CatalogMenuLayout.NoLiveStreamToolTip, idle.ToolTip);
+
+        var current = CatalogMenuLayout.NoLiveStreamRow(selected: true);
+        Assert.True(current.IsCurrent);
+        Assert.Equal(CatalogMenuLayout.NoLiveStreamLabel + "  (current)", current.Label);
+    }
+
+    [Fact]
     public void Build_PutsLiveStreamsInTheirOwnFolderAndSortsThemFirst()
     {
         var offline = Stream("offline", "Offline Cam");

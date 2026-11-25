@@ -29,7 +29,7 @@
 
     <TextBlock Grid.Row="1"
                Style="{StaticResource DialogSecondaryText}"
-               Text="A dot marks streams that are live right now. Those are also grouped under Live now. Pre-recorded lists recent completed livestreams. Select a stream, then press Enter, double-click, or choose Use stream."
+               Text="None (No Live Stream), at the top, clears the wallpaper and leaves the app in the tray. A dot marks streams that are live right now. Those are also grouped under Live now. Pre-recorded lists recent completed livestreams. Select a stream, then press Enter, double-click, or choose Use stream."
                Margin="0,0,0,12"/>
 
     <Border Grid.Row="2"

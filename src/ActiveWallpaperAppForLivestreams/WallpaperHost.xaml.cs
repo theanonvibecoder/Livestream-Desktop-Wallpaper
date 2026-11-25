@@ -537,6 +537,7 @@ public partial class WallpaperHost : Window
             }
           });
           var src = params.get('src') || '';
+          if (!src) { hideFrame(); return; }
           var url;
           try { url = new URL(src); } catch (e) { return; }
           var frameHost = url.hostname.toLowerCase();

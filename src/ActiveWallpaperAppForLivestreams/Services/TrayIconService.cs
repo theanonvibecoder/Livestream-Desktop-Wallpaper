@@ -31,6 +31,8 @@ public sealed class TrayIconService : IDisposable
     private bool _deferredSweepRunning;
     private RecordedBroadcasts.Menu? _deferredRecorded;
     private string? _deferredRecordingUrl;
+    private bool _deferredNoLiveStream;
+    private bool _noLiveStream;
 
     private static readonly MethodInfo? ShowContextMenuMethod =
         typeof(NotifyIcon).GetMethod(
@@ -51,6 +53,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? ReloadRequested;
     public event EventHandler? QuitRequested;
     public event EventHandler<CatalogStream>? CatalogStreamSelected;
+    public event EventHandler? NoLiveStreamRequested;
 
     public TrayIconService()
     {
@@ -151,7 +154,7 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
-    public void UpdateStatus(string? streamName, bool muted, bool paused)
+    public void UpdateStatus(string? streamName, bool muted, bool paused, bool noLiveStream = false)
     {
         if (_disposed)
         {
@@ -160,9 +163,9 @@ public sealed class TrayIconService : IDisposable
 
         _muted = muted;
         _paused = paused;
-        var name = string.IsNullOrWhiteSpace(streamName) ? "Custom YouTube URL" : streamName.Trim();
-        _statusText = name;
-        _statusItem.Text = paused ? $"Paused: {EscapeMenuText(name)}" : $"Playing: {EscapeMenuText(name)}";
+        _noLiveStream = noLiveStream;
+        _statusText = string.IsNullOrWhiteSpace(streamName) ? "Custom YouTube URL" : streamName.Trim();
+        ApplyPlaybackStatusText();
         ApplyMutePauseLabels();
         _notifyIcon.Text = BuildTooltip();
     }
@@ -187,9 +190,23 @@ public sealed class TrayIconService : IDisposable
         }
 
         _paused = paused;
-        _statusItem.Text = paused ? $"Paused: {_statusText}" : $"Playing: {_statusText}";
+        ApplyPlaybackStatusText();
         ApplyMutePauseLabels();
         _notifyIcon.Text = BuildTooltip();
+    }
+
+    private void ApplyPlaybackStatusText()
+    {
+        if (_noLiveStream)
+        {
+            _statusText = CatalogMenuLayout.NoLiveStreamStatus;
+            _statusItem.Text = _statusText;
+            return;
+        }
+
+        _statusItem.Text = _paused
+            ? $"Paused: {EscapeMenuText(_statusText)}"
+            : $"Playing: {EscapeMenuText(_statusText)}";
     }
 
     internal void RebuildCatalogMenu(
@@ -198,7 +215,8 @@ public sealed class TrayIconService : IDisposable
         IReadOnlyDictionary<string, bool>? availability = null,
         bool availabilitySweepRunning = false,
         RecordedBroadcasts.Menu? recorded = null,
-        string? selectedRecordingUrl = null)
+        string? selectedRecordingUrl = null,
+        bool noLiveStream = false)
     {
         if (_disposed)
         {
@@ -216,10 +234,18 @@ public sealed class TrayIconService : IDisposable
             _deferredSweepRunning = availabilitySweepRunning;
             _deferredRecorded = recorded;
             _deferredRecordingUrl = selectedRecordingUrl;
+            _deferredNoLiveStream = noLiveStream;
             return;
         }
 
-        ApplyCatalogRebuild(categories, selectedStreamId, availability, availabilitySweepRunning, recorded, selectedRecordingUrl);
+        ApplyCatalogRebuild(
+            categories,
+            selectedStreamId,
+            availability,
+            availabilitySweepRunning,
+            recorded,
+            selectedRecordingUrl,
+            noLiveStream);
     }
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
@@ -289,13 +315,15 @@ public sealed class TrayIconService : IDisposable
         var sweepRunning = _deferredSweepRunning;
         var recorded = _deferredRecorded;
         var recordingUrl = _deferredRecordingUrl;
+        var noLiveStream = _deferredNoLiveStream;
         _catalogRebuildDeferred = false;
         _deferredCategories = null;
         _deferredAvailability = null;
         _deferredSweepRunning = false;
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
-        ApplyCatalogRebuild(categories, selected, availability, sweepRunning, recorded, recordingUrl);
+        _deferredNoLiveStream = false;
+        ApplyCatalogRebuild(categories, selected, availability, sweepRunning, recorded, recordingUrl, noLiveStream);
     }
 
     private bool IsCatalogMenuOpen()
@@ -332,7 +360,8 @@ public sealed class TrayIconService : IDisposable
         IReadOnlyDictionary<string, bool>? availability,
         bool availabilitySweepRunning,
         RecordedBroadcasts.Menu? recorded,
-        string? selectedRecordingUrl)
+        string? selectedRecordingUrl,
+        bool noLiveStream)
     {
         if (_disposed)
         {
@@ -347,10 +376,12 @@ public sealed class TrayIconService : IDisposable
         _deferredSweepRunning = false;
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
+        _deferredNoLiveStream = false;
 
         var categoryList = categories as IReadOnlyList<StreamCategory> ?? categories.ToList();
         ApplyFirstAvailableItem(categoryList, selectedStreamId, availability);
         DisposeDropDownItems(_catalogRoot);
+        _catalogRoot.DropDownItems.Add(CreateNoLiveStreamItem(noLiveStream));
 
         foreach (var folder in CatalogMenuLayout.Build(
             categoryList,
@@ -635,9 +666,34 @@ public sealed class TrayIconService : IDisposable
     internal static string EscapeMenuText(string text) =>
         text.Replace("&", "&&", StringComparison.Ordinal);
 
+    private ToolStripMenuItem CreateNoLiveStreamItem(bool selected)
+    {
+        var row = CatalogMenuLayout.NoLiveStreamRow(selected);
+        var item = new ToolStripMenuItem(EscapeMenuText(row.Label))
+        {
+            Checked = row.IsCurrent,
+            Enabled = true,
+            ToolTipText = row.ToolTip
+        };
+        item.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                NoLiveStreamRequested?.Invoke(this, EventArgs.Empty);
+            }
+        };
+        return item;
+    }
+
     private string BuildTooltip()
     {
         var audio = _muted ? "muted" : "sound on";
+        if (_noLiveStream)
+        {
+            var idle = $"Active Wallpaper {AppVersion.Display} — no livestream ({audio})";
+            return idle.Length <= 63 ? idle : idle[..63];
+        }
+
         var play = _paused ? "paused" : "playing";
         var tip = $"Active Wallpaper {AppVersion.Display} — {_statusText} ({play}, {audio})";
         return tip.Length <= 63 ? tip : tip[..63];

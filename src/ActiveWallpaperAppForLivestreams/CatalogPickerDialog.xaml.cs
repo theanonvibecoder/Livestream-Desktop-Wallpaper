@@ -14,17 +14,29 @@ public partial class CatalogPickerDialog : Window
 
     public CatalogStream? SelectedStream { get; private set; }
 
+    public bool SelectedNoLiveStream { get; private set; }
+
     internal CatalogPickerDialog(
         IEnumerable<StreamCategory> categories,
         string? selectedStreamId = null,
         IReadOnlyDictionary<string, bool>? availability = null,
         bool availabilitySweepRunning = false,
         RecordedBroadcasts.Menu? recorded = null,
-        string? selectedRecordingUrl = null)
+        string? selectedRecordingUrl = null,
+        bool noLiveStream = false)
     {
         InitializeComponent();
 
-        var any = false;
+        var any = true;
+        var none = CatalogMenuLayout.NoLiveStreamRow(noLiveStream);
+        CatalogTree.Items.Add(new TreeViewItem
+        {
+            Header = none.Label,
+            Tag = CatalogMenuLayout.NoLiveStreamTag,
+            IsSelected = none.IsCurrent,
+            ToolTip = none.ToolTip
+        });
+
         foreach (var folder in CatalogMenuLayout.Build(
             categories,
             selectedStreamId,
@@ -110,9 +122,26 @@ public partial class CatalogPickerDialog : Window
 
     private void CatalogTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (CatalogTree.SelectedItem is TreeViewItem { Tag: CatalogStream stream })
+        if (CatalogTree.SelectedItem is not TreeViewItem item)
+        {
+            SelectedStream = null;
+            SelectedNoLiveStream = false;
+            NotesText.Text = SelectPrompt;
+            OkButton.IsEnabled = false;
+            return;
+        }
+
+        if (ReferenceEquals(item.Tag, CatalogMenuLayout.NoLiveStreamTag))
+        {
+            SelectedStream = null;
+            SelectedNoLiveStream = true;
+            NotesText.Text = CatalogMenuLayout.NoLiveStreamToolTip;
+            OkButton.IsEnabled = true;
+        }
+        else if (item.Tag is CatalogStream stream)
         {
             SelectedStream = stream;
+            SelectedNoLiveStream = false;
             NotesText.Text = string.IsNullOrWhiteSpace(stream.Notes)
                 ? stream.Url
                 : $"{stream.Notes}\n{stream.Url}";
@@ -121,6 +150,7 @@ public partial class CatalogPickerDialog : Window
         else
         {
             SelectedStream = null;
+            SelectedNoLiveStream = false;
             NotesText.Text = CatalogTree.Items.Count == 0 || IsEmptyPlaceholder()
                 ? EmptyCatalogMessage
                 : SelectPrompt;
@@ -151,7 +181,9 @@ public partial class CatalogPickerDialog : Window
         {
             if (source is TreeViewItem item)
             {
-                return item.Tag is CatalogStream ? item : null;
+                return item.Tag is CatalogStream || ReferenceEquals(item.Tag, CatalogMenuLayout.NoLiveStreamTag)
+                    ? item
+                    : null;
             }
 
             source = VisualTreeHelper.GetParent(source);
@@ -162,7 +194,7 @@ public partial class CatalogPickerDialog : Window
 
     private void CatalogTree_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && SelectedStream is not null)
+        if (e.Key == Key.Enter && (SelectedStream is not null || SelectedNoLiveStream))
         {
             AcceptSelection();
             e.Handled = true;
@@ -179,7 +211,7 @@ public partial class CatalogPickerDialog : Window
 
     private void AcceptSelection()
     {
-        if (SelectedStream is null)
+        if (SelectedStream is null && !SelectedNoLiveStream)
         {
             NotesText.Text = "Select a stream under a category first.";
             return;

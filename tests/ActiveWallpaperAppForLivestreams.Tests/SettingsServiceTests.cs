@@ -87,6 +87,13 @@ public class SettingsServiceTests
             var again = new SettingsService(path).Load();
             Assert.False(again.ShowUnavailableNotice);
             Assert.Contains("\"showUnavailableNotice\": false", File.ReadAllText(path), StringComparison.Ordinal);
+            Assert.False(again.NoLiveStream);
+
+            again.NoLiveStream = true;
+            service.Save(again);
+            var blank = new SettingsService(path).Load();
+            Assert.True(blank.NoLiveStream);
+            Assert.Contains("\"noLiveStream\": true", File.ReadAllText(path), StringComparison.Ordinal);
         }
         finally
         {

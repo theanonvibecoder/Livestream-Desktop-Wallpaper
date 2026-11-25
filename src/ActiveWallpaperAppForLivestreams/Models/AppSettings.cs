@@ -8,6 +8,12 @@ public sealed class AppSettings
     /// <summary>Optional catalog stream id when the selection came from the curated list.</summary>
     public string? SelectedStreamId { get; set; }
 
+    /// <summary>
+    /// When true, the desktop stays blank and no livestream plays. Missing from an older
+    /// settings file means a stream is still selected. Restart keeps this choice until a stream is picked.
+    /// </summary>
+    public bool NoLiveStream { get; set; }
+
     public bool Muted { get; set; } = true;
 
     public bool Paused { get; set; }

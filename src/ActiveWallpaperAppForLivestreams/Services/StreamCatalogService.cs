@@ -82,6 +82,11 @@ public sealed class StreamCatalogService
     {
         matched = null;
 
+        if (settings.NoLiveStream)
+        {
+            return string.Empty;
+        }
+
         if (!string.IsNullOrWhiteSpace(settings.SelectedStreamId))
         {
             matched = FindById(settings.SelectedStreamId);

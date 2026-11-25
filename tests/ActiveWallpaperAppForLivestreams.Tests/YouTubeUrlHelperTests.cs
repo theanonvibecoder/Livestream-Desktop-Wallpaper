@@ -372,6 +372,7 @@ public class YouTubeUrlHelperTests
         Assert.Contains("get('unavailable')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("wallpaperSetUnavailable", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("else hideFrame();", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("if (!src) { hideFrame(); return; }", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         var hideFrameAt = WallpaperHost.PlayerShellDocument.IndexOf("function hideFrame()", StringComparison.Ordinal);
         var hideLoadingAt = WallpaperHost.PlayerShellDocument.IndexOf("function hideLoading()", StringComparison.Ordinal);
         Assert.True(hideFrameAt >= 0 && hideLoadingAt > hideFrameAt);

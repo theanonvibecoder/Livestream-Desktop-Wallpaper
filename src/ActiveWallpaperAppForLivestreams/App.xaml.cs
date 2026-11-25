@@ -137,17 +137,26 @@ public partial class App : System.Windows.Application
                 _settings.Paused = false;
             }
 
-            var startupUrl = _catalogService.ResolveStartupUrl(_settings, out var matched);
-            _settings.LastUrl = startupUrl;
-            if (matched is not null)
+            if (_settings.NoLiveStream)
             {
-                _settings.SelectedStreamId = matched.Id;
-                _channelIdHint = matched.ChannelId;
+                _settings.LastUrl = null;
+                _settings.SelectedStreamId = null;
+                _channelIdHint = null;
             }
             else
             {
-                _settings.SelectedStreamId = null;
-                _channelIdHint = null;
+                var startupUrl = _catalogService.ResolveStartupUrl(_settings, out var matched);
+                _settings.LastUrl = startupUrl;
+                if (matched is not null)
+                {
+                    _settings.SelectedStreamId = matched.Id;
+                    _channelIdHint = matched.ChannelId;
+                }
+                else
+                {
+                    _settings.SelectedStreamId = null;
+                    _channelIdHint = null;
+                }
             }
 
             _settingsService.Save(_settings);
@@ -220,6 +229,7 @@ public partial class App : System.Windows.Application
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPickerAsync);
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
+            _tray.NoLiveStreamRequested += (_, _) => QueueUi(ClearLiveStreamAsync);
             _tray.FirstAvailableRequested += (_, _) => QueueUi(SwitchToFirstAvailableAsync);
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
@@ -522,6 +532,12 @@ public partial class App : System.Windows.Application
             PushTransportState();
         }
 
+        if (_settings.NoLiveStream)
+        {
+            await StopForNoLiveStreamAsync();
+            return;
+        }
+
         // The document fetch stays outside the navigation lock. Quit waits less time than that
         // fetch, and mute/pause need the same lock.
         var requestedUrl = NavigationRequestUrl(_settings.LastUrl);
@@ -536,9 +552,21 @@ public partial class App : System.Windows.Application
         }
         else if (!string.IsNullOrEmpty(lookupChannel))
         {
+            if (_settings.NoLiveStream)
+            {
+                await StopForNoLiveStreamAsync();
+                return;
+            }
+
             await ShowFindingPageAsync();
             if (_quitting || _host is null || _settingsService is null)
             {
+                return;
+            }
+
+            if (_settings.NoLiveStream)
+            {
+                await StopForNoLiveStreamAsync();
                 return;
             }
 
@@ -548,6 +576,12 @@ public partial class App : System.Windows.Application
 
         if (_quitting || _host is null || _settingsService is null)
         {
+            return;
+        }
+
+        if (_settings.NoLiveStream)
+        {
+            await StopForNoLiveStreamAsync();
             return;
         }
 
@@ -566,6 +600,14 @@ public partial class App : System.Windows.Application
         {
             if (_quitting || _host is null || _settingsService is null)
             {
+                return;
+            }
+
+            if (_settings.NoLiveStream)
+            {
+                _showingUnavailableDesktop = false;
+                EndLoad();
+                await NavigateBlankUnderLockAsync(force: true);
                 return;
             }
 
@@ -781,7 +823,77 @@ public partial class App : System.Windows.Application
             _streamAvailability,
             _catalogSweepRunning,
             CurrentRecordedMenu(),
-            SelectedRecordingUrl());
+            SelectedRecordingUrl(),
+            _settings.NoLiveStream);
+    }
+
+    private async Task StopForNoLiveStreamAsync()
+    {
+        _followedChannelId = null;
+        _followedVideoId = null;
+        _showingUnavailableDesktop = false;
+        EndLoad();
+        await ShowBlankDesktopAsync(force: true);
+    }
+
+    private async Task ShowBlankDesktopAsync(bool force)
+    {
+        if (_host is null || _quitting)
+        {
+            return;
+        }
+
+        await _navLock.WaitAsync();
+        try
+        {
+            // A stream picked while this blank navigation waited must stay on screen.
+            if (!_settings.NoLiveStream)
+            {
+                return;
+            }
+
+            await NavigateBlankUnderLockAsync(force);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
+    }
+
+    private async Task NavigateBlankUnderLockAsync(bool force)
+    {
+        if (_quitting || _host is null)
+        {
+            return;
+        }
+
+        await _host.NavigateAsync(
+            YouTubeUrlHelper.PlayerShellBlankUrl,
+            _settings.Muted,
+            _settings.Paused,
+            force);
+    }
+
+    private async Task ClearLiveStreamAsync()
+    {
+        if (_quitting || _settingsService is null)
+        {
+            return;
+        }
+
+        _settings.NoLiveStream = true;
+        _settings.LastUrl = null;
+        _settings.SelectedStreamId = null;
+        _channelIdHint = null;
+        _followedChannelId = null;
+        _followedVideoId = null;
+        _showingUnavailableDesktop = false;
+        _settingsService.Save(_settings);
+        EndLoad();
+        RebuildCatalogMenu();
+        RefreshTrayStatus();
+        await NavigateCurrentAsync(force: true);
+        _host?.YieldFocusToDesktop();
     }
 
     private RecordedBroadcasts.Menu CurrentRecordedMenu() =>
@@ -1273,6 +1385,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            _settings.NoLiveStream = false;
             _settings.LastUrl = confirmed;
             var match = _catalogService?.FindByUrl(_settings.LastUrl);
             _settings.SelectedStreamId = match?.Id;
@@ -1311,19 +1424,28 @@ public partial class App : System.Windows.Application
                 _streamAvailability,
                 _catalogSweepRunning,
                 CurrentRecordedMenu(),
-                SelectedRecordingUrl())
+                SelectedRecordingUrl(),
+                _settings.NoLiveStream)
             {
                 ShowActivated = true
             };
 
-            var selected = dialog.ShowDialog() == true ? dialog.SelectedStream : null;
-            if (_quitting || selected is null)
+            var accepted = dialog.ShowDialog() == true;
+            if (_quitting || !accepted)
             {
                 _host?.YieldFocusToDesktop();
             }
-            else
+            else if (dialog.SelectedNoLiveStream)
+            {
+                await ClearLiveStreamAsync();
+            }
+            else if (dialog.SelectedStream is { } selected)
             {
                 await ApplyCatalogStreamAsync(selected);
+            }
+            else
+            {
+                _host?.YieldFocusToDesktop();
             }
         }
         finally
@@ -1346,6 +1468,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        _settings.NoLiveStream = false;
         if (recording)
         {
             _settings.LastUrl = stream.Url;
@@ -1666,12 +1789,21 @@ public partial class App : System.Windows.Application
 
     private void RefreshTrayStatus()
     {
-        _tray?.UpdateStatus(ResolveCurrentStreamName(), _settings.Muted, _settings.Paused);
+        _tray?.UpdateStatus(
+            ResolveCurrentStreamName(),
+            _settings.Muted,
+            _settings.Paused,
+            _settings.NoLiveStream);
         _tray?.UpdateUnavailableNotice(_settings.ShowUnavailableNotice);
     }
 
     private string ResolveCurrentStreamName()
     {
+        if (_settings.NoLiveStream)
+        {
+            return CatalogMenuLayout.NoLiveStreamStatus;
+        }
+
         if (!string.IsNullOrWhiteSpace(_settings.SelectedStreamId))
         {
             var named = _catalogService?.FindById(_settings.SelectedStreamId);
