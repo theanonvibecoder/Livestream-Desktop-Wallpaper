@@ -78,6 +78,7 @@ Default stream: Dust Ups Texas.
 
 `donationUrl` on a stream is optional. The tray shows **Donate to …** only while that stream is playing, and only for an https link stored here on the default port. A link with a user name, a password, another port, a loopback host, or a space in the address is dropped. These are the project's own public pages, checked before they were added. Streams with no line below have no donation item.
 
+- Dust Ups Texas — https://teamdustups.com/contribute
 - Cornell Lab Bird Cams — https://www.birds.cornell.edu/home/give/
 - International Wolf Center, including the North Cam — https://wolf.org/support/
 - Wolf Conservation Center — https://nywolf.org/donate/

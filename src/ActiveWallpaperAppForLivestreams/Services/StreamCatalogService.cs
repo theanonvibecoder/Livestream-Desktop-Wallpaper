@@ -252,7 +252,8 @@ public sealed class StreamCatalogService
                         Name = "Dust Ups Texas",
                         Url = DefaultLiveUrl,
                         ChannelId = RecordedBroadcasts.DustupsRanchChannelId,
-                        Notes = "Shaun Overton's Dustups Ranch (fallback catalog)."
+                        Notes = "Shaun Overton's Dustups Ranch (fallback catalog).",
+                        DonationUrl = "https://teamdustups.com/contribute"
                     }
                 }
             }
