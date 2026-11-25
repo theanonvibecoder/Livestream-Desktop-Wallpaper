@@ -18,11 +18,14 @@ public sealed class SettingsService
     private readonly string _settingsPath;
     private readonly object _gate = new();
 
-    public SettingsService()
-    {
-        var folder = Path.Combine(
+    internal static string DefaultFolder =>
+        Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "ActiveWallpaperAppForLivestreams");
+
+    public SettingsService()
+    {
+        var folder = DefaultFolder;
         Directory.CreateDirectory(folder);
         _settingsPath = Path.Combine(folder, "settings.json");
     }
@@ -86,7 +89,7 @@ public sealed class SettingsService
                 }
 
                 AppLog.Info(
-                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, noLiveStream={settings.NoLiveStream}, stream={settings.SelectedStreamId ?? "-"}).");
+                    $"Loaded settings from {_settingsPath} (muted={settings.Muted}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, noLiveStream={settings.NoLiveStream}, stream={settings.SelectedStreamId ?? "-"}).");
                 return settings;
             }
             catch (Exception ex)
@@ -123,6 +126,26 @@ public sealed class SettingsService
         catch (Exception ex)
         {
             AppLog.Warn($"Could not preserve unreadable settings: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// A <c>-NoFirstAvailable</c> install leaves <see cref="FirstAvailablePreference.MarkerFileName"/>
+    /// beside settings.json. It applies only when this user has no saved settings yet.
+    /// </summary>
+    public bool ConsumeNoFirstAvailableMarker()
+    {
+        lock (_gate)
+        {
+            var directory = Path.GetDirectoryName(_settingsPath);
+            if (string.IsNullOrEmpty(directory))
+            {
+                return false;
+            }
+
+            return FirstAvailablePreference.ConsumeDisableMarker(
+                directory,
+                HadPersistedSettings || HadUnreadableSettings);
         }
     }
 

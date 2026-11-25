@@ -23,4 +23,10 @@ public sealed class AppSettings
     /// Missing from an older settings file keeps the sentence on.
     /// </summary>
     public bool ShowUnavailableNotice { get; set; } = true;
+
+    /// <summary>
+    /// When true, startup plays the first catalog livestream a check has marked live.
+    /// Missing from an older settings file keeps this on. A saved false stays off.
+    /// </summary>
+    public bool AutoSwitchToFirstAvailable { get; set; } = true;
 }

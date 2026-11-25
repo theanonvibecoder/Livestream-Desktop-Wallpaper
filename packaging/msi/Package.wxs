@@ -25,8 +25,19 @@
         Impersonate="yes"
         Return="ignore" />
 
+    <!-- First launch only. An existing settings.json keeps the saved preference. -->
+    <Property Id="NOFIRSTAVAILABLE" Secure="yes" />
+    <CustomAction
+        Id="DisableFirstAvailable"
+        Directory="INSTALLFOLDER"
+        ExeCommand="ActiveWallpaperAppForLivestreams.exe --no-first-available"
+        Execute="immediate"
+        Impersonate="yes"
+        Return="ignore" />
+
     <InstallExecuteSequence>
       <Custom Action="SignalWallpaperQuit" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="DisableFirstAvailable" After="InstallFiles" Condition="NOFIRSTAVAILABLE=1" />
     </InstallExecuteSequence>
 
     <Feature

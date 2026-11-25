@@ -58,6 +58,7 @@ public class SettingsServiceTests
             Assert.False(File.Exists(path + ".bad"));
             Assert.Contains("dQw4w9WgXcQ", loaded.LastUrl, StringComparison.Ordinal);
             Assert.True(loaded.ShowUnavailableNotice);
+            Assert.True(loaded.AutoSwitchToFirstAvailable);
         }
         finally
         {
@@ -94,6 +95,7 @@ public class SettingsServiceTests
             var blank = new SettingsService(path).Load();
             Assert.True(blank.NoLiveStream);
             Assert.Contains("\"noLiveStream\": true", File.ReadAllText(path), StringComparison.Ordinal);
+            Assert.True(blank.AutoSwitchToFirstAvailable);
         }
         finally
         {

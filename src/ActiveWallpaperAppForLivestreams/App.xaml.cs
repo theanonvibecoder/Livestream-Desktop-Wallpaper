@@ -46,6 +46,7 @@ public partial class App : System.Windows.Application
     private bool _catalogSweepFailed;
     // Chosen before a live stream was known. The next check result or the end of the sweep resolves it.
     private bool _awaitingFirstAvailable;
+    private bool _awaitingFromAuto;
     private bool _availabilityMenuBuilt;
     private bool _menuBuiltDuringSweep;
     private IReadOnlyDictionary<string, bool>? _streamAvailability;
@@ -80,6 +81,12 @@ public partial class App : System.Windows.Application
         if (WindowsUninstall.IsProductUninstall(e.Args))
         {
             WindowsUninstall.RemoveInstalledProduct(AppContext.BaseDirectory);
+            Environment.Exit(0);
+        }
+
+        if (FirstAvailablePreference.IsDisableRequest(e.Args))
+        {
+            FirstAvailablePreference.WriteDisableMarker(SettingsService.DefaultFolder);
             Environment.Exit(0);
         }
 
@@ -141,6 +148,12 @@ public partial class App : System.Windows.Application
             {
                 _settings.Muted = true;
                 _settings.Paused = false;
+            }
+
+            // The install marker applies only when this user has no settings file yet.
+            if (_settingsService.ConsumeNoFirstAvailableMarker())
+            {
+                _settings.AutoSwitchToFirstAvailable = false;
             }
 
             if (_settings.NoLiveStream)
@@ -231,12 +244,14 @@ public partial class App : System.Windows.Application
 
             _tray = new TrayIconService();
             PublishAvailabilityMenu();
+            ApplyAutoFirstAvailableAtStartup();
             RefreshTrayStatus();
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPickerAsync);
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
             _tray.NoLiveStreamRequested += (_, _) => QueueUi(ClearLiveStreamAsync);
             _tray.FirstAvailableRequested += (_, _) => QueueUi(SwitchToFirstAvailableAsync);
+            _tray.AutoFirstAvailableToggled += (_, _) => QueueUi(ToggleAutoFirstAvailableAsync);
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
             _tray.ChecksRequested += (_, _) => QueueUi(() =>
@@ -909,7 +924,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _awaitingFirstAvailable = false;
+        CancelAwaitingFirstAvailable();
         _settings.NoLiveStream = true;
         _settings.LastUrl = null;
         _settings.SelectedStreamId = null;
@@ -1483,7 +1498,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            _awaitingFirstAvailable = false;
+            CancelAwaitingFirstAvailable();
             _settings.NoLiveStream = false;
             _settings.LastUrl = confirmed;
             var match = _catalogService?.FindByUrl(_settings.LastUrl);
@@ -1567,7 +1582,91 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        CancelAwaitingFirstAvailable();
+        RememberCatalogSelection(stream);
+        RebuildCatalogMenu();
+        RefreshTrayStatus();
+        await NavigateCurrentAsync(force: true);
+        _host?.YieldFocusToDesktop();
+        // The tray status already names the stream. A balloon tip also plays the Windows alert chime.
+    }
+
+    private async Task SwitchToFirstAvailableAsync() =>
+        await ResolveFirstAvailableAsync(allowWait: true, announce: true, fromAuto: false);
+
+    private Task FulfillAwaitingFirstAvailableAsync()
+    {
+        if (!_awaitingFirstAvailable || _quitting)
+        {
+            return Task.CompletedTask;
+        }
+
+        return ResolveFirstAvailableAsync(allowWait: false, announce: !_awaitingFromAuto, fromAuto: _awaitingFromAuto);
+    }
+
+    /// <summary>
+    /// The saved preference uses the same choice as the tray command. Startup stays quiet:
+    /// it changes the stream when one is already known, or waits for the check, without a balloon.
+    /// </summary>
+    private void ApplyAutoFirstAvailableAtStartup()
+    {
+        if (!_settings.AutoSwitchToFirstAvailable || _quitting || _catalogService is null)
+        {
+            return;
+        }
+
+        var choice = CurrentFirstAvailableChoice(out var first);
+        if (choice == CatalogMenuLayout.FirstAvailableChoice.SwitchNow && first is not null)
+        {
+            RememberCatalogSelection(first);
+            RebuildCatalogMenu();
+            return;
+        }
+
+        if (choice == CatalogMenuLayout.FirstAvailableChoice.WaitForCheck)
+        {
+            _awaitingFirstAvailable = true;
+            _awaitingFromAuto = true;
+        }
+    }
+
+    private async Task ToggleAutoFirstAvailableAsync()
+    {
+        if (_quitting || _settingsService is null)
+        {
+            return;
+        }
+
+        _settings.AutoSwitchToFirstAvailable = !_settings.AutoSwitchToFirstAvailable;
+        _settingsService.Save(_settings);
+        RefreshTrayStatus();
+        if (!_settings.AutoSwitchToFirstAvailable)
+        {
+            if (_awaitingFromAuto)
+            {
+                CancelAwaitingFirstAvailable();
+            }
+
+            return;
+        }
+
+        await ResolveFirstAvailableAsync(allowWait: true, announce: false, fromAuto: true);
+    }
+
+    private void CancelAwaitingFirstAvailable()
+    {
         _awaitingFirstAvailable = false;
+        _awaitingFromAuto = false;
+    }
+
+    private void RememberCatalogSelection(CatalogStream stream)
+    {
+        if (_catalogService is null)
+        {
+            return;
+        }
+
+        var recording = RecordedBroadcasts.IsAllowed(stream, _catalogService.FamilyFriendlyCategories);
         _settings.NoLiveStream = false;
         if (recording)
         {
@@ -1582,42 +1681,19 @@ public partial class App : System.Windows.Application
             _settings.SelectedStreamId = canonical.Id;
             _channelIdHint = canonical.ChannelId;
         }
+
         _settings.Paused = false;
         _settingsService?.Save(_settings);
-        RebuildCatalogMenu();
-        RefreshTrayStatus();
-        await NavigateCurrentAsync(force: true);
-        _host?.YieldFocusToDesktop();
-        // The tray status already names the stream. A balloon tip also plays the Windows alert chime.
     }
 
-    private async Task SwitchToFirstAvailableAsync() =>
-        await ResolveFirstAvailableAsync(allowWait: true);
-
-    private Task FulfillAwaitingFirstAvailableAsync()
-    {
-        if (!_awaitingFirstAvailable || _quitting)
-        {
-            return Task.CompletedTask;
-        }
-
-        return ResolveFirstAvailableAsync(allowWait: false);
-    }
-
-    private Task ResolveFirstAvailableAsync(bool allowWait)
+    private Task ResolveFirstAvailableAsync(bool allowWait, bool announce, bool fromAuto)
     {
         if (_quitting || _catalogService is null)
         {
             return Task.CompletedTask;
         }
 
-        var first = CurrentFirstAvailable();
-        var choice = CatalogMenuLayout.ChooseFirstAvailableAction(
-            first,
-            _settings.SelectedStreamId,
-            ChecksStillRunning(),
-            _catalogSweepFailed,
-            _streamAvailability is { Count: 0 });
+        var choice = CurrentFirstAvailableChoice(out var first);
         if (!allowWait && choice == CatalogMenuLayout.FirstAvailableChoice.WaitForCheck)
         {
             return Task.CompletedTask;
@@ -1625,19 +1701,34 @@ public partial class App : System.Windows.Application
 
         if (choice == CatalogMenuLayout.FirstAvailableChoice.SwitchNow && first is not null)
         {
-            _awaitingFirstAvailable = false;
+            CancelAwaitingFirstAvailable();
             return ApplyCatalogStreamAsync(first);
         }
 
         _awaitingFirstAvailable = choice == CatalogMenuLayout.FirstAvailableChoice.WaitForCheck;
-        var message = CatalogMenuLayout.FirstAvailableResultMessage(choice, first);
-        if (message.Length > 0)
+        _awaitingFromAuto = _awaitingFirstAvailable && fromAuto;
+        if (announce)
         {
-            _tray?.ShowInfo(AppVersion.ProductName, message);
+            var message = CatalogMenuLayout.FirstAvailableResultMessage(choice, first);
+            if (message.Length > 0)
+            {
+                _tray?.ShowInfo(AppVersion.ProductName, message);
+            }
         }
 
         RefreshFirstAvailableOffer();
         return Task.CompletedTask;
+    }
+
+    private CatalogMenuLayout.FirstAvailableChoice CurrentFirstAvailableChoice(out CatalogStream? first)
+    {
+        first = CurrentFirstAvailable();
+        return CatalogMenuLayout.ChooseFirstAvailableAction(
+            first,
+            _settings.SelectedStreamId,
+            ChecksStillRunning(),
+            _catalogSweepFailed,
+            _streamAvailability is { Count: 0 });
     }
 
     private bool ChecksStillRunning() =>
@@ -1978,6 +2069,7 @@ public partial class App : System.Windows.Application
             _settings.Paused,
             _settings.NoLiveStream);
         _tray?.UpdateUnavailableNotice(_settings.ShowUnavailableNotice);
+        _tray?.UpdateAutoFirstAvailable(_settings.AutoSwitchToFirstAvailable);
     }
 
     private string ResolveCurrentStreamName()

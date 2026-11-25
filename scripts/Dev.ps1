@@ -2,6 +2,7 @@
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoStartAtLogon
+#   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoFirstAvailable
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall [-Purge]
 #   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 #
@@ -17,6 +18,10 @@ param(
 
     # Sign-in startup is on unless this switch is passed. It adds a per-user Startup shortcut.
     [switch]$NoStartAtLogon,
+
+    # Auto-switch to the first livestream is on unless this switch is passed.
+    # It writes a marker only when settings.json is not already there.
+    [switch]$NoFirstAvailable,
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64"
 )
@@ -323,6 +328,34 @@ function Remove-WindowsUninstallRegistration {
     Write-Host "No Windows uninstall entry to remove."
 }
 
+function Set-NoFirstAvailablePreference {
+    $settingsPath = Join-Path $settingsDir "settings.json"
+    $marker = Join-Path $settingsDir "no-first-available"
+    if ($NoFirstAvailable) {
+        if (Test-Path -LiteralPath $settingsPath) {
+            Write-Host "-NoFirstAvailable left the saved first-available preference unchanged."
+            return
+        }
+
+        if (-not (Test-Path -LiteralPath $portableExe)) {
+            throw "Cannot record -NoFirstAvailable because the app exe is missing: $portableExe"
+        }
+
+        Write-Host "First launch will not auto-switch to the first livestream (-NoFirstAvailable)."
+        & $portableExe --no-first-available
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not record -NoFirstAvailable (exit $LASTEXITCODE)."
+        }
+
+        return
+    }
+
+    if ((Test-Path -LiteralPath $marker) -and -not (Test-Path -LiteralPath $settingsPath)) {
+        Remove-Item -LiteralPath $marker -Force
+        Write-Host "Cleared an earlier -NoFirstAvailable marker. The first launch auto-switches."
+    }
+}
+
 function Invoke-Install {
     Write-Step "Quick Install (portable preferred)"
     Ensure-PortablePublish
@@ -335,6 +368,7 @@ function Invoke-Install {
         Ensure-LogonShortcut
     }
     Register-WindowsUninstall
+    Set-NoFirstAvailablePreference
     Start-AppIfNeeded
     Write-Host "Quick Install done. Tray icon controls the livestream wallpaper."
     Write-Host "Windows Settings can uninstall this portable copy. Settings stay in $settingsDir."
@@ -402,6 +436,11 @@ Livestream Desktop Wallpaper developer CLI
               Registers the portable app in Windows Settings so Uninstall there can remove it.
   install -NoStartAtLogon
               Same install, without the sign-in shortcut. Removes one left by an earlier install.
+  install -NoFirstAvailable
+              Same install, but the first launch keeps the saved stream instead of auto-switching
+              to the first livestream. Writes %AppData%\ActiveWallpaperAppForLivestreams\no-first-available
+              only when settings.json is not already there. A later launch keeps the tray choice.
+              Install without this switch removes that marker when settings.json is still absent.
   uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts, the sign-in shortcut,
               the Windows Settings entry, and AppX if present.
               Default keeps the portable folder, the %AppData% settings, availability log, and pre-recorded links,
@@ -413,6 +452,7 @@ Livestream Desktop Wallpaper developer CLI
 Examples:
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoStartAtLogon
+  powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoFirstAvailable
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall -Purge
   powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test

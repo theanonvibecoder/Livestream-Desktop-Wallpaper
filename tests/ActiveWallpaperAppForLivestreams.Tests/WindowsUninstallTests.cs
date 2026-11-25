@@ -177,6 +177,10 @@ public class WindowsUninstallTests
         Assert.Contains("--uninstall", script, StringComparison.Ordinal);
         Assert.Contains("Register-WindowsUninstall", script, StringComparison.Ordinal);
         Assert.Contains("Remove-WindowsUninstallRegistration", script, StringComparison.Ordinal);
+        Assert.Contains("[switch]$NoFirstAvailable", script, StringComparison.Ordinal);
+        Assert.Contains("--no-first-available", script, StringComparison.Ordinal);
+        Assert.Contains("NOFIRSTAVAILABLE=1", wxs, StringComparison.Ordinal);
+        Assert.Contains("ActiveWallpaperAppForLivestreams.exe --no-first-available", wxs, StringComparison.Ordinal);
     }
 
     [Fact]

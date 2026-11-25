@@ -36,6 +36,7 @@ Fast local workflow via `scripts\Dev.ps1` (portable publish preferred over MSIX)
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoStartAtLogon
+powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 install -NoFirstAvailable
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 uninstall -Purge
 powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
@@ -43,7 +44,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 
 | Command | What it does |
 | --- | --- |
-| `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, and starts the app so the livestream wallpaper is up. It also adds a shortcut in the per-user Startup folder so the tray icon and wallpaper load the next time you sign in to Windows. That sign-in shortcut is on by default. Pass `-NoStartAtLogon` to leave it out, which also removes one from an earlier install. Idempotent if already running (skips republish/restart). The sign-in shortcut is still updated. Quick Install registers the portable app in Windows Settings → Apps. |
+| `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, and starts the app so the livestream wallpaper is up. It also adds a shortcut in the per-user Startup folder so the tray icon and wallpaper load the next time you sign in to Windows. That sign-in shortcut is on by default. Pass `-NoStartAtLogon` to leave it out, which also removes one from an earlier install. Pass `-NoFirstAvailable` to leave auto-switch off for the first launch: it writes `%AppData%\ActiveWallpaperAppForLivestreams\no-first-available` only when `settings.json` is not already there, and a later tray choice is kept. Installing again without that switch removes the marker when `settings.json` is still absent. Idempotent if already running (skips republish/restart). The sign-in shortcut is still updated. Quick Install registers the portable app in Windows Settings → Apps. |
 | `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts, the sign-in Startup shortcut, the Windows Settings entry, and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings, the availability log, and pre-recorded links), or `%LocalAppData%\ActiveWallpaperAppForLivestreams` unless you pass `-Purge`. Uninstall from Windows Settings runs `ActiveWallpaperAppForLivestreams.exe --uninstall`, which removes the portable program folder and shortcuts that point at it, and keeps that settings folder. |
 | `test` | **Run tests** — `dotnet test` on the solution (URL resolve, catalog, availability schedule, and playback helpers). |
 
@@ -96,6 +97,7 @@ The MSI is a 64-bit per-machine setup. It asks for administrator approval and in
 
 ```powershell
 msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.9-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.9-win-x64.msi NOFIRSTAVAILABLE=1
 ```
 
 Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.
@@ -106,7 +108,9 @@ If settings are missing, the app starts on:
 
 `https://www.youtube.com/@dustupstexas/live` (Dust Ups Texas)
 
-Audio is **muted by default**. Last URL, selected catalog stream id, and mute/pause flags are saved under:
+Audio is **muted by default**. **Auto-switch to the first livestream** is on: startup plays the first catalog livestream a check has marked live, or waits for that check and then switches. The choice is `autoSwitchToFirstAvailable` in `settings.json`. A file that omits the key keeps it on. Turning it off in the tray stays off on the next launch. Quick Install `-NoFirstAvailable`, or `msiexec /i` with `NOFIRSTAVAILABLE=1`, writes a `no-first-available` marker so the first launch starts with it off. That marker does not replace a settings file that is already there.
+
+Last URL, selected catalog stream id, and mute/pause flags are saved under:
 
 `%AppData%\ActiveWallpaperAppForLivestreams\settings.json`
 
@@ -129,6 +133,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **None (No Live Stream)** — the first item under **Family Friendly streams**, above **Live now**, and the same row at the top of **Browse catalog…**. It stops the player and clears the unavailable and loading messages. The tray stays open. The choice is saved in `settings.json`, so the next start stays blank until you pick a stream or paste a URL.
 - **Browse catalog…** / **Family Friendly streams** — pick a curated stream
 - **Switch to first available livestream** — plays the first catalog stream a check has marked live, in catalog order. Pre-recorded links are skipped. The item stays enabled while no live stream is known, including at startup while checks are still running. Choosing it then waits for a live stream or for that check to finish, switches when one is found, and shows a balloon when the check finishes with none live or cannot tell. When a saved check already shows that none are live, choosing it shows that balloon right away. The item is disabled when that first live stream is already playing. A channel lookup that finds nothing on air also clears the other catalog rows for that channel, so this command does not open a pinned video from the same channel.
+- **Auto-switch to the first livestream** / **Stop auto-switch to the first livestream** — the caption is the action, with no checkmark. On is the default. While it is on, startup uses the same choice as the command above and does it without a balloon: it plays a livestream the check has already marked live, or waits for the check and switches when one is found. The one-shot command stays available either way. The choice is saved as `autoSwitchToFirstAvailable` in `settings.json`.
 - **Livestream Checks Progress Log…** — a window that lists each catalog availability check as it finishes, including when the next check starts. It opens as tall as the primary monitor's usable desktop, above the taskbar, and stays fully on that screen. It keeps the newest 300 lines. The check frequency is shown in its own area at the top. Opening it does not check more often.
 - **Recording transport…** — a thin bar on the desktop, separate from the wallpaper, mostly the timeline. It opens at the bottom-right of the usable desktop, beside the system tray. While a pre-recorded video is playing it offers pause, restart, back and forward 15 seconds, back and forward 1 minute, a slider, and a readout such as `12:40 of 48:00`. It stays open while you move through a long recording. The controls are available for a pre-recorded video. Pause and seeking are best-effort, the same as tray pause.
 - **Hide unavailable message** / **Show unavailable message** — the desktop sentence is on by default. Hiding it leaves a black desktop when the selected stream has nothing on air, including when the player reports that the video is unavailable. A playing video is not reloaded. The choice is saved in `settings.json`.

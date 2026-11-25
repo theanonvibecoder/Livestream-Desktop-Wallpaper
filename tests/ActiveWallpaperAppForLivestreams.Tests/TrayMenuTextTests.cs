@@ -78,6 +78,18 @@ public class TrayMenuTextTests
         Assert.Equal(caption, item.Text);
     }
 
+    [Theory]
+    [InlineData(true, "Stop auto-switch to the first livestream", "Startup plays the first livestream a check has marked live.")]
+    [InlineData(false, "Auto-switch to the first livestream", "Startup keeps the saved livestream.")]
+    public void AutoFirstAvailableItem_HasNoCheckMark(bool enabled, string caption, string tip)
+    {
+        using var item = new ToolStripMenuItem("placeholder") { Checked = true };
+        TrayIconService.ApplyAutoFirstAvailableMenu(item, enabled);
+        Assert.False(item.Checked);
+        Assert.Equal(caption, item.Text);
+        Assert.Equal(tip, item.ToolTipText);
+    }
+
     [Fact]
     public void LeftClick_OpensTheSameMenuAsRightClick()
     {

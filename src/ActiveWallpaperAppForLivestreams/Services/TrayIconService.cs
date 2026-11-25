@@ -16,6 +16,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _noticeItem;
     private readonly ToolStripMenuItem _catalogRoot;
     private readonly ToolStripMenuItem _firstAvailableItem;
+    private readonly ToolStripMenuItem _autoFirstAvailableItem;
     private readonly SynchronizationContext? _ui;
     private Icon? _ownedIcon;
     private int _iconSlot;
@@ -51,6 +52,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? ChecksRequested;
     public event EventHandler? TransportRequested;
     public event EventHandler? FirstAvailableRequested;
+    public event EventHandler? AutoFirstAvailableToggled;
     public event EventHandler? UnavailableNoticeToggled;
     public event EventHandler? ReloadRequested;
     public event EventHandler? AboutRequested;
@@ -99,6 +101,15 @@ public sealed class TrayIconService : IDisposable
         // Enabled before any live mark so a click during the startup sweep is accepted.
         _firstAvailableItem.Enabled = true;
         _firstAvailableItem.ToolTipText = CatalogMenuLayout.FirstAvailablePendingToolTip;
+        _autoFirstAvailableItem = new ToolStripMenuItem { CheckOnClick = false };
+        _autoFirstAvailableItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                AutoFirstAvailableToggled?.Invoke(this, EventArgs.Empty);
+            }
+        };
+        ApplyAutoFirstAvailableMenu(_autoFirstAvailableItem, enabled: true);
 
         _menu = new ContextMenuStrip
         {
@@ -111,6 +122,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_catalogRoot);
         _menu.Items.Add(_firstAvailableItem);
+        _menu.Items.Add(_autoFirstAvailableItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem(CheckProgressLog.WindowTitle + "…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem(RecordingTransport.WindowTitle + "…", () => TransportRequested?.Invoke(this, EventArgs.Empty)));
@@ -582,6 +594,30 @@ public sealed class TrayIconService : IDisposable
 
     private void ApplyUnavailableNoticeLabel() =>
         ApplyUnavailableNoticeMenu(_noticeItem, _showUnavailableNotice);
+
+    public void UpdateAutoFirstAvailable(bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        ApplyAutoFirstAvailableMenu(_autoFirstAvailableItem, enabled);
+    }
+
+    /// <summary>
+    /// The caption is the action. A check beside "Stop auto-switch…" would look like that action is selected.
+    /// </summary>
+    internal static void ApplyAutoFirstAvailableMenu(ToolStripMenuItem item, bool enabled)
+    {
+        item.Checked = false;
+        item.Text = enabled
+            ? "Stop auto-switch to the first livestream"
+            : "Auto-switch to the first livestream";
+        item.ToolTipText = enabled
+            ? "Startup plays the first livestream a check has marked live."
+            : "Startup keeps the saved livestream.";
+    }
 
     /// <summary>
     /// The caption is the action. A check beside "Unmute audio" would look like that action is selected.
