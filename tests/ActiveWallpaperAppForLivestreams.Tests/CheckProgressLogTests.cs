@@ -45,6 +45,33 @@ public class CheckProgressLogTests
     }
 
     [Fact]
+    public void FitToWorkArea_FillsThePrimaryWorkAreaAndStaysOnScreen()
+    {
+        var bottomTaskbar = CheckProgressWindow.FitToWorkArea(0, 0, 1920, 1040, 720, 420);
+        Assert.Equal(600, bottomTaskbar.Left);
+        Assert.Equal(0, bottomTaskbar.Top);
+        Assert.Equal(720, bottomTaskbar.Width);
+        Assert.Equal(1040, bottomTaskbar.Height);
+
+        var topTaskbar = CheckProgressWindow.FitToWorkArea(0, 48, 1920, 1032, 720, 420);
+        Assert.Equal(48, topTaskbar.Top);
+        Assert.Equal(1032, topTaskbar.Height);
+
+        var leftTaskbar = CheckProgressWindow.FitToWorkArea(62, 0, 1858, 1080, 720, 420);
+        Assert.Equal(62 + ((1858 - 720) / 2d), leftTaskbar.Left);
+        Assert.Equal(1080, leftTaskbar.Height);
+
+        var narrow = CheckProgressWindow.FitToWorkArea(10, 20, 400, 300, 720, 420);
+        Assert.Equal(10, narrow.Left);
+        Assert.Equal(20, narrow.Top);
+        Assert.Equal(400, narrow.Width);
+        Assert.Equal(300, narrow.Height);
+
+        Assert.Equal(1.5, CheckProgressWindow.WorkAreaDpiScale(1560, 1040));
+        Assert.Equal(1, CheckProgressWindow.WorkAreaDpiScale(0, 1040));
+    }
+
+    [Fact]
     public void NextCheckMessage_UsesAClockWhenTheWaitIsLongerThanAMinute()
     {
         var now = new DateTime(2026, 11, 23, 18, 40, 0);

@@ -6,7 +6,7 @@
         Height="480"
         MinWidth="420"
         MinHeight="280"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="Manual"
         ResizeMode="CanResize"
         ShowInTaskbar="True"
         ShowActivated="True"
