@@ -8,6 +8,7 @@ public partial class CheckProgressWindow : Window
     private readonly CheckProgressLog _log;
     private bool _closed;
     private bool _placeholder;
+    private int _visibleLines;
 
     internal CheckProgressWindow(CheckProgressLog log)
     {
@@ -26,9 +27,14 @@ public partial class CheckProgressWindow : Window
         else
         {
             LogBox.Text = string.Join(Environment.NewLine, lines) + Environment.NewLine;
+            _visibleLines = lines.Length;
             ScrollToEnd();
         }
     }
+
+    /// <summary>The stored log already drops lines past <see cref="CheckProgressLog.MaxLines"/>. The window has to follow that cap.</summary>
+    internal static bool ShouldRebuildVisibleLog(int visibleLines) =>
+        visibleLines >= CheckProgressLog.MaxLines;
 
     protected override void OnClosed(EventArgs e)
     {
@@ -64,9 +70,23 @@ public partial class CheckProgressWindow : Window
         {
             _placeholder = false;
             LogBox.Clear();
+            _visibleLines = 0;
         }
 
-        LogBox.AppendText(line + Environment.NewLine);
+        if (ShouldRebuildVisibleLog(_visibleLines))
+        {
+            var lines = _log.Snapshot();
+            LogBox.Text = lines.Length == 0
+                ? string.Empty
+                : string.Join(Environment.NewLine, lines) + Environment.NewLine;
+            _visibleLines = lines.Length;
+        }
+        else
+        {
+            LogBox.AppendText(line + Environment.NewLine);
+            _visibleLines++;
+        }
+
         ScrollToEnd();
     }
 

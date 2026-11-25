@@ -1,3 +1,4 @@
+using ActiveWallpaperAppForLivestreams;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
 
@@ -39,6 +40,8 @@ public class CheckProgressLogTests
         Assert.EndsWith($"line {CheckProgressLog.MaxLines + 4}", snapshot[^1], StringComparison.Ordinal);
         Assert.Equal(CheckProgressLog.MaxLines + 5, seen.Count);
         Assert.EndsWith("line 0", seen[0], StringComparison.Ordinal);
+        Assert.False(CheckProgressWindow.ShouldRebuildVisibleLog(CheckProgressLog.MaxLines - 1));
+        Assert.True(CheckProgressWindow.ShouldRebuildVisibleLog(CheckProgressLog.MaxLines));
     }
 
     [Fact]
