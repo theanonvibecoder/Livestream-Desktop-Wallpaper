@@ -1938,6 +1938,26 @@ public partial class WallpaperHost : Window
         }
     }
 
+    /// <summary>
+    /// Wait until mute, suspend, or another player command releases its turn.
+    /// Quit calls this before disposing the WebView so teardown does not overlap that work.
+    /// </summary>
+    public async Task DrainPlayerWorkAsync(TimeSpan timeout)
+    {
+        if (_disposed || timeout <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        if (!await _playerApply.WaitAsync(timeout))
+        {
+            AppLog.Warn("Player work was still running when quit continued.");
+            return;
+        }
+
+        _playerApply.Release();
+    }
+
     public Task DisposeWebViewAsync()
     {
         lock (_gate)

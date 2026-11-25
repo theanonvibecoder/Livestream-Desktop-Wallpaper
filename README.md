@@ -147,7 +147,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
 - **Reload**
 - **About…** — the product name, version, that this is a free Family Friendly livestream wallpaper, and where to read the Apache License 2.0 text
-- **Quit Livestream Desktop Wallpaper** — detaches WorkerW, disposes WebView2, removes tray icon
+- **Quit Livestream Desktop Wallpaper** — detaches WorkerW, waits briefly for an in-flight suspend or player command, disposes WebView2, and removes the tray icon. If that player work does not finish, quit continues.
 
 ## Known limitations
 

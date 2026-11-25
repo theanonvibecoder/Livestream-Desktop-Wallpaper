@@ -291,6 +291,8 @@ public class YouTubeUrlHelperTests
         const string other = "UC8NnosPOvXnm0O1u5YnLQiw";
         Assert.True(App.QuitNavigationLockWait < YouTubeUrlHelper.LiveLookupTimeout);
         Assert.True(App.QuitNavigationLockWait >= TimeSpan.FromSeconds(1));
+        Assert.True(App.QuitPlayerDrainWait > TimeSpan.Zero);
+        Assert.True(App.QuitPlayerDrainWait <= App.QuitNavigationLockWait);
 
         Assert.Equal(
             channel,

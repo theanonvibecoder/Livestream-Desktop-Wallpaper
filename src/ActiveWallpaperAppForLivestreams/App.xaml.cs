@@ -17,6 +17,12 @@ public partial class App : System.Windows.Application
     /// </summary>
     internal static readonly TimeSpan QuitNavigationLockWait = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// Quit waits this long for an in-flight suspend or player command to release the WebView,
+    /// then disposes anyway. It must not sit behind a hung command.
+    /// </summary>
+    internal static readonly TimeSpan QuitPlayerDrainWait = TimeSpan.FromSeconds(3);
+
     private readonly SemaphoreSlim _navLock = new(1, 1);
     private Mutex? _instanceMutex;
     private EventWaitHandle? _quitSignal;
@@ -2456,6 +2462,18 @@ public partial class App : System.Windows.Application
             catch (Exception ex)
             {
                 AppLog.Warn($"Desktop detach on quit: {ex.Message}");
+            }
+
+            try
+            {
+                if (_host is not null)
+                {
+                    await _host.DrainPlayerWorkAsync(QuitPlayerDrainWait);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Player drain on quit: {ex.Message}");
             }
 
             try
