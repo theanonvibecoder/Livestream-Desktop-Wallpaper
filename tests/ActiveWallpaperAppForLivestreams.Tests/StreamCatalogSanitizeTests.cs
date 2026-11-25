@@ -177,6 +177,12 @@ public class StreamCatalogSanitizeTests
             out var matched);
         Assert.Equal(string.Empty, blank);
         Assert.Null(matched);
+
+        var fallback = service.ResolveStartupUrl(
+            new AppSettings { LastUrl = "https://www.youtube.com/watch?v=%ZZ" },
+            out var fallbackMatch);
+        Assert.Equal("dustups-texas", fallbackMatch?.Id);
+        Assert.Contains("dustupstexas", fallback, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

@@ -1013,15 +1013,42 @@ public static partial class YouTubeUrlHelper
         {
             var eq = part.IndexOf('=');
             var name = eq >= 0 ? part[..eq] : part;
-            if (!string.Equals(Uri.UnescapeDataString(name), key, StringComparison.OrdinalIgnoreCase))
+            // A saved or pasted URL can contain a broken % sequence. That is a bad parameter,
+            // not a reason to throw out of startup or the URL dialog.
+            if (!TryUnescapeQuery(name, out var decodedName)
+                || !string.Equals(decodedName, key, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            return eq >= 0 ? Uri.UnescapeDataString(part[(eq + 1)..]) : string.Empty;
+            if (eq < 0)
+            {
+                return string.Empty;
+            }
+
+            if (!TryUnescapeQuery(part[(eq + 1)..], out var decodedValue))
+            {
+                continue;
+            }
+
+            return decodedValue;
         }
 
         return null;
+    }
+
+    private static bool TryUnescapeQuery(string value, out string decoded)
+    {
+        try
+        {
+            decoded = Uri.UnescapeDataString(value);
+            return true;
+        }
+        catch (UriFormatException)
+        {
+            decoded = string.Empty;
+            return false;
+        }
     }
 
     private static bool IsValidVideoId(string? id) =>

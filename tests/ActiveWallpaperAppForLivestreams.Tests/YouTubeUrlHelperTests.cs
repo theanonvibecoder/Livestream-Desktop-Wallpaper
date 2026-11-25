@@ -124,6 +124,30 @@ public class YouTubeUrlHelperTests
         Assert.Contains("empty", error, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void TryResolve_BrokenPercentEscape_DoesNotThrow()
+    {
+        var broken = YouTubeUrlHelper.TryResolve(
+            "https://www.youtube.com/watch?v=%ZZ",
+            muted: true,
+            channelIdHint: null,
+            out _,
+            out var error);
+        Assert.False(broken);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+
+        Assert.True(YouTubeUrlHelper.TryResolve(
+            "https://www.youtube.com/watch?bad=%ZZ&v=dQw4w9WgXcQ",
+            muted: true,
+            channelIdHint: null,
+            out var target,
+            out var kept), kept);
+        Assert.Contains("/embed/dQw4w9WgXcQ?", target.Url, StringComparison.Ordinal);
+        Assert.NotEqual(
+            "https://youtube.com/watch?v=dQw4w9WgXcQ",
+            YouTubeUrlHelper.CanonicalStreamKey("https://www.youtube.com/watch?v=%ZZ"));
+    }
+
     [Theory]
     [InlineData("https://example.com/watch?v=dQw4w9WgXcQ")]
     [InlineData("javascript:alert(1)")]
