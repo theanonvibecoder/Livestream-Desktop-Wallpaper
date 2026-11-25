@@ -1,6 +1,6 @@
 # Livestream Desktop Wallpaper
 
-**Version:** `v0.0.1.5` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.0.1.6` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -57,10 +57,10 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.5-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.6-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.5-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.5-sideload.msix` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.6-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.6-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -77,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.5-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.6-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
@@ -95,7 +95,7 @@ Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `Activ
 The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line:
 
 ```powershell
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.5-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.0.1.6-win-x64.msi REMOVE=StartAtLogon
 ```
 
 Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.
