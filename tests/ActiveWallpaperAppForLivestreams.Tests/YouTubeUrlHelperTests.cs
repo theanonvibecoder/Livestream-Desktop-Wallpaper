@@ -164,9 +164,30 @@ public class YouTubeUrlHelperTests
     [InlineData("https://accounts.google.com/ServiceLogin", true)]
     [InlineData("https://evil.example/path", false)]
     [InlineData("file:///C:/secret.txt", false)]
+    [InlineData("http://www.youtube.com/embed/dQw4w9WgXcQ", false)]
+    [InlineData("https://user:secret@www.youtube.com/embed/dQw4w9WgXcQ", false)]
+    [InlineData("https://rr3---sn.googlevideo.com/videoplayback?id=1", false)]
+    [InlineData("https://youtube.com.evil.example/embed/dQw4w9WgXcQ", false)]
     public void IsAllowedWebViewNavigation_RespectsAllowlist(string uri, bool expected)
     {
         Assert.Equal(expected, YouTubeUrlHelper.IsAllowedWebViewNavigation(uri));
+    }
+
+    [Fact]
+    public void IsAllowedWebViewNavigation_AllowsMediaHostsOnlyInAChildFrame()
+    {
+        const string media = "https://rr3---sn.googlevideo.com/videoplayback?id=1&token=secret";
+        Assert.False(YouTubeUrlHelper.IsAllowedWebViewNavigation(media));
+        Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(media, childFrame: true));
+        Assert.False(YouTubeUrlHelper.IsAllowedWebViewNavigation(
+            "https://wallpaper.invalid/player.html",
+            childFrame: true));
+        Assert.Equal("rr3---sn.googlevideo.com", YouTubeUrlHelper.HostForLog(media));
+        Assert.Equal("javascript", YouTubeUrlHelper.HostForLog("javascript:alert(1)"));
+        Assert.True(YouTubeUrlHelper.IsTrustedYouTubeDocumentUri(
+            new Uri("https://www.youtube.com/channel/UCuH95ifiMkXSCEj5TEdc_Cw/live")));
+        Assert.False(YouTubeUrlHelper.IsTrustedYouTubeDocumentUri(new Uri("https://evil.example/live")));
+        Assert.False(YouTubeUrlHelper.IsTrustedYouTubeDocumentUri(new Uri("http://www.youtube.com/live")));
     }
 
     [Fact]

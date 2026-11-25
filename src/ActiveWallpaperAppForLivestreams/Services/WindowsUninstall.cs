@@ -101,7 +101,7 @@ public static class WindowsUninstall
 
     public static bool CanDeleteInstallDirectory(string installDirectory)
     {
-        if (string.IsNullOrWhiteSpace(installDirectory) || installDirectory.Contains('"', StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(installDirectory) || HasUnsafeDeletionCharacter(installDirectory))
         {
             return false;
         }
@@ -117,7 +117,7 @@ public static class WindowsUninstall
             return false;
         }
 
-        if (full.Length <= 3)
+        if (full.Length <= 3 || HasUnsafeDeletionCharacter(full))
         {
             return false;
         }
@@ -130,13 +130,86 @@ public static class WindowsUninstall
             }
         }
 
+        if (IsSensitiveDeletionRoot(full))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (Directory.Exists(full)
+                && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+            {
+                return false;
+            }
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
         return File.Exists(Path.Combine(full, ExeFileName));
+    }
+
+    /// <summary>Cmd metacharacters stay out of the delayed rmdir script, including inside quotes.</summary>
+    internal static bool HasUnsafeDeletionCharacter(string path) =>
+        path.IndexOfAny(['"', '%', '&', '|', '<', '>', '^', '!', '\'', '`', '\r', '\n']) >= 0;
+
+    /// <summary>The folder itself, not a portable directory placed inside it.</summary>
+    internal static bool IsSensitiveDeletionRoot(string fullPath)
+    {
+        string full;
+        try
+        {
+            full = Path.GetFullPath(fullPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+
+        foreach (var root in SensitiveDeletionRoots())
+        {
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                continue;
+            }
+
+            string normalized;
+            try
+            {
+                normalized = Path.GetFullPath(root)
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            if (full.Equals(normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static string BuildDeletionScript(string directory)
     {
+        if (HasUnsafeDeletionCharacter(directory))
+        {
+            throw new ArgumentException("Install directory has a character the uninstall script cannot quote.", nameof(directory));
+        }
+
         var full = Path.GetFullPath(directory)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (HasUnsafeDeletionCharacter(full))
+        {
+            throw new ArgumentException("Install directory has a character the uninstall script cannot quote.", nameof(directory));
+        }
+
         return "@echo off\r\n"
             + "ping 127.0.0.1 -n 3 >nul\r\n"
             + "rmdir /s /q \"" + full + "\"\r\n"
@@ -332,6 +405,28 @@ public static class WindowsUninstall
         yield return Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         yield return Environment.GetFolderPath(Environment.SpecialFolder.System);
+    }
+
+    private static IEnumerable<string> SensitiveDeletionRoots()
+    {
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.StartMenu);
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(profile))
+        {
+            yield return Path.Combine(profile, "Downloads");
+        }
     }
 
     private static bool IsSameOrUnder(string path, string root)

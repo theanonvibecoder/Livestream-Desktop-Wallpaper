@@ -79,6 +79,12 @@ public class WindowsUninstallTests
         Assert.False(WindowsUninstall.CanDeleteInstallDirectory(
             Path.Combine(programFiles, "Active Wallpaper App for Livestreams")));
         Assert.False(WindowsUninstall.CanDeleteInstallDirectory(@"C:\"));
+        Assert.True(WindowsUninstall.IsSensitiveDeletionRoot(
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop)));
+        Assert.True(WindowsUninstall.IsSensitiveDeletionRoot(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        Assert.False(WindowsUninstall.CanDeleteInstallDirectory(
+            Path.Combine(Path.GetTempPath(), "aw%PATH%" + Guid.NewGuid().ToString("N"))));
 
         var empty = Path.Combine(Path.GetTempPath(), "aw-uninst-empty-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(empty);

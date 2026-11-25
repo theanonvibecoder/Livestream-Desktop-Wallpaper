@@ -312,9 +312,15 @@ public static partial class YouTubeUrlHelper
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(LiveLookupTimeout);
-            var html = await LiveLookup.GetStringAsync(
+            using var response = await LiveLookup.GetAsync(
                 "https://www.youtube.com/channel/" + channelId + "/live",
                 timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode || !IsTrustedYouTubeResponse(response))
+            {
+                return new LiveBroadcastLookup(false, null);
+            }
+
+            var html = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             return ClassifyLiveDocument(html);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
@@ -336,7 +342,7 @@ public static partial class YouTubeUrlHelper
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(LiveLookupTimeout);
             using var response = await LiveLookup.GetAsync(url, timeout.Token).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            if (!response.IsSuccessStatusCode || !IsTrustedYouTubeResponse(response))
             {
                 return null;
             }
@@ -470,6 +476,11 @@ public static partial class YouTubeUrlHelper
             using var response = await LiveLookup.GetAsync(
                 "https://www.youtube.com/watch?v=" + videoId,
                 cancellationToken).ConfigureAwait(false);
+            if (!IsTrustedYouTubeResponse(response))
+            {
+                return null;
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 var code = (int)response.StatusCode;
@@ -732,9 +743,16 @@ public static partial class YouTubeUrlHelper
     }
 
     /// <summary>
-    /// Allowlist for WebView2 navigations (playback + blank). Rejects file/javascript and unrelated hosts.
+    /// Allowlist for the WebView2 main page. HTTPS only. The player shell, YouTube, and the
+    /// Google account hosts YouTube redirects through. Media hosts are not a main page.
     /// </summary>
-    public static bool IsAllowedWebViewNavigation(string? uriString)
+    public static bool IsAllowedWebViewNavigation(string? uriString) =>
+        IsAllowedWebViewNavigation(uriString, childFrame: false);
+
+    /// <summary>
+    /// A child frame may also load YouTube's video and image hosts. The main page may not.
+    /// </summary>
+    internal static bool IsAllowedWebViewNavigation(string? uriString, bool childFrame)
     {
         if (string.IsNullOrWhiteSpace(uriString))
         {
@@ -751,26 +769,68 @@ public static partial class YouTubeUrlHelper
             return false;
         }
 
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+        if (uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo))
         {
             return false;
         }
 
         if (IsPlayerShellNavigation(uri))
         {
-            return true;
+            return !childFrame;
         }
 
         var host = uri.Host.ToLowerInvariant();
-        return IsYouTubeHost(host)
-               || host.EndsWith(".googlevideo.com", StringComparison.Ordinal)
-               || host.EndsWith(".ytimg.com", StringComparison.Ordinal)
-               || host.EndsWith(".ggpht.com", StringComparison.Ordinal)
-               || host.EndsWith(".googleapis.com", StringComparison.Ordinal)
-               || host.EndsWith(".gstatic.com", StringComparison.Ordinal)
-               // Consent / accounts redirects sometimes used by YouTube embed playback.
-               || host is "accounts.google.com" or "consent.google.com";
+        if (IsYouTubeHost(host) || host is "accounts.google.com" or "consent.google.com")
+        {
+            return true;
+        }
+
+        return childFrame && IsYouTubeMediaHost(host);
     }
+
+    /// <summary>
+    /// Host only. A blocked redirect can carry a token in the query, and that must not land in the log.
+    /// </summary>
+    internal static string HostForLog(string? uriString)
+    {
+        if (string.IsNullOrWhiteSpace(uriString))
+        {
+            return "(none)";
+        }
+
+        if (Uri.TryCreate(uriString, UriKind.Absolute, out var uri))
+        {
+            if (!string.IsNullOrEmpty(uri.Host))
+            {
+                return uri.Host;
+            }
+
+            return string.IsNullOrEmpty(uri.Scheme) ? "(unparsed)" : uri.Scheme;
+        }
+
+        var scheme = uriString.IndexOf(':');
+        return scheme > 0 && scheme <= 16 ? uriString[..scheme] : "(unparsed)";
+    }
+
+    /// <summary>A lookup body counts only when the final response is still an HTTPS YouTube document.</summary>
+    internal static bool IsTrustedYouTubeDocumentUri(Uri? uri) =>
+        uri is not null
+        && uri.Scheme == Uri.UriSchemeHttps
+        && string.IsNullOrEmpty(uri.UserInfo)
+        && IsYouTubeHost(uri.Host);
+
+    private static bool IsTrustedYouTubeResponse(HttpResponseMessage response) =>
+        IsTrustedYouTubeDocumentUri(response.RequestMessage?.RequestUri);
+
+    private static bool IsYouTubeMediaHost(string host) =>
+        HasDnsSuffix(host, ".googlevideo.com")
+        || HasDnsSuffix(host, ".ytimg.com")
+        || HasDnsSuffix(host, ".ggpht.com")
+        || HasDnsSuffix(host, ".googleapis.com")
+        || HasDnsSuffix(host, ".gstatic.com");
+
+    private static bool HasDnsSuffix(string host, string suffix) =>
+        host.Length > suffix.Length && host.EndsWith(suffix, StringComparison.Ordinal);
 
     public static bool TryExtractVideoId(Uri uri, out string videoId)
     {

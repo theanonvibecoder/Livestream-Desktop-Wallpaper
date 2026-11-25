@@ -563,9 +563,9 @@ public partial class WallpaperHost : Window
 
     internal static void OnFrameNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(e.Uri))
+        if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(e.Uri, childFrame: true))
         {
-            AppLog.Warn($"Blocked WebView2 frame navigation to disallowed URI: {e.Uri}");
+            AppLog.Warn($"Blocked WebView2 frame navigation to {YouTubeUrlHelper.HostForLog(e.Uri)}.");
             e.Cancel = true;
             return;
         }
@@ -587,7 +587,7 @@ public partial class WallpaperHost : Window
 
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(e.Uri))
         {
-            AppLog.Warn($"Blocked WebView2 navigation to disallowed URI: {e.Uri}");
+            AppLog.Warn($"Blocked WebView2 navigation to {YouTubeUrlHelper.HostForLog(e.Uri)}.");
             e.Cancel = true;
         }
     }
@@ -595,7 +595,7 @@ public partial class WallpaperHost : Window
     private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        AppLog.Warn($"Blocked WebView2 new window: {e.Uri}");
+        AppLog.Warn($"Blocked WebView2 new window on {YouTubeUrlHelper.HostForLog(e.Uri)}.");
     }
 
     private void OnWebViewProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs args)
@@ -983,7 +983,7 @@ public partial class WallpaperHost : Window
 
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(url))
         {
-            AppLog.Error($"Refusing to navigate WebView2 to disallowed URL: {url}");
+            AppLog.Error($"Refusing to navigate WebView2 to {YouTubeUrlHelper.HostForLog(url)}.");
             return false;
         }
 
@@ -994,7 +994,7 @@ public partial class WallpaperHost : Window
             : url;
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(destination))
         {
-            AppLog.Error($"Refusing to navigate WebView2 to disallowed URL: {destination}");
+            AppLog.Error($"Refusing to navigate WebView2 to {YouTubeUrlHelper.HostForLog(destination)}.");
             return false;
         }
 
