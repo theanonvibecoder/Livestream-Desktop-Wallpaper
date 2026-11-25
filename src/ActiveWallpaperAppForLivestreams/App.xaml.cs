@@ -1213,9 +1213,11 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        var stored = false;
         var changed = false;
         foreach (var update in CatalogAvailability.UpdatesForChannelLookup(catalog, channelId, liveVideoId))
         {
+            stored = true;
             if (!_availabilityLog.Record(update.StreamId, update.ChannelId, update.Available, DateTimeOffset.UtcNow))
             {
                 continue;
@@ -1225,7 +1227,9 @@ public partial class App : System.Windows.Application
             _checkProgress.Write(CheckProgressLog.FormatResult(update.Name, update.Available));
         }
 
-        if (changed && !_quitting)
+        // A repeated live answer still refreshes CheckedAt. The menu drops a check older than
+        // the freshness window, so that answer has to be published even when the flag did not change.
+        if (stored && !_quitting && CatalogAvailability.ShouldRefreshMenuAfterProbe(changed))
         {
             PublishAvailabilityMenu();
         }

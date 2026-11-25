@@ -117,7 +117,7 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 - Categories → streams (`id`, `name`, `url`, optional `channelId`, optional `notes`)
 - MVP ships only **Family Friendly** content
 - Categories: **Wildlife & Habitat Restoration**, **Aquariums**, **Zoos**, and **Conservation Organizations**. Dust Ups Texas stays the default.
-- Tray and **Browse catalog…** share the same list. A background check adds a stream to **Live now** as soon as that stream is found live, marks playable streams with **●**, and sorts those to the top of each category. Live now does not wait until every stream has been checked. If the tray menu is open, the new row is applied when the menu closes. A failed check is left unmarked. Streams that were recently live are checked first. The last completed check is saved in `%AppData%\ActiveWallpaperAppForLivestreams\availability-log.json` and kept across uninstall unless you pass `-Purge`. A stream is not asked again until the check interval has passed.
+- Tray and **Browse catalog…** share the same list. A background check adds a stream to **Live now** as soon as that stream is found live, marks playable streams with **●**, and sorts those to the top of each category. The lookup for the stream that is playing does the same when its saved answer had dropped out of the menu. Live now does not wait until every stream has been checked. If the tray menu is open, the new row is applied when the menu closes. A failed check is left unmarked. Streams that were recently live are checked first. The last completed check is saved in `%AppData%\ActiveWallpaperAppForLivestreams\availability-log.json` and kept across uninstall unless you pass `-Purge`. A stream is not asked again until the check interval has passed.
 - **Pre-recorded** lists links to recent completed livestreams from those channels. explore.org is left out of that list, and a Dustups stream or category lists only Shaun Overton's Dustups Ranch channel. The timeline and the tray name use that same list, so a saved link from a channel that is left out is not treated as a pre-recorded video. The app does not download the videos. It reads one channel's Streams page at a time, about every 3 minutes, and skips that channel for 12 hours after a successful check. The tray list is updated when those links change. The links are saved in `%AppData%\ActiveWallpaperAppForLivestreams\prerecorded.json` and kept across uninstall unless you pass `-Purge`.
 - Selecting a stream persists it; custom **Set YouTube URL…** also persists
 
@@ -136,7 +136,8 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
 - **Reload**
-- **Quit** — detaches WorkerW, disposes WebView2, removes tray icon
+- **About…** — the product name, version, that this is a free Family Friendly livestream wallpaper, and where to read the Apache License 2.0 text
+- **Quit Livestream Desktop Wallpaper** — detaches WorkerW, disposes WebView2, removes tray icon
 
 ## Known limitations
 

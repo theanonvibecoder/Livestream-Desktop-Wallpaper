@@ -690,7 +690,12 @@ public sealed class TrayIconService : IDisposable
     private string BuildTooltip() =>
         FormatTooltip(_noLiveStream, _statusText, _paused, _muted);
 
-    /// <summary>NotifyIcon tips are limited to 63 characters. The idle tip is written to fit.</summary>
+    /// <summary>
+    /// .NET 8 <see cref="NotifyIcon"/> accepts 127 characters. Playback state stays ahead of the
+    /// stream name so a long name is the part that is cut.
+    /// </summary>
+    internal const int TrayTipLimit = 127;
+
     internal static string FormatTooltip(bool noLiveStream, string statusText, bool paused, bool muted)
     {
         var audio = muted ? "muted" : "sound on";
@@ -704,10 +709,10 @@ public sealed class TrayIconService : IDisposable
         {
             var play = paused ? "paused" : "playing";
             var name = string.IsNullOrWhiteSpace(statusText) ? "livestream" : statusText.Trim();
-            tip = prefix + " — " + name + " (" + play + ", " + audio + ")";
+            tip = prefix + " — " + play + ", " + audio + " — " + name;
         }
 
-        return tip.Length <= 63 ? tip : tip[..63];
+        return tip.Length <= TrayTipLimit ? tip : tip[..TrayTipLimit];
     }
 
     private ToolStripMenuItem CreateItem(string text, Action action)

@@ -24,12 +24,22 @@ public class TrayMenuTextTests
         Assert.StartsWith(AppVersion.ProductName + " " + AppVersion.Display, muted, StringComparison.Ordinal);
         Assert.Contains("no livestream, muted", muted, StringComparison.Ordinal);
         Assert.Contains("no livestream, sound on", sound, StringComparison.Ordinal);
-        Assert.True(muted.Length <= 63);
-        Assert.True(sound.Length <= 63);
+        Assert.True(muted.Length <= TrayIconService.TrayTipLimit);
+        Assert.True(sound.Length <= TrayIconService.TrayTipLimit);
 
-        var playing = TrayIconService.FormatTooltip(false, new string('A', 80), paused: false, muted: false);
-        Assert.Equal(63, playing.Length);
+        var dustups = TrayIconService.FormatTooltip(false, "Dust Ups Texas", paused: false, muted: false);
+        Assert.Contains("playing, sound on", dustups, StringComparison.Ordinal);
+        Assert.EndsWith("Dust Ups Texas", dustups, StringComparison.Ordinal);
+        Assert.True(dustups.Length <= TrayIconService.TrayTipLimit);
+
+        var playing = TrayIconService.FormatTooltip(false, new string('A', 200), paused: false, muted: false);
+        Assert.Equal(TrayIconService.TrayTipLimit, playing.Length);
+        Assert.Contains("playing, sound on", playing, StringComparison.Ordinal);
         Assert.StartsWith(AppVersion.ProductName, playing, StringComparison.Ordinal);
+
+        using var icon = new NotifyIcon();
+        icon.Text = dustups;
+        Assert.Equal(dustups, icon.Text);
     }
 
     [Theory]

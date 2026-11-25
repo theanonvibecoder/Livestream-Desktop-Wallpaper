@@ -135,6 +135,16 @@ public partial class CatalogPickerDialog : Window
     {
         if (CatalogTree.SelectedItem is not TreeViewItem item)
         {
+            // The tree can report no selected item while the None row is still marked selected.
+            if (NoneRowIsSelected())
+            {
+                SelectedStream = null;
+                SelectedNoLiveStream = true;
+                NotesText.Text = CatalogMenuLayout.NoLiveStreamToolTip;
+                OkButton.IsEnabled = true;
+                return;
+            }
+
             SelectedStream = null;
             SelectedNoLiveStream = false;
             NotesText.Text = SelectPrompt;
@@ -167,6 +177,21 @@ public partial class CatalogPickerDialog : Window
                 : SelectPrompt;
             OkButton.IsEnabled = false;
         }
+    }
+
+    private bool NoneRowIsSelected()
+    {
+        foreach (var entry in CatalogTree.Items)
+        {
+            if (entry is TreeViewItem item
+                && item.IsSelected
+                && ReferenceEquals(item.Tag, CatalogMenuLayout.NoLiveStreamTag))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool IsEmptyPlaceholder() =>
