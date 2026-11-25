@@ -3,7 +3,7 @@
   <Package
       Name="Livestream Desktop Wallpaper"
       Manufacturer="The Active Wallpaper App For Livestreams authors"
-      Version="0.0.1.9"
+      Version="0.0.1.10"
       UpgradeCode="6f2a9c4e-1b87-4d35-8e6a-0c4f7b2d91a3"
       Scope="perMachine"
       Language="1033">

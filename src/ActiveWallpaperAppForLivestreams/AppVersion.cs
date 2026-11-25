@@ -5,7 +5,7 @@ public static class AppVersion
 {
     public const string ProductName = "Livestream Desktop Wallpaper";
 
-    public const string Display = "v0.0.1.9";
+    public const string Display = "v0.0.1.10";
 
     public const string Summary = "Family Friendly livestream wallpaper.";
 

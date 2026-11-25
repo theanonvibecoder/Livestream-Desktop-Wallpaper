@@ -50,7 +50,7 @@ public class WindowsUninstallTests
     {
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
-        Assert.Equal("v0.0.1.9", AppVersion.Display);
+        Assert.Equal("v0.0.1.10", AppVersion.Display);
         Assert.Contains("Family Friendly", AppVersion.Summary, StringComparison.Ordinal);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
