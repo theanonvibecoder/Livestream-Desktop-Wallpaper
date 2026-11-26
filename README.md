@@ -1,6 +1,6 @@
 # Livestream Desktop Wallpaper
 
-**Version:** `v0.3.0.3` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.3.0.4` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -58,10 +58,10 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.3-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.4-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.3-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.3-sideload.msix` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.4-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.4-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -78,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.3-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.4-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
@@ -96,8 +96,8 @@ Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `Activ
 The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line:
 
 ```powershell
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.3-win-x64.msi REMOVE=StartAtLogon
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.3-win-x64.msi NOFIRSTAVAILABLE=1
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.4-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.4-win-x64.msi NOFIRSTAVAILABLE=1
 ```
 
 Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.
@@ -156,6 +156,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **WebView and lookups:** the main page is HTTPS only: the local player page, YouTube, or the Google account and consent hosts YouTube uses. Video and image hosts load only inside a frame. Cleartext pages, other sites, downloads, and permission prompts are blocked. A catalog lookup that is redirected off YouTube is ignored. The log records the host, not the full address.
 - **Channel `/live` URLs:** when a UC channel id is known, the app looks up the current broadcast and plays that video. A finished lookup with nothing on air shows `Livestream "Name" is unavailable.` A smaller line under it is omitted when another livestream is already known live and auto-switch will not change the stream you picked. While auto-switch is still waiting and one is already marked live, that line names it, such as `Switching to "Wolf"`. `Checking other livestreams.` appears only while a catalog check is running and no other livestream is marked live yet. `The first livestream found will play.` is added only when that wait will switch after the check. The same lookup marks every catalog row for that channel offline, including a pinned watch URL. **Hide unavailable message** leaves that desktop black instead, and an embed error does not invent the sentence. A failed lookup keeps the previous broadcast instead of treating the channel as offline. A lookup that finds a broadcast marks the channel live rows, and marks a pinned watch URL live only when that video is the one on air. The background catalog check asks one stream at a time, with a short pause after each. Streams that were live on the last saved check go first, in a random order, and the other due streams follow in a random order. It does not repeat a completed check until 15 minutes have passed. **Livestream Checks Progress Log…** shows that progress, how many streams this sweep will check, about how long those pauses will take, the check frequency, and, when the catalog names one time zone, a short zone name and the local daytime window.
 - **Pre-recorded links:** a channel that stays live around the clock may have few saved recordings on its Streams page. Choosing a recording plays that video and does not follow the channel's next live broadcast.
+- **Fullscreen apps:** about once a second the app looks at the foreground window. Two samples in a row must agree. An exclusive Direct3D fullscreen app, a borderless window that covers its whole monitor, or a presentation that covers the monitor suspends the WebView2 player. That is the same suspend used when the screen locks: the renderer stops, which drops the livestream's CPU and GPU use, and the tray app stays running. Coming back to the desktop for two samples resumes the stream and keeps whatever pause setting you had. A normal maximized window does not do this while the taskbar is showing, because that window stops at the work area. If the taskbar hides itself, a maximized window with a title bar still does not suspend. Fullscreen video and a browser in F11 do suspend, because they cover the monitor the same way a borderless game does. Game Mode is not checked; Windows does not offer a stable way to ask whether the foreground process is a game. A catalog check can still run in the background. It does not keep the player decoding.
 - **Pause/resume and recording transport:** not guaranteed across all YouTube page variants. The transport window can pause and move through a saved recording; a livestream has no timeline.
 - **Multi-monitor:** one player covers the screens you check. Monitors with different scaling share that one window's scale. A screen you do not check is not covered.
 - **Performance:** full-screen WebView2 uses GPU/CPU; session lock attempts WebView2 suspend; quit or pause when idle.

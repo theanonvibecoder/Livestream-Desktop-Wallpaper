@@ -77,6 +77,11 @@ public partial class App : System.Windows.Application
     private string? _unavailableFollowUpShown;
     private int _unavailableFollowUpBusy;
     private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
+    private System.Windows.Threading.DispatcherTimer? _foregroundDemandTimer;
+    private int _demandStreak;
+    private bool _demandHold;
+    private bool _sessionLocked;
+    private bool _playbackHeld;
     private int _recordedBusy;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -299,6 +304,7 @@ public partial class App : System.Windows.Application
             StartLiveFollowTimer();
             StartCatalogAvailabilityTimer();
             StartRecordedBroadcastTimer();
+            StartForegroundDemandTimer();
             _host?.YieldFocusToDesktop();
             RefreshTrayStatus();
 
@@ -406,35 +412,107 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            await _navLock.WaitAsync();
-            try
+            if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect)
             {
-                if (_quitting || _host is null)
-                {
-                    return;
-                }
+                _sessionLocked = true;
+                AppLog.Info($"Session {e.Reason}: suspending WebView2.");
+            }
+            else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect)
+            {
+                _sessionLocked = false;
+                AppLog.Info($"Session {e.Reason}: resuming WebView2 unless a fullscreen app is in front.");
+            }
+            else
+            {
+                return;
+            }
 
-                if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect)
-                {
-                    AppLog.Info($"Session {e.Reason}: suspending WebView2.");
-                    await _host.TrySuspendAsync();
-                }
-                else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect)
-                {
-                    AppLog.Info($"Session {e.Reason}: resuming WebView2.");
-                    await _host.ResumeAsync();
-                    _desktop?.EnsureAttached("session-unlock");
-                }
-            }
-            catch (Exception ex)
-            {
-                AppLog.Error("SessionSwitch handler failed.", ex);
-            }
-            finally
-            {
-                _navLock.Release();
-            }
+            await SyncPlaybackHoldAsync("session");
         });
+    }
+
+    private void StartForegroundDemandTimer()
+    {
+        if (_foregroundDemandTimer is not null)
+        {
+            return;
+        }
+
+        _foregroundDemandTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = ForegroundDemand.PollInterval
+        };
+        _foregroundDemandTimer.Tick += (_, _) => OnForegroundDemandTick();
+        _foregroundDemandTimer.Start();
+    }
+
+    private void OnForegroundDemandTick()
+    {
+        if (_quitting || _host is null || _foregroundDemandTimer is null)
+        {
+            return;
+        }
+
+        var demanding = ForegroundDemand.IsHighDemand(ForegroundDemand.Sample());
+        _demandStreak = ForegroundDemand.NextStreak(_demandStreak, demanding);
+        var hold = ForegroundDemand.HoldAfterSample(_demandHold, _demandStreak);
+        if (hold == _demandHold)
+        {
+            return;
+        }
+
+        _demandHold = hold;
+        AppLog.Info(hold
+            ? "Fullscreen app in front; suspending the livestream."
+            : "Fullscreen app left; resuming the livestream.");
+        _ = SyncPlaybackHoldAsync(hold ? "fullscreen" : "desktop");
+    }
+
+    /// <summary>
+    /// Suspends the player while the session is locked or a fullscreen app is in front, and resumes only when both are clear.
+    /// The tray app keeps running. The user's pause setting is left as it was.
+    /// </summary>
+    private async Task SyncPlaybackHoldAsync(string reason)
+    {
+        if (_quitting || _host is null)
+        {
+            return;
+        }
+
+        await _navLock.WaitAsync();
+        try
+        {
+            if (_quitting || _host is null)
+            {
+                return;
+            }
+
+            var hold = _sessionLocked || _demandHold;
+            if (hold == _playbackHeld)
+            {
+                return;
+            }
+
+            if (hold)
+            {
+                await _host.TrySuspendAsync();
+            }
+            else
+            {
+                await _host.ResumeAsync();
+                _desktop?.EnsureAttached(reason);
+            }
+
+            _playbackHeld = hold;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Playback hold failed.", ex);
+        }
+        finally
+        {
+            _navLock.Release();
+        }
     }
 
     private async Task ShowFindingPageAsync()
@@ -2548,6 +2626,8 @@ public partial class App : System.Windows.Application
         _catalogAvailabilityTimer = null;
         _recordedBroadcastTimer?.Stop();
         _recordedBroadcastTimer = null;
+        _foregroundDemandTimer?.Stop();
+        _foregroundDemandTimer = null;
         try
         {
             _catalogProbeCts?.Cancel();
@@ -2659,6 +2739,8 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _quitting = true;
+        _foregroundDemandTimer?.Stop();
+        _foregroundDemandTimer = null;
         try
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
