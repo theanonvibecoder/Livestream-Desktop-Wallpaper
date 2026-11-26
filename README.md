@@ -4,7 +4,7 @@
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
-**Livestream Desktop Wallpaper** plays a Family Friendly YouTube livestream **behind** your icons, controlled from the system tray. It is free. The project folder and executable stay `ActiveWallpaperAppForLivestreams`. **About…** on the tray menu shows the name, version, and Apache License 2.0 pointer.
+**Livestream Desktop Wallpaper** plays a Family Friendly YouTube livestream **behind** your icons, controlled from the system tray. It is free. The project folder and executable stay `ActiveWallpaperAppForLivestreams`. **About…** on the tray menu shows the name, version, that it is free, and a brief Apache License 2.0 pointer.
 
 **Stack:** .NET 8 · WPF · WebView2 · NotifyIcon tray · WorkerW / Progman HWND layering
 
@@ -147,7 +147,7 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation. The caption is the action, with no checkmark.
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
 - **Reload**
-- **About…** — the product name, version, that this is a free Family Friendly livestream wallpaper, where to read the Apache License 2.0 text, and a short privacy sentence: playback and live checks contact YouTube, Donate opens the browser, settings and logs stay on this PC, and the app does not send its own telemetry. A public privacy-policy URL for a Microsoft Store listing is not in the repo yet.
+- **About…** — the product name, version, that the app is free, and a brief Apache License 2.0 pointer.
 - **Quit Livestream Desktop Wallpaper** — detaches WorkerW, waits briefly for an in-flight suspend or player command, disposes WebView2, and removes the tray icon. If that player work does not finish, quit continues.
 
 ## Known limitations
@@ -171,7 +171,7 @@ The app targets **.NET 8** (`net8.0-windows`) and the pinned **WebView2 SDK** `1
 
 Playback and the catalog live check contact YouTube. **Donate** or a project **About** page opens that https page in the system browser. A build that defines `STORE_BUILD` leaves both out. Settings, the availability log, pre-recorded links, and `app.log` stay under `%AppData%\ActiveWallpaperAppForLivestreams`. The app does not send its own telemetry.
 
-**About…** states that. A Microsoft Store listing needs a public privacy policy URL. This repo does not have one. Add the URL when a page is published; do not invent one.
+A Microsoft Store listing needs a public privacy policy URL. This repo does not have one. Add the URL when a page is published; do not invent one.
 
 ## Project layout
 

@@ -51,13 +51,12 @@ public class WindowsUninstallTests
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
         Assert.Equal("v0.3.0.1", AppVersion.Display);
-        Assert.Contains("Family Friendly", AppVersion.Summary, StringComparison.Ordinal);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("LICENSE", AppVersion.LicenseLine, StringComparison.Ordinal);
-        Assert.Contains("YouTube", AppVersion.PrivacyLine, StringComparison.Ordinal);
-        Assert.Contains("does not send its own telemetry", AppVersion.PrivacyLine, StringComparison.Ordinal);
-        Assert.DoesNotContain("http", AppVersion.PrivacyLine, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Donat", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Donat", AppVersion.LicenseLine, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("http", AppVersion.LicenseLine, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
