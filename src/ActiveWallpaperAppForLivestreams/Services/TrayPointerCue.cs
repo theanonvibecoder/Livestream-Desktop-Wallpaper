@@ -102,7 +102,7 @@ internal static class TrayPointerCue
     internal const double ArrowSizeDip = 26;
 
     /// <summary>Stroke width of the shaft and head. A line, not a filled triangle.</summary>
-    internal const double ArrowStrokeDip = 2.5;
+    internal const double ArrowStrokeDip = 3.25;
 
     /// <summary>Gap between the arrow's box and the notification's inner corner.</summary>
     internal const double ArrowCornerInsetDip = 1;
@@ -115,10 +115,16 @@ internal static class TrayPointerCue
 
     internal const string SouthwestArrowGlyph = "\u2199";
 
-    /// <summary>Tail, tip, and the two barbs of the southeast arrow, in a <see cref="ArrowSizeDip"/> box.</summary>
-    internal static readonly System.Windows.Point ArrowTail = new(3.5, 3.5);
+    /// <summary>Tail, curve controls, tip, and the two barbs of the southeast arrow, in a <see cref="ArrowSizeDip"/> box.</summary>
+    internal static readonly System.Windows.Point ArrowTail = new(4, 6.5);
 
     internal static readonly System.Windows.Point ArrowTip = new(ArrowSizeDip - (ArrowStrokeDip / 2), ArrowSizeDip - (ArrowStrokeDip / 2));
+
+    /// <summary>Pulls the shaft off the diagonal as it leaves the tail. The tray is only roughly that way.</summary>
+    internal static readonly System.Windows.Point ArrowCurveOut = new(16.5, 5);
+
+    /// <summary>Brings the shaft back onto the diagonal so the head still points at the corner.</summary>
+    internal static readonly System.Windows.Point ArrowCurveIn = new(ArrowTip.X - 7, ArrowTip.Y - 7);
 
     internal static readonly System.Windows.Point ArrowHeadAcross = new(ArrowTip.X - 9.5, ArrowTip.Y);
 
@@ -145,7 +151,8 @@ internal static class TrayPointerCue
     };
 
     /// <summary>
-    /// Open stroke of a southeast arrow: a shaft and two barbs. Nothing is filled, so it stays a line at any scale.
+    /// Open stroke of a southeast arrow: a curved shaft and two barbs. The bow is soft because the
+    /// tray only sits roughly beyond the corner. Nothing is filled, so it stays a line at any scale.
     /// </summary>
     internal static System.Windows.Media.StreamGeometry CreateSoutheastArrow()
     {
@@ -153,7 +160,7 @@ internal static class TrayPointerCue
         using (var context = geometry.Open())
         {
             context.BeginFigure(ArrowTail, isFilled: false, isClosed: false);
-            context.LineTo(ArrowTip, isStroked: true, isSmoothJoin: true);
+            context.BezierTo(ArrowCurveOut, ArrowCurveIn, ArrowTip, isStroked: true, isSmoothJoin: true);
             context.BeginFigure(ArrowHeadAcross, isFilled: false, isClosed: false);
             context.LineTo(ArrowTip, isStroked: true, isSmoothJoin: true);
             context.LineTo(ArrowHeadBack, isStroked: true, isSmoothJoin: true);

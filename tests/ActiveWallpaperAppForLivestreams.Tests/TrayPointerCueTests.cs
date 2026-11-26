@@ -99,9 +99,10 @@ public class TrayPointerCueTests
         Assert.True(TrayPointerCue.ArrowTip.Y > TrayPointerCue.ArrowTail.Y);
         Assert.Equal(TrayPointerCue.ArrowTip.X, Math.Max(TrayPointerCue.ArrowHeadAcross.X, TrayPointerCue.ArrowHeadBack.X));
         Assert.Equal(TrayPointerCue.ArrowTip.Y, Math.Max(TrayPointerCue.ArrowHeadAcross.Y, TrayPointerCue.ArrowHeadBack.Y));
-        Assert.InRange(TrayPointerCue.ArrowStrokeDip, 2, 3);
+        Assert.InRange(TrayPointerCue.ArrowStrokeDip, 3, 4);
         Assert.InRange(TrayPointerCue.ArrowCornerInsetDip, 0, 4);
         Assert.True(TrayPointerCue.ArrowSizeDip - TrayPointerCue.ArrowTip.X <= TrayPointerCue.ArrowStrokeDip);
+        Assert.True(DistanceFromLine(TrayPointerCue.ArrowCurveOut, TrayPointerCue.ArrowTail, TrayPointerCue.ArrowTip) > 3);
 
         var geometry = TrayPointerCue.CreateSoutheastArrow();
         Assert.True(geometry.Bounds.Right - geometry.Bounds.Left > 12);
@@ -109,6 +110,14 @@ public class TrayPointerCueTests
         Assert.Equal(TrayPointerCue.ArrowTip.X, geometry.Bounds.Right, 3);
         Assert.Equal(TrayPointerCue.ArrowTip.Y, geometry.Bounds.Bottom, 3);
         Assert.DoesNotContain("\u25BC", TrayPointerCue.SoutheastArrowGlyph);
+    }
+
+    private static double DistanceFromLine(Point point, Point start, Point end)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var length = Math.Sqrt((dx * dx) + (dy * dy));
+        return Math.Abs(((point.X - start.X) * dy) - ((point.Y - start.Y) * dx)) / length;
     }
 
     [Fact]
