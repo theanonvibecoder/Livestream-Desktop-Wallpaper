@@ -90,6 +90,22 @@ public class TrayMenuTextTests
         Assert.Equal(tip, item.ToolTipText);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RecordingTransportItem_IsOnlyAvailableForARecording(bool available)
+    {
+        using var item = new ToolStripMenuItem(RecordingTransport.WindowTitle + "…")
+        {
+            Visible = !available,
+            Enabled = !available
+        };
+        TrayIconService.ApplyRecordingTransportMenu(item, available);
+        Assert.Equal(available, item.Available);
+        Assert.Equal(available, item.Enabled);
+        Assert.Equal(RecordingTransport.WindowTitle + "…", item.Text);
+    }
+
     [Fact]
     public void LeftClick_OpensTheSameMenuAsRightClick()
     {

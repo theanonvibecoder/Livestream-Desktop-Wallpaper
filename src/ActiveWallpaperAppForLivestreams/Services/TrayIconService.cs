@@ -22,6 +22,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _catalogRoot;
     private readonly ToolStripMenuItem _firstAvailableItem;
     private readonly ToolStripMenuItem _autoFirstAvailableItem;
+    private readonly ToolStripMenuItem _transportItem;
     private readonly SynchronizationContext? _ui;
     private Icon? _ownedIcon;
     private int _iconSlot;
@@ -203,7 +204,9 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_autoFirstAvailableItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem(CheckProgressLog.WindowTitle + "…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
-        _menu.Items.Add(CreateItem(RecordingTransport.WindowTitle + "…", () => TransportRequested?.Invoke(this, EventArgs.Empty)));
+        _transportItem = CreateItem(RecordingTransport.WindowTitle + "…", () => TransportRequested?.Invoke(this, EventArgs.Empty));
+        ApplyRecordingTransportMenu(_transportItem, available: false);
+        _menu.Items.Add(_transportItem);
         _menu.Items.Add(_noticeItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_screensRoot);
@@ -717,6 +720,29 @@ public sealed class TrayIconService : IDisposable
 
     private void ApplyUnavailableNoticeLabel() =>
         ApplyUnavailableNoticeMenu(_noticeItem, _showUnavailableNotice);
+
+    public void UpdateRecordingTransport(bool available)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        ApplyRecordingTransportMenu(_transportItem, available);
+    }
+
+    /// <summary>
+    /// Shown and enabled only while a pre-recorded video is the current choice.
+    /// A livestream, None, or a custom URL that is not a saved recording hides it.
+    /// </summary>
+    internal static void ApplyRecordingTransportMenu(ToolStripMenuItem item, bool available)
+    {
+        item.Visible = available;
+        item.Enabled = available;
+        item.ToolTipText = available
+            ? "Pause, jump, and move through this pre-recorded video."
+            : null;
+    }
 
     public void UpdateAutoFirstAvailable(bool enabled)
     {

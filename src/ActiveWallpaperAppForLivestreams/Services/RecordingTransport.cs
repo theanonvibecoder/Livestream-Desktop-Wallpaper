@@ -77,6 +77,13 @@ public static class RecordingTransport
     public static bool OffersTimeline(string? selectedStreamId, bool knownRecording) =>
         string.IsNullOrWhiteSpace(selectedStreamId) && knownRecording;
 
+    /// <summary>
+    /// The tray item is only for a saved recording. A catalog livestream, None, and a custom URL
+    /// that is not one of those recordings leave it hidden.
+    /// </summary>
+    public static bool ShowTransportMenu(bool noLiveStream, string? selectedStreamId, bool knownRecording) =>
+        !noLiveStream && OffersTimeline(selectedStreamId, knownRecording);
+
     public static bool HasFiniteDuration(double? duration) =>
         duration is > 0
         && double.IsFinite(duration.Value)

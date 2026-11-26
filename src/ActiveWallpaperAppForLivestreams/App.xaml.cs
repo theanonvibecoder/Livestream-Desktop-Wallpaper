@@ -2000,7 +2000,7 @@ public partial class App : System.Windows.Application
 
     private void ShowTransportWindow()
     {
-        if (_quitting)
+        if (_quitting || !RecordingTransportMenuAvailable())
         {
             return;
         }
@@ -2122,7 +2122,11 @@ public partial class App : System.Windows.Application
 
     private bool IsRecordingPlayback() =>
         !_showingUnavailableDesktop
-        && RecordingTransport.OffersTimeline(
+        && RecordingTransportMenuAvailable();
+
+    private bool RecordingTransportMenuAvailable() =>
+        RecordingTransport.ShowTransportMenu(
+            _settings.NoLiveStream,
             _settings.SelectedStreamId,
             FindPlayingRecordingTitle() is not null);
 
@@ -2152,6 +2156,12 @@ public partial class App : System.Windows.Application
         _tray?.UpdateAutoFirstAvailable(_settings.AutoSwitchToFirstAvailable);
         var playing = PlayingCatalogStream();
         _tray?.UpdateDonation(DonationLinks.MenuText(playing, _settings.NoLiveStream), playing?.DonationUrl);
+        var transport = RecordingTransportMenuAvailable();
+        _tray?.UpdateRecordingTransport(transport);
+        if (!transport && _transportWindow is { IsVisible: true })
+        {
+            _transportWindow.Close();
+        }
     }
 
     private CatalogStream? PlayingCatalogStream()

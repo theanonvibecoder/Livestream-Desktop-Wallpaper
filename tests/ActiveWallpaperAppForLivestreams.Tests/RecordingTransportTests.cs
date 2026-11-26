@@ -41,6 +41,24 @@ public class RecordingTransportTests
         Assert.Equal(expected, RecordingTransport.OffersTimeline(selectedStreamId, knownRecording));
     }
 
+    [Theory]
+    [InlineData(false, null, true, true)]
+    [InlineData(false, "  ", true, true)]
+    [InlineData(false, "dustups-texas", true, false)]
+    [InlineData(false, null, false, false)]
+    [InlineData(true, null, true, false)]
+    [InlineData(true, "dustups-texas", false, false)]
+    public void ShowTransportMenu_OnlyForAPlayingRecording(
+        bool noLiveStream,
+        string? selectedStreamId,
+        bool knownRecording,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            RecordingTransport.ShowTransportMenu(noLiveStream, selectedStreamId, knownRecording));
+    }
+
     [Fact]
     public void Create_DisablesTheTimelineUntilARecordingHasADuration()
     {
