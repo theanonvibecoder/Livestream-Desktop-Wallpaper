@@ -7,9 +7,9 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using ActiveWallpaperAppForLivestreams.Services;
+using ArrowPath = System.Windows.Shapes.Path;
 using Button = System.Windows.Controls.Button;
 using FontFamily = System.Windows.Media.FontFamily;
-using Grid = System.Windows.Controls.Grid;
 
 namespace ActiveWallpaperAppForLivestreams;
 
@@ -22,9 +22,10 @@ internal sealed class TrayPointerWindow : Window
     private const int WsExNoActivate = 0x08000000;
     private const int WsExToolWindow = 0x00000080;
 
-    private readonly TextBlock _arrow;
+    private readonly ArrowPath _arrow;
     private readonly StackPanel _words;
     private readonly Grid _row;
+    private readonly Border _frame;
     private readonly DispatcherTimer _timer;
     private TrayPointerCue.TaskbarEdge _edge = TrayPointerCue.TaskbarEdge.Bottom;
     private bool _closed;
@@ -39,6 +40,8 @@ internal sealed class TrayPointerWindow : Window
         ShowActivated = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
         Title = AppVersion.ProductName;
         FontFamily = new FontFamily("Segoe UI");
 
@@ -49,11 +52,22 @@ internal sealed class TrayPointerWindow : Window
         Background = new SolidColorBrush(palette.Background);
         Foreground = new SolidColorBrush(palette.Foreground);
 
-        _arrow = new TextBlock
+        var accent = new SolidColorBrush(palette.Accent);
+        accent.Freeze();
+        _arrow = new ArrowPath
         {
-            FontSize = 28,
-            Foreground = new SolidColorBrush(palette.Accent),
-            VerticalAlignment = System.Windows.VerticalAlignment.Center,
+            Data = TrayPointerCue.CreateSoutheastArrow(),
+            Stroke = accent,
+            StrokeThickness = TrayPointerCue.ArrowStrokeDip,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            Stretch = Stretch.None,
+            SnapsToDevicePixels = true,
+            UseLayoutRounding = true,
+            IsHitTestVisible = false,
+            Width = TrayPointerCue.ArrowSizeDip,
+            Height = TrayPointerCue.ArrowSizeDip,
             RenderTransformOrigin = new System.Windows.Point(0.5, 0.5)
         };
 
@@ -86,19 +100,19 @@ internal sealed class TrayPointerWindow : Window
         _words.Children.Add(dismiss);
 
         _row = new Grid();
-        _row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition());
-        _row.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition());
         _row.Children.Add(_words);
         _row.Children.Add(_arrow);
-        ApplyArrow(TrayPointerCue.TaskbarEdge.Bottom);
 
-        Content = new Border
+        _frame = new Border
         {
-            BorderBrush = new SolidColorBrush(palette.Accent),
+            BorderBrush = accent,
             BorderThickness = new Thickness(2),
-            Padding = new Thickness(12, 8, 12, 8),
-            Child = _row
+            Child = _row,
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true
         };
+        ApplyArrow(TrayPointerCue.TaskbarEdge.Bottom);
+        Content = _frame;
         System.Windows.Automation.AutomationProperties.SetName(
             this,
             AppVersion.ProductName + " is running in the system tray.");
@@ -159,27 +173,28 @@ internal sealed class TrayPointerWindow : Window
     {
         _edge = edge;
         var hint = TrayPointerCue.ArrowFor(edge);
-        _arrow.Text = hint.Glyph;
         _arrow.LayoutTransform = new RotateTransform(hint.AngleDegrees);
         _arrow.RenderTransform = new TranslateTransform();
+        var inset = TrayPointerCue.ArrowCornerInsetDip;
+        var clear = TrayPointerCue.ArrowSizeDip - 4;
         if (hint.OnRight)
         {
-            _row.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
-            _row.ColumnDefinitions[1].Width = GridLength.Auto;
-            Grid.SetColumn(_words, 0);
-            Grid.SetColumn(_arrow, 1);
-            _arrow.Margin = new Thickness(12, 0, 0, 0);
             _arrow.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+            _words.Margin = new Thickness(0, 0, clear, 0);
+            _frame.Padding = hint.AlongBottom
+                ? new Thickness(12, 8, inset, inset)
+                : new Thickness(12, inset, inset, 8);
         }
         else
         {
-            _row.ColumnDefinitions[0].Width = GridLength.Auto;
-            _row.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-            Grid.SetColumn(_arrow, 0);
-            Grid.SetColumn(_words, 1);
-            _arrow.Margin = new Thickness(0, 0, 12, 0);
             _arrow.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+            _words.Margin = new Thickness(clear, 0, 0, 0);
+            _frame.Padding = new Thickness(inset, 8, 12, inset);
         }
+
+        _arrow.VerticalAlignment = hint.AlongBottom
+            ? System.Windows.VerticalAlignment.Bottom
+            : System.Windows.VerticalAlignment.Top;
     }
 
     private void StartNudge()

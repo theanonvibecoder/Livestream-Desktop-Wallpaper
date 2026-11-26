@@ -30,9 +30,10 @@ public class TrayPointerCueTests
         Assert.Equal(1920 - cue.Width - TrayPointerCue.MarginDip - TrayPointerCue.ToastClearanceDip, bottom.Left);
         Assert.Equal(1040 - cue.Height - TrayPointerCue.MarginDip, bottom.Top);
         var bottomArrow = TrayPointerCue.ArrowFor(bottom.Edge);
-        Assert.Equal("\u25BC", bottomArrow.Glyph);
-        Assert.Equal(-TrayPointerCue.ArrowAngleDegrees, bottomArrow.AngleDegrees);
+        Assert.Equal(TrayPointerCue.SoutheastArrowGlyph, bottomArrow.Glyph);
+        Assert.Equal(0, bottomArrow.AngleDegrees);
         Assert.True(bottomArrow.OnRight);
+        Assert.True(bottomArrow.AlongBottom);
         Assert.True(bottomArrow.NudgeX > 0 && bottomArrow.NudgeY > 0);
         Assert.True(bottom.Left + cue.Width <= 1920 - TrayPointerCue.MarginDip - 396);
 
@@ -46,9 +47,10 @@ public class TrayPointerCueTests
         Assert.Equal(bottom.Left, top.Left);
         Assert.Equal(40 + TrayPointerCue.MarginDip, top.Top);
         var topArrow = TrayPointerCue.ArrowFor(top.Edge);
-        Assert.Equal("\u25B2", topArrow.Glyph);
-        Assert.Equal(TrayPointerCue.ArrowAngleDegrees, topArrow.AngleDegrees);
+        Assert.Equal(TrayPointerCue.NortheastArrowGlyph, topArrow.Glyph);
+        Assert.Equal(-90, topArrow.AngleDegrees);
         Assert.True(topArrow.OnRight);
+        Assert.False(topArrow.AlongBottom);
         Assert.True(topArrow.NudgeX > 0 && topArrow.NudgeY < 0);
 
         var left = TrayPointerCue.Place(
@@ -60,9 +62,10 @@ public class TrayPointerCueTests
         Assert.Equal(TrayPointerCue.TaskbarEdge.Left, left.Edge);
         Assert.Equal(48 + TrayPointerCue.MarginDip, left.Left);
         var leftArrow = TrayPointerCue.ArrowFor(left.Edge);
-        Assert.Equal("\u25C0", leftArrow.Glyph);
-        Assert.Equal(-TrayPointerCue.ArrowAngleDegrees, leftArrow.AngleDegrees);
+        Assert.Equal(TrayPointerCue.SouthwestArrowGlyph, leftArrow.Glyph);
+        Assert.Equal(90, leftArrow.AngleDegrees);
         Assert.False(leftArrow.OnRight);
+        Assert.True(leftArrow.AlongBottom);
         Assert.True(leftArrow.NudgeX < 0 && leftArrow.NudgeY > 0);
 
         var right = TrayPointerCue.Place(
@@ -74,9 +77,10 @@ public class TrayPointerCueTests
         Assert.Equal(TrayPointerCue.TaskbarEdge.Right, right.Edge);
         Assert.Equal(1872 - cue.Width - TrayPointerCue.MarginDip - TrayPointerCue.ToastClearanceDip, right.Left);
         var rightArrow = TrayPointerCue.ArrowFor(right.Edge);
-        Assert.Equal("\u25B6", rightArrow.Glyph);
-        Assert.Equal(TrayPointerCue.ArrowAngleDegrees, rightArrow.AngleDegrees);
+        Assert.Equal(TrayPointerCue.SoutheastArrowGlyph, rightArrow.Glyph);
+        Assert.Equal(0, rightArrow.AngleDegrees);
         Assert.True(rightArrow.OnRight);
+        Assert.True(rightArrow.AlongBottom);
         Assert.True(rightArrow.NudgeX > 0 && rightArrow.NudgeY > 0);
 
         var narrow = TrayPointerCue.Place(
@@ -86,6 +90,25 @@ public class TrayPointerCueTests
             cue.Height,
             TrayPointerCue.MarginDip);
         Assert.Equal(TrayPointerCue.MarginDip, narrow.Left);
+    }
+
+    [Fact]
+    public void SoutheastArrow_IsAnOpenStrokeIntoTheLowerRightCorner()
+    {
+        Assert.True(TrayPointerCue.ArrowTip.X > TrayPointerCue.ArrowTail.X);
+        Assert.True(TrayPointerCue.ArrowTip.Y > TrayPointerCue.ArrowTail.Y);
+        Assert.Equal(TrayPointerCue.ArrowTip.X, Math.Max(TrayPointerCue.ArrowHeadAcross.X, TrayPointerCue.ArrowHeadBack.X));
+        Assert.Equal(TrayPointerCue.ArrowTip.Y, Math.Max(TrayPointerCue.ArrowHeadAcross.Y, TrayPointerCue.ArrowHeadBack.Y));
+        Assert.InRange(TrayPointerCue.ArrowStrokeDip, 2, 3);
+        Assert.InRange(TrayPointerCue.ArrowCornerInsetDip, 0, 4);
+        Assert.True(TrayPointerCue.ArrowSizeDip - TrayPointerCue.ArrowTip.X <= TrayPointerCue.ArrowStrokeDip);
+
+        var geometry = TrayPointerCue.CreateSoutheastArrow();
+        Assert.True(geometry.Bounds.Right - geometry.Bounds.Left > 12);
+        Assert.True(geometry.Bounds.Bottom - geometry.Bounds.Top > 12);
+        Assert.Equal(TrayPointerCue.ArrowTip.X, geometry.Bounds.Right, 3);
+        Assert.Equal(TrayPointerCue.ArrowTip.Y, geometry.Bounds.Bottom, 3);
+        Assert.DoesNotContain("\u25BC", TrayPointerCue.SoutheastArrowGlyph);
     }
 
     [Fact]

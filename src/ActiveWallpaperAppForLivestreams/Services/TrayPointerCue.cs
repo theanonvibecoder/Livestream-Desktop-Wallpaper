@@ -63,7 +63,7 @@ internal static class TrayPointerCue
     /// <summary>
     /// Puts the cue beside the notification area, just left of the corner a toast occupies.
     /// A bottom or top taskbar keeps the tray at the right; a side taskbar keeps it at the bottom.
-    /// The arrow sits on the side toward that corner and angles toward it.
+    /// A drawn arrow sits in the cue corner nearest the tray and points toward it.
     /// </summary>
     internal static Anchor Place(Rect bounds, Rect working, double width, double height, double margin)
     {
@@ -98,24 +98,70 @@ internal static class TrayPointerCue
         return new Rect(pixels.X / scale, pixels.Y / scale, pixels.Width / scale, pixels.Height / scale);
     }
 
-    /// <summary>How far the arrow turns off its straight edge so it aims at the tray corner.</summary>
-    internal const double ArrowAngleDegrees = 45;
+    /// <summary>Drawn size of the arrow. The tip reaches the far corner of this box.</summary>
+    internal const double ArrowSizeDip = 26;
+
+    /// <summary>Stroke width of the shaft and head. A line, not a filled triangle.</summary>
+    internal const double ArrowStrokeDip = 2.5;
+
+    /// <summary>Gap between the arrow's box and the notification's inner corner.</summary>
+    internal const double ArrowCornerInsetDip = 1;
 
     internal const double ArrowNudgeDip = 6;
 
+    internal const string SoutheastArrowGlyph = "\u2198";
+
+    internal const string NortheastArrowGlyph = "\u2197";
+
+    internal const string SouthwestArrowGlyph = "\u2199";
+
+    /// <summary>Tail, tip, and the two barbs of the southeast arrow, in a <see cref="ArrowSizeDip"/> box.</summary>
+    internal static readonly System.Windows.Point ArrowTail = new(3.5, 3.5);
+
+    internal static readonly System.Windows.Point ArrowTip = new(ArrowSizeDip - (ArrowStrokeDip / 2), ArrowSizeDip - (ArrowStrokeDip / 2));
+
+    internal static readonly System.Windows.Point ArrowHeadAcross = new(ArrowTip.X - 9.5, ArrowTip.Y);
+
+    internal static readonly System.Windows.Point ArrowHeadBack = new(ArrowTip.X, ArrowTip.Y - 9.5);
+
     /// <summary>
-    /// Glyph, clockwise rotation, whether it sits to the right of the message, and the nudge toward the tray.
-    /// The cue is left of a corner toast, so a bottom-taskbar triangle points down-right instead of straight down.
+    /// Which emoji arrow, the clockwise turn from the drawn southeast arrow, which corner of the cue holds it,
+    /// and the nudge toward the tray. The drawn figure is already ↘, so the usual bottom taskbar uses no extra turn.
     /// </summary>
-    internal readonly record struct ArrowHint(string Glyph, double AngleDegrees, bool OnRight, double NudgeX, double NudgeY);
+    internal readonly record struct ArrowHint(
+        string Glyph,
+        double AngleDegrees,
+        bool OnRight,
+        bool AlongBottom,
+        double NudgeX,
+        double NudgeY);
 
     internal static ArrowHint ArrowFor(TaskbarEdge edge) => edge switch
     {
-        TaskbarEdge.Top => new("\u25B2", ArrowAngleDegrees, true, ArrowNudgeDip, -ArrowNudgeDip),
-        TaskbarEdge.Left => new("\u25C0", -ArrowAngleDegrees, false, -ArrowNudgeDip, ArrowNudgeDip),
-        TaskbarEdge.Right => new("\u25B6", ArrowAngleDegrees, true, ArrowNudgeDip, ArrowNudgeDip),
-        _ => new("\u25BC", -ArrowAngleDegrees, true, ArrowNudgeDip, ArrowNudgeDip)
+        TaskbarEdge.Top => new(NortheastArrowGlyph, -90, true, false, ArrowNudgeDip, -ArrowNudgeDip),
+        TaskbarEdge.Left => new(SouthwestArrowGlyph, 90, false, true, -ArrowNudgeDip, ArrowNudgeDip),
+        TaskbarEdge.Right => new(SoutheastArrowGlyph, 0, true, true, ArrowNudgeDip, ArrowNudgeDip),
+        _ => new(SoutheastArrowGlyph, 0, true, true, ArrowNudgeDip, ArrowNudgeDip)
     };
+
+    /// <summary>
+    /// Open stroke of a southeast arrow: a shaft and two barbs. Nothing is filled, so it stays a line at any scale.
+    /// </summary>
+    internal static System.Windows.Media.StreamGeometry CreateSoutheastArrow()
+    {
+        var geometry = new System.Windows.Media.StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(ArrowTail, isFilled: false, isClosed: false);
+            context.LineTo(ArrowTip, isStroked: true, isSmoothJoin: true);
+            context.BeginFigure(ArrowHeadAcross, isFilled: false, isClosed: false);
+            context.LineTo(ArrowTip, isStroked: true, isSmoothJoin: true);
+            context.LineTo(ArrowHeadBack, isStroked: true, isSmoothJoin: true);
+        }
+
+        geometry.Freeze();
+        return geometry;
+    }
 
     /// <summary>
     /// High Contrast keeps the system window colors. Light and dark use opaque greens that stay
