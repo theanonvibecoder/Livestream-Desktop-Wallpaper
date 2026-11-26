@@ -262,22 +262,44 @@ public static partial class YouTubeUrlHelper
     internal const string UnavailableCheckingAutoSwitchLine =
         "Checking other livestreams. The first one found will play.";
 
+    internal const string UnavailableSwitchingKnownLine = "Switching to a livestream that is already live.";
+
     /// <summary>
-    /// The smaller line under the unavailable sentence. Null when nothing is being checked and auto-switch is off.
+    /// Names the livestream auto-switch will play when one is already marked live.
     /// </summary>
-    internal static string? UnavailableStatusLine(bool checkingOthers, bool autoSwitch)
+    internal static string UnavailableSwitchingLine(string? liveName)
     {
-        if (checkingOthers && autoSwitch)
+        var name = string.IsNullOrWhiteSpace(liveName)
+            ? null
+            : string.Join(' ', liveName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return name is null
+            ? UnavailableSwitchingKnownLine
+            : $"Switching to \"{name}\".";
+    }
+
+    /// <summary>
+    /// The smaller line under the unavailable sentence.
+    /// A known live stream is never described as a search. "Checking" is only for a catalog check
+    /// that has not found another live stream yet. The first-found promise is only when auto-switch
+    /// is waiting on that check. Null when there is nothing to add.
+    /// </summary>
+    internal static string? UnavailableStatusLine(
+        bool checkInProgress,
+        bool otherLiveKnown,
+        bool willSwitch,
+        string? knownLiveName)
+    {
+        if (otherLiveKnown)
         {
-            return UnavailableCheckingAutoSwitchLine;
+            return willSwitch ? UnavailableSwitchingLine(knownLiveName) : null;
         }
 
-        if (checkingOthers)
+        if (!willSwitch)
         {
-            return UnavailableCheckingLine;
+            return checkInProgress ? UnavailableCheckingLine : null;
         }
 
-        return autoSwitch ? UnavailableAutoSwitchLine : null;
+        return checkInProgress ? UnavailableCheckingAutoSwitchLine : UnavailableAutoSwitchLine;
     }
 
     internal static string PlayerShellNoticeUrl(string message, string? detail = null) =>

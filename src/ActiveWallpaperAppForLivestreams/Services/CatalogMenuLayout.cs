@@ -265,6 +265,45 @@ internal static class CatalogMenuLayout
         return null;
     }
 
+    /// <summary>
+    /// True when a Family Friendly catalog stream other than the selected one is already marked live.
+    /// </summary>
+    internal static bool HasOtherLiveStream(
+        IEnumerable<StreamCategory> categories,
+        IReadOnlyDictionary<string, bool>? availability,
+        string? selectedStreamId)
+    {
+        if (availability is null)
+        {
+            return false;
+        }
+
+        foreach (var category in categories)
+        {
+            if (!category.FamilyFriendly)
+            {
+                continue;
+            }
+
+            foreach (var stream in category.Streams)
+            {
+                if (string.IsNullOrWhiteSpace(stream.Id)
+                    || stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal)
+                    || string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (availability.TryGetValue(stream.Id, out var live) && live)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A different live stream is already known, so the command can switch now.</summary>
     internal static bool ShouldOfferFirstAvailableSwitch(CatalogStream? first, string? selectedStreamId) =>
         first is not null

@@ -459,16 +459,31 @@ public class YouTubeUrlHelperTests
     [Fact]
     public void UnavailableStatusLine_FollowsTheCheckAndAutoSwitch()
     {
-        Assert.Null(YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: false, autoSwitch: false));
+        Assert.Null(YouTubeUrlHelper.UnavailableStatusLine(false, otherLiveKnown: false, willSwitch: false, null));
         Assert.Equal(
             YouTubeUrlHelper.UnavailableCheckingLine,
-            YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: true, autoSwitch: false));
+            YouTubeUrlHelper.UnavailableStatusLine(true, otherLiveKnown: false, willSwitch: false, null));
         Assert.Equal(
             YouTubeUrlHelper.UnavailableAutoSwitchLine,
-            YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: false, autoSwitch: true));
+            YouTubeUrlHelper.UnavailableStatusLine(false, otherLiveKnown: false, willSwitch: true, null));
         Assert.Equal(
             YouTubeUrlHelper.UnavailableCheckingAutoSwitchLine,
-            YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: true, autoSwitch: true));
+            YouTubeUrlHelper.UnavailableStatusLine(true, otherLiveKnown: false, willSwitch: true, null));
+        Assert.Null(YouTubeUrlHelper.UnavailableStatusLine(true, otherLiveKnown: true, willSwitch: false, "Wolf"));
+        Assert.Null(YouTubeUrlHelper.UnavailableStatusLine(false, otherLiveKnown: true, willSwitch: false, "Wolf"));
+        Assert.Equal(
+            "Switching to \"Wolf\".",
+            YouTubeUrlHelper.UnavailableStatusLine(true, otherLiveKnown: true, willSwitch: true, "Wolf"));
+        Assert.Equal(
+            "Switching to \"Wolf\".",
+            YouTubeUrlHelper.UnavailableStatusLine(false, otherLiveKnown: true, willSwitch: true, "  Wolf \n"));
+        Assert.Equal(
+            YouTubeUrlHelper.UnavailableSwitchingKnownLine,
+            YouTubeUrlHelper.UnavailableStatusLine(true, otherLiveKnown: true, willSwitch: true, "  "));
+        var knownLive = YouTubeUrlHelper.UnavailableStatusLine(true, otherLiveKnown: true, willSwitch: true, "Wolf");
+        Assert.NotNull(knownLive);
+        Assert.DoesNotContain("Checking", knownLive, StringComparison.Ordinal);
+        Assert.DoesNotContain("first one found", knownLive, StringComparison.Ordinal);
 
         var detail = YouTubeUrlHelper.UnavailableCheckingAutoSwitchLine;
         var notice = YouTubeUrlHelper.PlayerShellNoticeUrl(

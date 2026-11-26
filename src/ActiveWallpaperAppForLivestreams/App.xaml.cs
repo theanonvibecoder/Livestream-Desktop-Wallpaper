@@ -1831,12 +1831,29 @@ public partial class App : System.Windows.Application
 
     /// <summary>
     /// Smaller line under the desktop unavailable sentence. Null hides it.
+    /// Auto-switch is armed only while a startup or toggle wait is still open. Picking a stream cancels that wait.
     /// </summary>
     private string? CurrentUnavailableFollowUp(bool remember = false)
     {
-        var line = _settings.ShowUnavailableNotice
-            ? YouTubeUrlHelper.UnavailableStatusLine(ChecksStillRunning(), _settings.AutoSwitchToFirstAvailable)
-            : null;
+        string? line = null;
+        if (_settings.ShowUnavailableNotice)
+        {
+            var first = CurrentFirstAvailable();
+            var armed = _settings.AutoSwitchToFirstAvailable && _awaitingFirstAvailable;
+            var switchNow = armed
+                && CatalogMenuLayout.ShouldOfferFirstAvailableSwitch(first, _settings.SelectedStreamId);
+            var otherLive = switchNow
+                || (_catalogService is not null && CatalogMenuLayout.HasOtherLiveStream(
+                    _catalogService.FamilyFriendlyCategories,
+                    _streamAvailability,
+                    _settings.SelectedStreamId));
+            line = YouTubeUrlHelper.UnavailableStatusLine(
+                _catalogSweepRunning,
+                otherLive,
+                switchNow || (armed && !otherLive),
+                switchNow ? first?.Name : null);
+        }
+
         if (remember)
         {
             _unavailableFollowUpShown = line;

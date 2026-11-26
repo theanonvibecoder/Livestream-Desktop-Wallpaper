@@ -310,6 +310,35 @@ public class CatalogMenuLayoutTests
         Assert.Equal(expected, CatalogAvailability.FormatDuration(span));
     }
 
+    [Fact]
+    public void HasOtherLiveStream_IgnoresTheSelectedStreamAndOfflineRows()
+    {
+        var categories = new[]
+        {
+            new StreamCategory
+            {
+                Name = "Habitat",
+                FamilyFriendly = true,
+                Streams =
+                {
+                    Stream("previous", "Previous Cam"),
+                    Stream("picked", "Picked Cam"),
+                    Stream("offline", "Offline Cam")
+                }
+            }
+        };
+        var availability = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["previous"] = true,
+            ["picked"] = false,
+            ["offline"] = false
+        };
+
+        Assert.True(CatalogMenuLayout.HasOtherLiveStream(categories, availability, "picked"));
+        Assert.False(CatalogMenuLayout.HasOtherLiveStream(categories, availability, "previous"));
+        Assert.False(CatalogMenuLayout.HasOtherLiveStream(categories, availability: null, "picked"));
+    }
+
     private static StreamCategory Category(CatalogStream stream) => new()
     {
         Name = "Habitat",
