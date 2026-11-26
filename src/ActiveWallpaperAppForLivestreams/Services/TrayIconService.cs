@@ -215,7 +215,6 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
-        _menu.Items.Add(_catalogRoot);
         _menu.Items.Add(_firstAvailableItem);
         _menu.Items.Add(_autoFirstAvailableItem);
         _menu.Items.Add(new ToolStripSeparator());
@@ -234,6 +233,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("About…", () => AboutRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(_catalogRoot);
         _menu.Closing += (_, e) =>
         {
             if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && VolumeSliderHasPointer())
@@ -846,7 +846,23 @@ public sealed class TrayIconService : IDisposable
         previous?.Dispose();
     }
 
-    /// <summary>ToolStrip mnemonics treat a single ampersand as an access key and hide it.</summary>
+    /// <summary>Top-level captions in menu order. Separators are skipped.</summary>
+    internal IReadOnlyList<string> MainMenuCaptions()
+    {
+        var captions = new List<string>();
+        foreach (ToolStripItem item in _menu.Items)
+        {
+            if (item is ToolStripSeparator || string.IsNullOrEmpty(item.Text))
+            {
+                continue;
+            }
+
+            captions.Add(item.Text);
+        }
+
+        return captions;
+    }
+
     private ToolStripMenuItem CreateFolderItem(
         CatalogMenuLayout.Folder folder,
         string? selectedStreamId,
@@ -915,6 +931,7 @@ public sealed class TrayIconService : IDisposable
         return categoryItem;
     }
 
+    /// <summary>ToolStrip mnemonics treat a single ampersand as an access key and hide it.</summary>
     internal static string EscapeMenuText(string text) =>
         text.Replace("&", "&&", StringComparison.Ordinal);
 

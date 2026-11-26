@@ -56,6 +56,24 @@ public class TrayMenuTextTests
         Assert.False(TrayIconService.RebuildCatalogOnMenuClosedStack());
     }
 
+    [Fact]
+    public void FamilyFriendlyStreams_IsTheLastMainMenuRow()
+    {
+        using var tray = new TrayIconService();
+        var captions = tray.MainMenuCaptions();
+        Assert.Equal("Family Friendly streams", captions[^1]);
+        var quit = -1;
+        for (var i = 0; i < captions.Count; i++)
+        {
+            if (captions[i] == "Quit " + AppVersion.ProductName)
+            {
+                quit = i;
+            }
+        }
+
+        Assert.True(quit >= 0 && quit < captions.Count - 1);
+    }
+
     [Theory]
     [InlineData(true, "Unmute audio")]
     [InlineData(false, "Mute audio")]
