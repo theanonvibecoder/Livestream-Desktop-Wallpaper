@@ -41,6 +41,7 @@ public partial class WallpaperHost : Window
     private bool _webviewSuspended;
     private string? _deferredUrl;
     private string? _deferredUnavailableMessage;
+    private string? _deferredUnavailableDetail;
     private string? _deferredLoadingMessage;
     private int? _deferredLoadingPercent;
     private string? _embedUnavailableMessage;
@@ -390,7 +391,9 @@ public partial class WallpaperHost : Window
         <style>
         html,body{margin:0;height:100%;background:#000;overflow:hidden}
         iframe{border:0;width:100%;height:100%}
-        #notice{box-sizing:border-box;min-height:100%;display:flex;align-items:center;justify-content:center;padding:8vh 8vw;color:#f5f5f5;font-family:"Segoe UI",sans-serif;font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;text-align:center}
+        #notice{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.45em;padding:8vh 8vw;color:#f5f5f5;font-family:"Segoe UI",sans-serif;font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;text-align:center;text-wrap:balance}
+        #notice .title{max-width:min(24em,84vw);overflow-wrap:break-word}
+        #notice .detail{display:none;max-width:min(32em,84vw);font-size:0.72em;font-weight:500;line-height:1.4}
         #loading{position:fixed;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;padding:8vh 8vw;background:#000;color:#f5f5f5;font-family:"Segoe UI",sans-serif;text-align:center}
         #loading .label{display:flex;flex-direction:column;align-items:center;gap:0.2em;max-width:min(24em,84vw);font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;text-wrap:balance}
         #loading .title,#loading .status{display:block;margin:0;max-width:100%;text-align:center}
@@ -487,21 +490,40 @@ public partial class WallpaperHost : Window
           }
           window.wallpaperSetLoading = showLoading;
           window.wallpaperClearLoading = hideLoading;
-          function showNotice(text) {
+          var unavailableDetail = params.get('detail') || '';
+          function showNotice(text, detail) {
             if (!text) return;
             var node = document.getElementById('notice');
             if (!node) {
               node = document.createElement('div');
               node.id = 'notice';
+              node.innerHTML = '<div class="title"></div><div class="detail"></div>';
               document.body.appendChild(node);
             }
-            node.textContent = text;
+            var title = node.querySelector('.title');
+            var extra = node.querySelector('.detail');
+            if (title) title.textContent = text;
+            else node.textContent = text;
+            if (extra) {
+              extra.textContent = detail || '';
+              extra.style.display = detail ? 'block' : 'none';
+            }
             hideFrame();
           }
+          window.wallpaperSetNoticeDetail = function(detail) {
+            unavailableDetail = detail || '';
+            var extra = document.querySelector('#notice .detail');
+            if (!extra) return;
+            extra.textContent = unavailableDetail;
+            extra.style.display = unavailableDetail ? 'block' : 'none';
+          };
           var notice = params.get('notice') || '';
-          if (notice) { showNotice(notice); return; }
+          if (notice) { showNotice(notice, unavailableDetail); return; }
           var unavailable = params.get('unavailable') || '';
-          window.wallpaperSetUnavailable = function(text) { unavailable = text || ''; };
+          window.wallpaperSetUnavailable = function(text, detail) {
+            unavailable = text || '';
+            if (arguments.length > 1) unavailableDetail = detail || '';
+          };
           if (params.get('loading') === '1') {
             var initial = params.get('loadtext') || '';
             var initialPct = Number(params.get('loadpct'));
@@ -539,7 +561,7 @@ public partial class WallpaperHost : Window
             if (data.event !== 'onError') return;
             var code = Number(data.info);
             if (code === 100 || code === 101 || code === 150) {
-              if (unavailable) showNotice(unavailable);
+              if (unavailable) showNotice(unavailable, unavailableDetail);
               else hideFrame();
             }
           });
@@ -980,7 +1002,8 @@ public partial class WallpaperHost : Window
         bool resetFailureBudget = true,
         string? unavailableMessage = null,
         string? loadingMessage = null,
-        int? loadingPercent = null)
+        int? loadingPercent = null,
+        string? unavailableDetail = null)
     {
         if (_disposed)
         {
@@ -996,7 +1019,7 @@ public partial class WallpaperHost : Window
         // Opening /embed/ as the top document sends no Referer and YouTube returns error 153.
         var useShell = YouTubeUrlHelper.ShouldUsePlayerShell(url);
         var destination = useShell
-            ? YouTubeUrlHelper.PlayerShellNavigationUrl(url, unavailableMessage)
+            ? YouTubeUrlHelper.PlayerShellNavigationUrl(url, unavailableMessage, unavailableDetail: unavailableDetail)
             : url;
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(destination))
         {
@@ -1032,6 +1055,7 @@ public partial class WallpaperHost : Window
             {
                 _deferredUrl = url;
                 _deferredUnavailableMessage = unavailableMessage;
+                _deferredUnavailableDetail = unavailableDetail;
                 _deferredLoadingMessage = loadingMessage;
                 _deferredLoadingPercent = loadingPercent;
                 _deferredForce = force;
@@ -1056,7 +1080,8 @@ public partial class WallpaperHost : Window
                         unavailableMessage,
                         loadingMessage,
                         percent,
-                        loadId);
+                        loadId,
+                        unavailableDetail);
                 }
                 else if (YouTubeUrlHelper.TryReadLoadingId(destination, out var existing) && existing > _loadingId)
                 {
@@ -1223,6 +1248,14 @@ public partial class WallpaperHost : Window
     internal static string BuildUnavailableMessageScript(string? message) =>
         "window.wallpaperSetUnavailable && window.wallpaperSetUnavailable("
         + System.Text.Json.JsonSerializer.Serialize(message ?? string.Empty)
+        + ");";
+
+    /// <summary>
+    /// Updates the smaller line under the unavailable sentence. An empty string hides that line.
+    /// </summary>
+    internal static string BuildUnavailableDetailScript(string? detail) =>
+        "window.wallpaperSetNoticeDetail && window.wallpaperSetNoticeDetail("
+        + System.Text.Json.JsonSerializer.Serialize(detail ?? string.Empty)
         + ");";
 
     /// <summary>
@@ -1702,6 +1735,70 @@ public partial class WallpaperHost : Window
     }
 
     /// <summary>
+    /// Pushes the smaller unavailable line into the player page already on screen.
+    /// The callback runs after this waits its turn, so a newer check or toggle wins.
+    /// </summary>
+    public async Task SetUnavailableFollowUpAsync(Func<string?> latestDetail)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await EnsureWebViewAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        await _playerApply.WaitAsync();
+        try
+        {
+            string? script = null;
+            lock (_gate)
+            {
+                var detail = latestDetail();
+                if (_webviewSuspended)
+                {
+                    _deferredUnavailableDetail = detail;
+                }
+
+                if (_disposed
+                    || _webviewSuspended
+                    || WebView.CoreWebView2 is null
+                    || (!YouTubeUrlHelper.ShouldUsePlayerShell(_lastNavigatedUrl)
+                        && !YouTubeUrlHelper.ShellIsNotice(_lastNavigatedUrl)))
+                {
+                    return;
+                }
+
+                script = BuildUnavailableDetailScript(detail);
+            }
+
+            if (script is null)
+            {
+                return;
+            }
+
+            try
+            {
+                await WebView.CoreWebView2.ExecuteScriptAsync(script);
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)
+            {
+                AppLog.Warn($"Could not update the unavailable detail: {ex.Message}");
+            }
+        }
+        finally
+        {
+            _playerApply.Release();
+        }
+    }
+
+    /// <summary>
     /// Apply the newest mute and pause together. Overlapping calls share one queue and drop a sample
     /// that a newer toggle replaced while a script was awaiting.
     /// </summary>
@@ -1891,6 +1988,7 @@ public partial class WallpaperHost : Window
 
             string? deferredUrl;
             string? deferredUnavailable;
+            string? deferredDetail;
             string? deferredLoading;
             int? deferredLoadingPercent;
             bool deferredForce;
@@ -1901,12 +1999,14 @@ public partial class WallpaperHost : Window
             {
                 deferredUrl = _deferredUrl;
                 deferredUnavailable = _deferredUnavailableMessage;
+                deferredDetail = _deferredUnavailableDetail;
                 deferredLoading = _deferredLoadingMessage;
                 deferredLoadingPercent = _deferredLoadingPercent;
                 deferredForce = _deferredForce;
                 deferredReset = _deferredResetBudget;
                 _deferredUrl = null;
                 _deferredUnavailableMessage = null;
+                _deferredUnavailableDetail = null;
                 _deferredLoadingMessage = null;
                 _deferredLoadingPercent = null;
                 muted = _desiredMuted;
@@ -1923,7 +2023,8 @@ public partial class WallpaperHost : Window
                     deferredReset,
                     deferredUnavailable,
                     deferredLoading,
-                    deferredLoadingPercent);
+                    deferredLoadingPercent,
+                    deferredDetail);
             }
             else
             {

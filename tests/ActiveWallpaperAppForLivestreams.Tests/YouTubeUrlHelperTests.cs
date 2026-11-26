@@ -456,6 +456,63 @@ public class YouTubeUrlHelperTests
         Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(hidden));
     }
 
+    [Fact]
+    public void UnavailableStatusLine_FollowsTheCheckAndAutoSwitch()
+    {
+        Assert.Null(YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: false, autoSwitch: false));
+        Assert.Equal(
+            YouTubeUrlHelper.UnavailableCheckingLine,
+            YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: true, autoSwitch: false));
+        Assert.Equal(
+            YouTubeUrlHelper.UnavailableAutoSwitchLine,
+            YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: false, autoSwitch: true));
+        Assert.Equal(
+            YouTubeUrlHelper.UnavailableCheckingAutoSwitchLine,
+            YouTubeUrlHelper.UnavailableStatusLine(checkingOthers: true, autoSwitch: true));
+
+        var detail = YouTubeUrlHelper.UnavailableCheckingAutoSwitchLine;
+        var notice = YouTubeUrlHelper.PlayerShellNoticeUrl(
+            YouTubeUrlHelper.UnavailableStreamMessage("Dust Ups Texas"),
+            detail);
+        Assert.Contains("&detail=", notice, StringComparison.Ordinal);
+        Assert.Contains(Uri.EscapeDataString("Checking other livestreams"), notice, StringComparison.Ordinal);
+        Assert.Contains(Uri.EscapeDataString("The first one found will play."), notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("<", notice, StringComparison.Ordinal);
+        Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(notice));
+        Assert.Equal(
+            notice,
+            YouTubeUrlHelper.DesktopUnavailablePage(showNotice: true, "Dust Ups Texas", detail));
+        Assert.Equal(
+            YouTubeUrlHelper.PlayerShellBlankUrl,
+            YouTubeUrlHelper.DesktopUnavailablePage(showNotice: false, "Dust Ups Texas", detail));
+
+        var shell = YouTubeUrlHelper.PlayerShellNavigationUrl(
+            "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1",
+            YouTubeUrlHelper.UnavailableStreamMessage("Dust Ups Texas"),
+            unavailableDetail: YouTubeUrlHelper.UnavailableAutoSwitchLine);
+        Assert.Contains("&unavailable=", shell, StringComparison.Ordinal);
+        Assert.Contains("&detail=", shell, StringComparison.Ordinal);
+        Assert.Contains(
+            Uri.EscapeDataString(YouTubeUrlHelper.UnavailableAutoSwitchLine),
+            shell,
+            StringComparison.Ordinal);
+
+        Assert.Contains("#notice .detail{display:none", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("font-size:0.72em", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("get('detail')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("wallpaperSetNoticeDetail", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("showNotice(notice, unavailableDetail)", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("showNotice(unavailable, unavailableDetail)", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Equal(
+            "window.wallpaperSetNoticeDetail && window.wallpaperSetNoticeDetail("
+            + System.Text.Json.JsonSerializer.Serialize(YouTubeUrlHelper.UnavailableCheckingLine)
+            + ");",
+            WallpaperHost.BuildUnavailableDetailScript(YouTubeUrlHelper.UnavailableCheckingLine));
+        Assert.Equal(
+            "window.wallpaperSetNoticeDetail && window.wallpaperSetNoticeDetail(\"\");",
+            WallpaperHost.BuildUnavailableDetailScript(null));
+    }
+
     [Theory]
     [InlineData("https://www.youtube.com/@dustupstexas/live")]
     [InlineData("https://m.youtube.com/@DustUpsTexas/live?si=abc123")]

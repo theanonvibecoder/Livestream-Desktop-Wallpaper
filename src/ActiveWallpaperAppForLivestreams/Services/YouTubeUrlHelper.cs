@@ -187,12 +187,14 @@ public static partial class YouTubeUrlHelper
         string? unavailableMessage = null,
         string? loadingMessage = null,
         int loadingPercent = 0,
-        int loadId = 0)
+        int loadId = 0,
+        string? unavailableDetail = null)
     {
         var url = $"{PlayerShellOrigin}/player.html?src={Uri.EscapeDataString(embedUrl)}";
         if (!string.IsNullOrWhiteSpace(unavailableMessage))
         {
             url += "&unavailable=" + Uri.EscapeDataString(unavailableMessage.Trim());
+            url = AppendUnavailableDetail(url, unavailableDetail);
         }
 
         if (!string.IsNullOrEmpty(loadingMessage) && loadId > 0)
@@ -253,8 +255,40 @@ public static partial class YouTubeUrlHelper
             : $"Livestream \"{name}\" is unavailable.";
     }
 
-    internal static string PlayerShellNoticeUrl(string message) =>
-        $"{PlayerShellOrigin}/player.html?notice={Uri.EscapeDataString(message)}";
+    internal const string UnavailableCheckingLine = "Checking other livestreams.";
+
+    internal const string UnavailableAutoSwitchLine = "The first livestream found will play.";
+
+    internal const string UnavailableCheckingAutoSwitchLine =
+        "Checking other livestreams. The first one found will play.";
+
+    /// <summary>
+    /// The smaller line under the unavailable sentence. Null when nothing is being checked and auto-switch is off.
+    /// </summary>
+    internal static string? UnavailableStatusLine(bool checkingOthers, bool autoSwitch)
+    {
+        if (checkingOthers && autoSwitch)
+        {
+            return UnavailableCheckingAutoSwitchLine;
+        }
+
+        if (checkingOthers)
+        {
+            return UnavailableCheckingLine;
+        }
+
+        return autoSwitch ? UnavailableAutoSwitchLine : null;
+    }
+
+    internal static string PlayerShellNoticeUrl(string message, string? detail = null) =>
+        AppendUnavailableDetail(
+            $"{PlayerShellOrigin}/player.html?notice={Uri.EscapeDataString(message)}",
+            detail);
+
+    private static string AppendUnavailableDetail(string url, string? detail) =>
+        string.IsNullOrWhiteSpace(detail)
+            ? url
+            : url + "&detail=" + Uri.EscapeDataString(detail.Trim());
 
     /// <summary>Black shell with no sentence. player.html draws nothing when notice and src are absent.</summary>
     internal static string PlayerShellBlankUrl => PlayerShellOrigin + "/player.html";
@@ -262,9 +296,9 @@ public static partial class YouTubeUrlHelper
     /// <summary>
     /// Page shown when a finished lookup has nothing on air. The sentence stays off when the tray toggle is off.
     /// </summary>
-    internal static string DesktopUnavailablePage(bool showNotice, string? streamName) =>
+    internal static string DesktopUnavailablePage(bool showNotice, string? streamName, string? detail = null) =>
         showNotice
-            ? PlayerShellNoticeUrl(UnavailableStreamMessage(streamName))
+            ? PlayerShellNoticeUrl(UnavailableStreamMessage(streamName), detail)
             : PlayerShellBlankUrl;
 
     /// <summary>

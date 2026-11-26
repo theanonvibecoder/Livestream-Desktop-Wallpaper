@@ -74,6 +74,8 @@ public partial class App : System.Windows.Application
     private int _loadGeneration;
     private bool _loadActive;
     private bool _showingUnavailableDesktop;
+    private string? _unavailableFollowUpShown;
+    private int _unavailableFollowUpBusy;
     private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
     private int _recordedBusy;
 
@@ -800,7 +802,11 @@ public partial class App : System.Windows.Application
             {
                 _followedVideoId = null;
                 var unavailableMessage = YouTubeUrlHelper.UnavailableStreamMessage(ResolveCurrentStreamName());
-                var page = YouTubeUrlHelper.DesktopUnavailablePage(_settings.ShowUnavailableNotice, ResolveCurrentStreamName());
+                var followUp = CurrentUnavailableFollowUp(remember: true);
+                var page = YouTubeUrlHelper.DesktopUnavailablePage(
+                    _settings.ShowUnavailableNotice,
+                    ResolveCurrentStreamName(),
+                    followUp);
                 AppLog.Info(_settings.ShowUnavailableNotice
                     ? $"No active broadcast found for channel {channelId}; {unavailableMessage}"
                     : $"No active broadcast found for channel {channelId}; desktop message is hidden.");
@@ -855,7 +861,8 @@ public partial class App : System.Windows.Application
             resetFailureBudget,
             streamUnavailableMessage,
             loadingMessage,
-            loadingPercent);
+            loadingPercent,
+            streamUnavailableMessage is null ? null : CurrentUnavailableFollowUp(remember: true));
         if (!started && !wasLoading)
         {
             EndLoad();
@@ -1343,6 +1350,7 @@ public partial class App : System.Windows.Application
 
         // A skipped catalog rebuild still has to enable the command and finish a pending switch.
         RefreshFirstAvailableOffer();
+        RefreshUnavailableFollowUp();
         if (_awaitingFirstAvailable)
         {
             QueueUi(FulfillAwaitingFirstAvailableAsync);
@@ -1671,6 +1679,7 @@ public partial class App : System.Windows.Application
         {
             _awaitingFirstAvailable = true;
             _awaitingFromAuto = true;
+            RefreshUnavailableFollowUp();
         }
     }
 
@@ -1684,6 +1693,7 @@ public partial class App : System.Windows.Application
         _settings.AutoSwitchToFirstAvailable = !_settings.AutoSwitchToFirstAvailable;
         _settingsService.Save(_settings);
         RefreshTrayStatus();
+        RefreshUnavailableFollowUp();
         if (!_settings.AutoSwitchToFirstAvailable)
         {
             if (_awaitingFromAuto)
@@ -1703,6 +1713,7 @@ public partial class App : System.Windows.Application
     {
         _awaitingFirstAvailable = false;
         _awaitingFromAuto = false;
+        RefreshUnavailableFollowUp();
     }
 
     private void RememberCatalogSelection(CatalogStream stream)
@@ -1817,6 +1828,70 @@ public partial class App : System.Windows.Application
             _catalogSweepRunning,
             _catalogSweepCompleted,
             _streamAvailability is not null);
+
+    /// <summary>
+    /// Smaller line under the desktop unavailable sentence. Null hides it.
+    /// </summary>
+    private string? CurrentUnavailableFollowUp(bool remember = false)
+    {
+        var line = _settings.ShowUnavailableNotice
+            ? YouTubeUrlHelper.UnavailableStatusLine(ChecksStillRunning(), _settings.AutoSwitchToFirstAvailable)
+            : null;
+        if (remember)
+        {
+            _unavailableFollowUpShown = line;
+        }
+
+        return line;
+    }
+
+    private void RefreshUnavailableFollowUp()
+    {
+        if (_host is null || _quitting)
+        {
+            return;
+        }
+
+        var line = CurrentUnavailableFollowUp();
+        if (_unavailableFollowUpBusy == 0
+            && string.Equals(line, _unavailableFollowUpShown, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _unavailableFollowUpBusy, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = PushUnavailableFollowUpAsync();
+    }
+
+    private async Task PushUnavailableFollowUpAsync()
+    {
+        try
+        {
+            if (_host is null || _quitting)
+            {
+                return;
+            }
+
+            await _host.SetUnavailableFollowUpAsync(() =>
+            {
+                var line = CurrentUnavailableFollowUp();
+                _unavailableFollowUpShown = line;
+                return line;
+            });
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _unavailableFollowUpBusy, 0);
+            if (_host is not null && !_quitting)
+            {
+                RefreshUnavailableFollowUp();
+            }
+        }
+    }
 
     private CatalogStream? CurrentFirstAvailable() =>
         _catalogService is null
@@ -1946,7 +2021,11 @@ public partial class App : System.Windows.Application
 
             if (_showingUnavailableDesktop)
             {
-                var page = YouTubeUrlHelper.DesktopUnavailablePage(_settings.ShowUnavailableNotice, ResolveCurrentStreamName());
+                var followUp = CurrentUnavailableFollowUp(remember: true);
+                var page = YouTubeUrlHelper.DesktopUnavailablePage(
+                    _settings.ShowUnavailableNotice,
+                    ResolveCurrentStreamName(),
+                    followUp);
                 await _host.NavigateAsync(
                     page,
                     _settings.Muted,
