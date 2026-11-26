@@ -79,14 +79,15 @@ public class TrayMenuTextTests
     }
 
     [Theory]
-    [InlineData(true, "Stop auto-switch to the first livestream", "Startup plays the first livestream a check has marked live.")]
-    [InlineData(false, "Auto-switch to the first livestream", "Startup keeps the saved livestream.")]
-    public void AutoFirstAvailableItem_HasNoCheckMark(bool enabled, string caption, string tip)
+    [InlineData(true, "On. Startup plays the first livestream a check has marked live.")]
+    [InlineData(false, "Off. Startup keeps the saved livestream.")]
+    public void AutoFirstAvailableItem_IsOneCheckedToggle(bool enabled, string tip)
     {
-        using var item = new ToolStripMenuItem("placeholder") { Checked = true };
+        using var item = new ToolStripMenuItem("placeholder") { Checked = !enabled, CheckOnClick = true };
         TrayIconService.ApplyAutoFirstAvailableMenu(item, enabled);
-        Assert.False(item.Checked);
-        Assert.Equal(caption, item.Text);
+        Assert.False(item.CheckOnClick);
+        Assert.Equal(enabled, item.Checked);
+        Assert.Equal("Auto-switch to first livestream", item.Text);
         Assert.Equal(tip, item.ToolTipText);
     }
 

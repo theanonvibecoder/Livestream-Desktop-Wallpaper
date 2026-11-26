@@ -770,18 +770,15 @@ public sealed class TrayIconService : IDisposable
         ApplyAutoFirstAvailableMenu(_autoFirstAvailableItem, enabled);
     }
 
-    /// <summary>
-    /// The caption is the action. A check beside "Stop auto-switch…" would look like that action is selected.
-    /// </summary>
+    /// <summary>One checked row. The check means startup auto-switch is on.</summary>
     internal static void ApplyAutoFirstAvailableMenu(ToolStripMenuItem item, bool enabled)
     {
-        item.Checked = false;
-        item.Text = enabled
-            ? "Stop auto-switch to the first livestream"
-            : "Auto-switch to the first livestream";
+        item.CheckOnClick = false;
+        item.Checked = enabled;
+        item.Text = "Auto-switch to first livestream";
         item.ToolTipText = enabled
-            ? "Startup plays the first livestream a check has marked live."
-            : "Startup keeps the saved livestream.";
+            ? "On. Startup plays the first livestream a check has marked live."
+            : "Off. Startup keeps the saved livestream.";
     }
 
     /// <summary>
