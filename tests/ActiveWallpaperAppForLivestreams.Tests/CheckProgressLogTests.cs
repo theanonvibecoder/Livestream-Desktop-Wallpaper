@@ -81,6 +81,19 @@ public class CheckProgressLogTests
 
         Assert.Equal(1.5, CheckProgressWindow.WorkAreaDpiScale(1560, 1040));
         Assert.Equal(1, CheckProgressWindow.WorkAreaDpiScale(0, 1040));
+
+        Assert.Equal(0.5, CheckProgressWindow.OpenWidthFraction);
+        Assert.Equal(960, CheckProgressWindow.OpenWidth(1920));
+        Assert.Equal(0, CheckProgressWindow.OpenWidth(0));
+        Assert.Equal(0, CheckProgressWindow.OpenWidth(double.NaN));
+        var half = CheckProgressWindow.FitToWorkArea(0, 0, 1920, 1040, CheckProgressWindow.OpenWidth(1920), 420);
+        Assert.Equal(960, half.Width);
+        Assert.Equal(480, half.Left);
+        Assert.Equal(0, half.Top);
+        Assert.Equal(1040, half.Height);
+        var sideTaskbar = CheckProgressWindow.FitToWorkArea(62, 0, 1858, 1080, CheckProgressWindow.OpenWidth(1920), 420);
+        Assert.Equal(960, sideTaskbar.Width);
+        Assert.Equal(1080, sideTaskbar.Height);
     }
 
     [Fact]
@@ -116,9 +129,9 @@ public class CheckProgressLogTests
     }
 
     [Fact]
-    public void LogFont_IsEmbeddedIbmPlexMono()
+    public void LogFont_IsEmbeddedFigtree()
     {
-        Assert.Equal("IBM Plex Mono", CheckLogFont.FamilyName);
+        Assert.Equal("Figtree", CheckLogFont.FamilyName);
         var assembly = typeof(CheckLogFont).Assembly;
         using var resources = assembly.GetManifestResourceStream(assembly.GetName().Name + ".g.resources");
         Assert.NotNull(resources);
@@ -127,7 +140,7 @@ public class CheckProgressLogTests
         foreach (System.Collections.DictionaryEntry entry in reader)
         {
             if (entry.Key is string key
-                && key.Contains("ibmplexmono-regular.ttf", StringComparison.OrdinalIgnoreCase)
+                && key.Contains("figtree-regular.ttf", StringComparison.OrdinalIgnoreCase)
                 && entry.Value is Stream stream)
             {
                 font = stream;
@@ -144,7 +157,7 @@ public class CheckProgressLogTests
         Assert.Equal(0x01, bytes[1]);
         Assert.Equal(0x00, bytes[2]);
         Assert.Equal(0x00, bytes[3]);
-        var familyName = System.Text.Encoding.ASCII.GetBytes(CheckLogFont.FamilyName);
+        var familyName = System.Text.Encoding.BigEndianUnicode.GetBytes(CheckLogFont.FamilyName);
         Assert.True(bytes.AsSpan().IndexOf(familyName) >= 0);
 
         var family = CheckLogFont.Create();

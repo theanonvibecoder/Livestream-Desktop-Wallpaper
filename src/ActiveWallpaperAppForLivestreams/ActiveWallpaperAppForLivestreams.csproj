@@ -35,8 +35,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Catalog\stream-catalog.json" />
     <None Include="Catalog\stream-catalog.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Remove="Fonts\IBMPlexMono-Regular.ttf" />
-    <Resource Include="Fonts\IBMPlexMono-Regular.ttf" />
+    <None Remove="Fonts\Figtree-Regular.ttf" />
+    <Resource Include="Fonts\Figtree-Regular.ttf" />
   </ItemGroup>
 
   <ItemGroup>

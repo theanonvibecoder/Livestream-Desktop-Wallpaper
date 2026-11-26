@@ -1,13 +1,13 @@
 namespace ActiveWallpaperAppForLivestreams.Services;
 
 /// <summary>
-/// IBM Plex Mono, a Google Font, embedded so the checks log does not download it.
+/// Figtree, a Google Font, embedded so the checks log does not download it.
 /// </summary>
 internal static class CheckLogFont
 {
-    internal const string FamilyName = "IBM Plex Mono";
+    internal const string FamilyName = "Figtree";
 
-    internal const string ResourcePath = "Fonts/IBMPlexMono-Regular.ttf";
+    internal const string ResourcePath = "Fonts/Figtree-Regular.ttf";
 
     internal static System.Windows.Media.FontFamily Create()
     {

@@ -50,6 +50,13 @@ public partial class CheckProgressWindow : Window
     internal static double WorkAreaDpiScale(int pixelHeight, double dipHeight) =>
         pixelHeight > 0 && dipHeight > 0 && double.IsFinite(dipHeight) ? pixelHeight / dipHeight : 1;
 
+    /// <summary>The checks log opens at half the screen width.</summary>
+    internal const double OpenWidthFraction = 0.5;
+
+    /// <summary>Half of <paramref name="screenWidth"/>, or 0 when that width is unusable.</summary>
+    internal static double OpenWidth(double screenWidth) =>
+        double.IsFinite(screenWidth) && screenWidth > 0 ? screenWidth * OpenWidthFraction : 0;
+
     /// <summary>
     /// The window is as tall as the primary work area and stays inside it.
     /// Width stays as requested unless that would run past the area.
@@ -129,7 +136,7 @@ public partial class CheckProgressWindow : Window
             pixels.Top / scale,
             pixels.Width / scale,
             pixels.Height / scale,
-            Width,
+            OpenWidth(screen.Bounds.Width / scale),
             MinWidth);
         if (fit.Width <= 0 || fit.Height <= 0)
         {
