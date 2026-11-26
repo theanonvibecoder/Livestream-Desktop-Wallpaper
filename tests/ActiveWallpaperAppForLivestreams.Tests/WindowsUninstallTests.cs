@@ -50,7 +50,7 @@ public class WindowsUninstallTests
     {
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
-        Assert.Equal("v0.3.0.7", AppVersion.Display);
+        Assert.Equal("v0.3.0.8", AppVersion.Display);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("LICENSE", AppVersion.LicenseLine, StringComparison.Ordinal);
@@ -242,7 +242,9 @@ public class WindowsUninstallTests
         Assert.Contains("ActiveWallpaperAppForLivestreams.exe --no-first-available", wxs, StringComparison.Ordinal);
         Assert.Contains("WIXUI_EXITDIALOGOPTIONALCHECKBOX\" Value=\"1\"", wxs, StringComparison.Ordinal);
         Assert.Contains("Launch Livestream Desktop Wallpaper", wxs, StringComparison.Ordinal);
-        Assert.Contains("Id=\"LaunchApplication\"", wxs, StringComparison.Ordinal);
+        Assert.Contains("Wix4UnelevatedShellExec_X64", wxs, StringComparison.Ordinal);
+        Assert.Contains("[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe", wxs, StringComparison.Ordinal);
+        Assert.DoesNotContain("ExeCommand=\"ActiveWallpaperAppForLivestreams.exe\"", wxs, StringComparison.Ordinal);
         Assert.Contains("UILevel&lt;&gt;5", wxs, StringComparison.Ordinal);
         Assert.Contains("Dialog=\"ExitDialog\"", wxs, StringComparison.Ordinal);
     }

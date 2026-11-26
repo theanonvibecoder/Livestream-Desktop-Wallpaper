@@ -3,7 +3,7 @@
   <Package
       Name="Livestream Desktop Wallpaper"
       Manufacturer="The Active Wallpaper App For Livestreams authors"
-      Version="0.3.0.7"
+      Version="0.3.0.8"
       UpgradeCode="6f2a9c4e-1b87-4d35-8e6a-0c4f7b2d91a3"
       Scope="perMachine"
       Language="1033">
@@ -38,19 +38,25 @@
     <!-- Checked on the finish page. Quiet and basic installs keep the default and start the app. -->
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" Secure="yes" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Livestream Desktop Wallpaper" />
-    <CustomAction
-        Id="LaunchApplication"
-        Directory="INSTALLFOLDER"
-        ExeCommand="ActiveWallpaperAppForLivestreams.exe"
-        Execute="immediate"
-        Impersonate="yes"
-        Return="asyncNoWait" />
+    <!--
+      Immediate shell launch, not a deferred server action and not CreateProcess.
+      A per-machine setup is elevated. CreateProcess from that process is killed when setup exits,
+      and an elevated tray icon does not show on the user's desktop. WixUnelevatedShellExec asks
+      the interactive shell to start the installed exe, so it runs as that user and outlives setup.
+    -->
+    <CustomActionRef Id="Wix4UnelevatedShellExec_X64" />
+    <Property Id="WixUnelevatedShellExecTarget" Value="[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe" />
+    <SetProperty
+        Id="WixUnelevatedShellExecTarget"
+        Value="[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe"
+        After="CostFinalize"
+        Sequence="both" />
 
     <InstallExecuteSequence>
       <Custom Action="SignalWallpaperQuit" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
       <Custom Action="DisableFirstAvailable" After="InstallFiles" Condition="NOFIRSTAVAILABLE=1" />
       <Custom
-          Action="LaunchApplication"
+          Action="Wix4UnelevatedShellExec_X64"
           After="InstallFinalize"
           Condition="NOT Installed AND WIXUI_EXITDIALOGOPTIONALCHECKBOX=&quot;1&quot; AND UILevel&lt;&gt;5" />
     </InstallExecuteSequence>
@@ -122,7 +128,7 @@
           Dialog="ExitDialog"
           Control="Finish"
           Event="DoAction"
-          Value="LaunchApplication"
+          Value="Wix4UnelevatedShellExec_X64"
           Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed"
           Order="1" />
     </UI>
