@@ -74,6 +74,8 @@ public partial class App : System.Windows.Application
     private int _loadGeneration;
     private bool _loadActive;
     private bool _showingUnavailableDesktop;
+    private bool _workingPlayback;
+    private int _switchGeneration;
     private string? _unavailableFollowUpShown;
     private int _unavailableFollowUpBusy;
     private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
@@ -556,6 +558,7 @@ public partial class App : System.Windows.Application
 
         if (started)
         {
+            _workingPlayback = false;
             BeginLoad(StreamLoadProgress.Phase.FindingBroadcast, name);
         }
     }
@@ -941,6 +944,11 @@ public partial class App : System.Windows.Application
             loadingMessage,
             loadingPercent,
             streamUnavailableMessage is null ? null : CurrentUnavailableFollowUp(remember: true));
+        if (started)
+        {
+            _workingPlayback = !_showingUnavailableDesktop && YouTubeUrlHelper.ShouldUsePlayerShell(target.Url);
+        }
+
         if (!started && !wasLoading)
         {
             EndLoad();
@@ -1021,6 +1029,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        _workingPlayback = false;
         await _host.NavigateAsync(
             YouTubeUrlHelper.PlayerShellBlankUrl,
             _settings.Muted,
@@ -1036,6 +1045,8 @@ public partial class App : System.Windows.Application
         }
 
         CancelAwaitingFirstAvailable();
+        BumpSwitchGeneration();
+        _workingPlayback = false;
         _settings.NoLiveStream = true;
         _settings.LastUrl = null;
         _settings.SelectedStreamId = null;
@@ -1613,7 +1624,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            if (!YouTubeUrlHelper.TryResolve(confirmed, _settings.Muted, null, out _, out var error))
+            if (!YouTubeUrlHelper.TryResolve(confirmed, _settings.Muted, null, out var pasted, out var error))
             {
                 // Dialog already validated; this is a defensive re-check — keep feedback in-app log only.
                 AppLog.Warn($"Set URL rejected after dialog: {error}");
@@ -1621,16 +1632,28 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            var match = _catalogService?.FindByUrl(confirmed);
+            if (match is not null)
+            {
+                await ApplyCatalogStreamAsync(match);
+                _host?.YieldFocusToDesktop();
+                return;
+            }
+
             CancelAwaitingFirstAvailable();
-            _settings.NoLiveStream = false;
-            _settings.LastUrl = confirmed;
-            var match = _catalogService?.FindByUrl(_settings.LastUrl);
-            _settings.SelectedStreamId = match?.Id;
-            _channelIdHint = match?.ChannelId;
-            _settings.Paused = false;
-            _settingsService?.Save(_settings);
-            RebuildCatalogMenu();
-            RefreshTrayStatus();
+            var generation = BumpSwitchGeneration();
+            var sameUrl = string.Equals(confirmed, _settings.LastUrl, StringComparison.OrdinalIgnoreCase);
+            if (StreamSwitch.Choose(
+                    _workingPlayback,
+                    sameUrl,
+                    StreamSwitch.PastedUrlNeedsConfirmation(pasted.Kind)) == StreamSwitch.Decision.ConfirmFirst)
+            {
+                await ConfirmPastedChannelAsync(confirmed, generation);
+                _host?.YieldFocusToDesktop();
+                return;
+            }
+
+            CommitPastedUrl(confirmed, pastedChannelId: null);
             await NavigateCurrentAsync(force: true);
             _host?.YieldFocusToDesktop();
         }
@@ -1713,6 +1736,19 @@ public partial class App : System.Windows.Application
         }
 
         CancelAwaitingFirstAvailable();
+        var generation = BumpSwitchGeneration();
+        var same = IsSameCatalogSelection(stream, recording);
+        var kind = PlaybackKind(stream);
+        if (StreamSwitch.Choose(
+                _workingPlayback,
+                same,
+                StreamSwitch.CatalogNeedsConfirmation(recording, kind)) == StreamSwitch.Decision.ConfirmFirst)
+        {
+            await ConfirmCatalogSwitchAsync(stream, kind, generation);
+            _host?.YieldFocusToDesktop();
+            return;
+        }
+
         RememberCatalogSelection(stream);
         RebuildCatalogMenu();
         RefreshTrayStatus();
@@ -1720,6 +1756,124 @@ public partial class App : System.Windows.Application
         _host?.YieldFocusToDesktop();
         // The tray status already names the stream. A balloon tip also plays the Windows alert chime.
     }
+
+    private async Task ConfirmCatalogSwitchAsync(CatalogStream stream, string? kind, int generation)
+    {
+        var channel = YouTubeUrlHelper.ChannelIdForLiveLookup(
+            stream.Url,
+            stream.ChannelId,
+            _settings.Muted,
+            _settings.Paused);
+        YouTubeUrlHelper.LiveBroadcastLookup? prepared = null;
+        string? preparedChannel = null;
+        bool? available;
+        if (string.Equals(kind, "channel-live-embed", StringComparison.Ordinal) && !string.IsNullOrEmpty(channel))
+        {
+            var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channel, _liveLookupCts.Token);
+            if (!SwitchStillCurrent(generation))
+            {
+                return;
+            }
+
+            prepared = lookup;
+            preparedChannel = channel;
+            available = lookup.Completed ? !string.IsNullOrEmpty(lookup.VideoId) : null;
+        }
+        else
+        {
+            available = await YouTubeUrlHelper.TryProbePlaybackAvailableAsync(
+                stream.Url,
+                stream.ChannelId,
+                _liveLookupCts.Token);
+            if (!SwitchStillCurrent(generation))
+            {
+                return;
+            }
+        }
+
+        if (available == true)
+        {
+            RememberCatalogSelection(stream);
+            RebuildCatalogMenu();
+            RefreshTrayStatus();
+            await NavigateCurrentAsync(
+                force: true,
+                preparedLookup: prepared,
+                preparedChannelId: preparedChannel);
+            return;
+        }
+
+        NoteRejectedSwitch(stream.Name, available == false);
+    }
+
+    private async Task ConfirmPastedChannelAsync(string url, int generation)
+    {
+        var channel = YouTubeUrlHelper.ChannelIdForLiveLookup(url, null, _settings.Muted, _settings.Paused);
+        if (string.IsNullOrEmpty(channel))
+        {
+            NoteRejectedSwitch(null, unavailable: false);
+            return;
+        }
+
+        var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channel, _liveLookupCts.Token);
+        if (!SwitchStillCurrent(generation))
+        {
+            return;
+        }
+
+        if (lookup.Completed && !string.IsNullOrEmpty(lookup.VideoId))
+        {
+            CommitPastedUrl(url, channel);
+            await NavigateCurrentAsync(
+                force: true,
+                preparedLookup: lookup,
+                preparedChannelId: channel);
+            return;
+        }
+
+        NoteRejectedSwitch(null, lookup.Completed);
+    }
+
+    private void CommitPastedUrl(string url, string? pastedChannelId)
+    {
+        _settings.NoLiveStream = false;
+        _settings.LastUrl = url;
+        _settings.SelectedStreamId = null;
+        _channelIdHint = pastedChannelId;
+        _settings.Paused = false;
+        _settingsService?.Save(_settings);
+        RebuildCatalogMenu();
+        RefreshTrayStatus();
+    }
+
+    private void NoteRejectedSwitch(string? name, bool unavailable)
+    {
+        var title = unavailable ? StreamSwitch.UnavailableTitle : StreamSwitch.UncheckedTitle;
+        AppLog.Info(title + " — " + StreamSwitch.Detail(name));
+        CloseTrayPointer();
+        _trayPointer = TrayPointerWindow.TryShow(title, StreamSwitch.Detail(name));
+    }
+
+    private static string? PlaybackKind(CatalogStream stream) =>
+        YouTubeUrlHelper.TryResolve(stream.Url, muted: true, stream.ChannelId, out var target, out _, paused: false)
+            ? target.Kind
+            : null;
+
+    private bool IsSameCatalogSelection(CatalogStream stream, bool recording)
+    {
+        if (recording)
+        {
+            return string.IsNullOrWhiteSpace(_settings.SelectedStreamId)
+                && string.Equals(_settings.LastUrl, stream.Url, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(_settings.SelectedStreamId, stream.Id, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private int BumpSwitchGeneration() => ++_switchGeneration;
+
+    private bool SwitchStillCurrent(int generation) =>
+        generation == _switchGeneration && !_quitting && !_settings.NoLiveStream;
 
     private async Task SwitchToFirstAvailableAsync() =>
         await ResolveFirstAvailableAsync(allowWait: true, announce: true, fromAuto: false);
@@ -2619,6 +2773,7 @@ public partial class App : System.Windows.Application
         }
 
         _quitting = true;
+        BumpSwitchGeneration();
         EndLoad();
         _liveFollowTimer?.Stop();
         _liveFollowTimer = null;

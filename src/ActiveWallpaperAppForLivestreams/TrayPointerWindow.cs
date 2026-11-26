@@ -30,7 +30,15 @@ internal sealed class TrayPointerWindow : Window
     private TrayPointerCue.TaskbarEdge _edge = TrayPointerCue.TaskbarEdge.Bottom;
     private bool _closed;
 
-    private TrayPointerWindow()
+    internal const string StartupTitle = "Running in the system tray";
+
+    /// <summary>Startup cue copy when no title or detail is passed.</summary>
+    internal static (string Title, string Detail) CueCopy(string? title, string? detail) =>
+        (
+            string.IsNullOrWhiteSpace(title) ? StartupTitle : title.Trim(),
+            string.IsNullOrWhiteSpace(detail) ? AppVersion.ProductName : detail.Trim());
+
+    private TrayPointerWindow(string titleText, string detailText)
     {
         Width = TrayPointerCue.WidthDip;
         Height = TrayPointerCue.HeightDip;
@@ -73,13 +81,13 @@ internal sealed class TrayPointerWindow : Window
 
         var title = new TextBlock
         {
-            Text = "Running in the system tray",
+            Text = titleText,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         };
         var detail = new TextBlock
         {
-            Text = AppVersion.ProductName,
+            Text = detailText,
             Margin = new Thickness(0, 2, 0, 0),
             TextWrapping = TextWrapping.Wrap
         };
@@ -113,9 +121,7 @@ internal sealed class TrayPointerWindow : Window
         };
         ApplyArrow(TrayPointerCue.TaskbarEdge.Bottom);
         Content = _frame;
-        System.Windows.Automation.AutomationProperties.SetName(
-            this,
-            AppVersion.ProductName + " is running in the system tray.");
+        System.Windows.Automation.AutomationProperties.SetName(this, titleText + ". " + detailText);
 
         PreviewMouseLeftButtonDown += (_, _) => Dismiss();
         KeyDown += (_, e) =>
@@ -138,7 +144,7 @@ internal sealed class TrayPointerWindow : Window
         };
     }
 
-    internal static TrayPointerWindow? TryShow()
+    internal static TrayPointerWindow? TryShow(string? title = null, string? detail = null)
     {
         try
         {
@@ -148,7 +154,12 @@ internal sealed class TrayPointerWindow : Window
                 return null;
             }
 
-            var window = new TrayPointerWindow();
+            var copy = CueCopy(title, detail);
+            var window = new TrayPointerWindow(copy.Title, copy.Detail);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                window.Height = TrayPointerCue.HeightDip + 28;
+            }
             var scale = PrimaryDpiScale();
             var anchor = TrayPointerCue.Place(
                 TrayPointerCue.ToDips(screen.Bounds, scale),
