@@ -63,15 +63,20 @@ public class TrayMenuTextTests
         var captions = tray.MainMenuCaptions();
         Assert.Equal("Family Friendly streams", captions[^1]);
         var quit = -1;
+        var about = -1;
         for (var i = 0; i < captions.Count; i++)
         {
             if (captions[i] == "Quit " + AppVersion.ProductName)
             {
                 quit = i;
             }
+            else if (captions[i] == "About…")
+            {
+                about = i;
+            }
         }
 
-        Assert.True(quit >= 0 && quit < captions.Count - 1);
+        Assert.True(quit >= 0 && about > quit && about < captions.Count - 1);
     }
 
     [Theory]
