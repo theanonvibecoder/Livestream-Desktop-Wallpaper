@@ -13,7 +13,7 @@ public class CheckProgressLogTests
     }
 
     [Theory]
-    [InlineData("Dust Ups Texas", true, "Dust Ups Texas · live")]
+    [InlineData("Dustups Ranch (Sierra Blanca, TX, USA)", true, "Dustups Ranch (Sierra Blanca, TX, USA) · live")]
     [InlineData("Oregon Zoo", false, "Oregon Zoo · not live")]
     [InlineData("explore.org", null, "explore.org · unknown")]
     [InlineData("  ", null, "Stream · unknown")]

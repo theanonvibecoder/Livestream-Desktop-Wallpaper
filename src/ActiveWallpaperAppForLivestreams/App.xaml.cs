@@ -813,7 +813,7 @@ public partial class App : System.Windows.Application
 
         if (!YouTubeUrlHelper.TryResolve(url, _settings.Muted, _channelIdHint, out var target, out var error, _settings.Paused))
         {
-            AppLog.Warn($"Invalid current URL ({error}); falling back to default Dust Ups Texas live.");
+            AppLog.Warn($"Invalid current URL ({error}); falling back to default Dustups Ranch (Sierra Blanca, TX, USA) live.");
             var fallback = _catalogService?.GetDefaultStream();
             url = fallback?.Url ?? StreamCatalogService.DefaultLiveUrl;
             _settings.LastUrl = url;

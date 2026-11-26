@@ -9,7 +9,7 @@ public class TrayMenuTextTests
 {
     [Theory]
     [InlineData("Wildlife & Habitat Restoration", "Wildlife && Habitat Restoration")]
-    [InlineData("Dust Ups Texas", "Dust Ups Texas")]
+    [InlineData("Dustups Ranch (Sierra Blanca, TX, USA)", "Dustups Ranch (Sierra Blanca, TX, USA)")]
     [InlineData("A & B & C", "A && B && C")]
     public void EscapeMenuText_DoublesAmpersands(string input, string expected)
     {
@@ -27,9 +27,9 @@ public class TrayMenuTextTests
         Assert.True(muted.Length <= TrayIconService.TrayTipLimit);
         Assert.True(sound.Length <= TrayIconService.TrayTipLimit);
 
-        var dustups = TrayIconService.FormatTooltip(false, "Dust Ups Texas", paused: false, muted: false);
+        var dustups = TrayIconService.FormatTooltip(false, "Dustups Ranch (Sierra Blanca, TX, USA)", paused: false, muted: false);
         Assert.Contains("playing, sound on", dustups, StringComparison.Ordinal);
-        Assert.EndsWith("Dust Ups Texas", dustups, StringComparison.Ordinal);
+        Assert.EndsWith("Dustups Ranch (Sierra Blanca, TX, USA)", dustups, StringComparison.Ordinal);
         Assert.True(dustups.Length <= TrayIconService.TrayTipLimit);
 
         var playing = TrayIconService.FormatTooltip(false, new string('A', 200), paused: false, muted: false);

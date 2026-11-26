@@ -277,7 +277,7 @@ public sealed class StreamCatalogService
                     new CatalogStream
                     {
                         Id = "dustups-texas",
-                        Name = "Dust Ups Texas",
+                        Name = "Dustups Ranch (Sierra Blanca, TX, USA)",
                         Url = DefaultLiveUrl,
                         ChannelId = RecordedBroadcasts.DustupsRanchChannelId,
                         Notes = "Shaun Overton's Dustups Ranch (fallback catalog).",

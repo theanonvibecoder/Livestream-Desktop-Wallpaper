@@ -26,8 +26,8 @@ public class StreamLoadProgressTests
     public void FormatMessage_NamesTheStreamAndTheStage()
     {
         Assert.Equal(
-            "Loading \"Dust Ups Texas\". About 42% — opening the player.",
-            StreamLoadProgress.FormatMessage("  Dust   Ups Texas \n", StreamLoadProgress.Phase.OpeningPlayer, 42));
+            "Loading \"Dustups Ranch (Sierra Blanca, TX, USA)\". About 42% — opening the player.",
+            StreamLoadProgress.FormatMessage("  Dustups   Ranch (Sierra Blanca, TX, USA) \n", StreamLoadProgress.Phase.OpeningPlayer, 42));
         Assert.Equal(
             "Loading the livestream. About 8% — finding the livestream.",
             StreamLoadProgress.FormatMessage("   ", StreamLoadProgress.Phase.FindingBroadcast, 8));
@@ -51,7 +51,7 @@ public class StreamLoadProgressTests
     public void LoadingShell_CarriesTheEstimateAndClearsWhenThePictureIsUp()
     {
         var finding = YouTubeUrlHelper.PlayerShellLoadingUrl(
-            "Loading \"Dust Ups Texas\". About 8% — finding the livestream.",
+            "Loading \"Dustups Ranch (Sierra Blanca, TX, USA)\". About 8% — finding the livestream.",
             8,
             3);
         Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(finding));
@@ -63,7 +63,7 @@ public class StreamLoadProgressTests
         var embed = YouTubeUrlHelper.PlayerShellNavigationUrl(
             "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1",
             unavailableMessage: null,
-            "Loading \"Dust Ups Texas\". About 42% — opening the player.",
+            "Loading \"Dustups Ranch (Sierra Blanca, TX, USA)\". About 42% — opening the player.",
             42,
             4);
         Assert.Contains("src=", embed, StringComparison.Ordinal);
@@ -72,7 +72,7 @@ public class StreamLoadProgressTests
         Assert.True(YouTubeUrlHelper.ShellHasEmbed(embed));
         Assert.False(YouTubeUrlHelper.ShellIsNotice(embed));
         Assert.True(YouTubeUrlHelper.ShellIsNotice(
-            YouTubeUrlHelper.PlayerShellNoticeUrl("Livestream \"Dust Ups Texas\" is unavailable.")));
+            YouTubeUrlHelper.PlayerShellNoticeUrl("Livestream \"Dustups Ranch (Sierra Blanca, TX, USA)\" is unavailable.")));
 
         var script = WallpaperHost.BuildLoadingScript("Say \"hello\"", 42, 4);
         Assert.Contains(System.Text.Json.JsonSerializer.Serialize("Say \"hello\""), script, StringComparison.Ordinal);

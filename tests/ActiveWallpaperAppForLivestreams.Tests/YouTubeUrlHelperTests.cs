@@ -399,8 +399,8 @@ public class YouTubeUrlHelperTests
     [Fact]
     public void UnavailableStreamMessage_NamesTheSelectedStream()
     {
-        const string named = "Livestream \"Dust Ups Texas\" is unavailable.";
-        Assert.Equal(named, YouTubeUrlHelper.UnavailableStreamMessage("Dust Ups Texas"));
+        const string named = "Livestream \"Dustups Ranch (Sierra Blanca, TX, USA)\" is unavailable.";
+        Assert.Equal(named, YouTubeUrlHelper.UnavailableStreamMessage("Dustups Ranch (Sierra Blanca, TX, USA)"));
         Assert.Equal(
             "Livestream \"U.S. Fish & Wildlife Service\" is unavailable.",
             YouTubeUrlHelper.UnavailableStreamMessage("  U.S. Fish & Wildlife Service \n"));
@@ -410,7 +410,7 @@ public class YouTubeUrlHelperTests
 
         var notice = YouTubeUrlHelper.PlayerShellNoticeUrl(named);
         Assert.StartsWith("https://wallpaper.invalid/player.html?notice=", notice, StringComparison.Ordinal);
-        Assert.Contains(Uri.EscapeDataString("Dust Ups Texas"), notice, StringComparison.Ordinal);
+        Assert.Contains(Uri.EscapeDataString("Dustups Ranch (Sierra Blanca, TX, USA)"), notice, StringComparison.Ordinal);
         Assert.DoesNotContain("<", notice, StringComparison.Ordinal);
         Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(notice));
 
@@ -447,9 +447,9 @@ public class YouTubeUrlHelperTests
             + ");",
             WallpaperHost.BuildUnavailableMessageScript("Livestream \"A & B\" is unavailable."));
 
-        var shown = YouTubeUrlHelper.DesktopUnavailablePage(showNotice: true, "Dust Ups Texas");
+        var shown = YouTubeUrlHelper.DesktopUnavailablePage(showNotice: true, "Dustups Ranch (Sierra Blanca, TX, USA)");
         Assert.Equal(notice, shown);
-        var hidden = YouTubeUrlHelper.DesktopUnavailablePage(showNotice: false, "Dust Ups Texas");
+        var hidden = YouTubeUrlHelper.DesktopUnavailablePage(showNotice: false, "Dustups Ranch (Sierra Blanca, TX, USA)");
         Assert.Equal(YouTubeUrlHelper.PlayerShellBlankUrl, hidden);
         Assert.Equal("https://wallpaper.invalid/player.html", hidden);
         Assert.DoesNotContain("notice=", hidden, StringComparison.Ordinal);
@@ -487,7 +487,7 @@ public class YouTubeUrlHelperTests
 
         var detail = YouTubeUrlHelper.UnavailableCheckingAutoSwitchLine;
         var notice = YouTubeUrlHelper.PlayerShellNoticeUrl(
-            YouTubeUrlHelper.UnavailableStreamMessage("Dust Ups Texas"),
+            YouTubeUrlHelper.UnavailableStreamMessage("Dustups Ranch (Sierra Blanca, TX, USA)"),
             detail);
         Assert.Contains("&detail=", notice, StringComparison.Ordinal);
         Assert.Contains(Uri.EscapeDataString("Checking other livestreams"), notice, StringComparison.Ordinal);
@@ -496,14 +496,14 @@ public class YouTubeUrlHelperTests
         Assert.True(YouTubeUrlHelper.IsAllowedWebViewNavigation(notice));
         Assert.Equal(
             notice,
-            YouTubeUrlHelper.DesktopUnavailablePage(showNotice: true, "Dust Ups Texas", detail));
+            YouTubeUrlHelper.DesktopUnavailablePage(showNotice: true, "Dustups Ranch (Sierra Blanca, TX, USA)", detail));
         Assert.Equal(
             YouTubeUrlHelper.PlayerShellBlankUrl,
-            YouTubeUrlHelper.DesktopUnavailablePage(showNotice: false, "Dust Ups Texas", detail));
+            YouTubeUrlHelper.DesktopUnavailablePage(showNotice: false, "Dustups Ranch (Sierra Blanca, TX, USA)", detail));
 
         var shell = YouTubeUrlHelper.PlayerShellNavigationUrl(
             "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1",
-            YouTubeUrlHelper.UnavailableStreamMessage("Dust Ups Texas"),
+            YouTubeUrlHelper.UnavailableStreamMessage("Dustups Ranch (Sierra Blanca, TX, USA)"),
             unavailableDetail: YouTubeUrlHelper.UnavailableAutoSwitchLine);
         Assert.Contains("&unavailable=", shell, StringComparison.Ordinal);
         Assert.Contains("&detail=", shell, StringComparison.Ordinal);

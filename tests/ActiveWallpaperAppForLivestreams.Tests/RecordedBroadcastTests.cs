@@ -131,7 +131,7 @@ public class RecordedBroadcastTests
                     new CatalogStream
                     {
                         Id = "dustups-texas",
-                        Name = "Dust Ups Texas",
+                        Name = "Dustups Ranch (Sierra Blanca, TX, USA)",
                         Url = "https://www.youtube.com/@dustupstexas/live",
                         ChannelId = RecordedBroadcasts.DustupsRanchChannelId
                     },
@@ -171,7 +171,7 @@ public class RecordedBroadcastTests
         var slots = RecordedBroadcasts.DistinctChannels(categories);
 
         Assert.Equal(2, slots.Count);
-        Assert.Contains(slots, slot => slot.ChannelId == RecordedBroadcasts.DustupsRanchChannelId && slot.Name == "Dust Ups Texas");
+        Assert.Contains(slots, slot => slot.ChannelId == RecordedBroadcasts.DustupsRanchChannelId && slot.Name == "Dustups Ranch (Sierra Blanca, TX, USA)");
         Assert.DoesNotContain(slots, slot => slot.ChannelId == otherChannel);
 
         var service = new StreamCatalogService();
@@ -259,7 +259,7 @@ public class RecordedBroadcastTests
                     new CatalogStream
                     {
                         Id = "dustups-texas",
-                        Name = "Dust Ups Texas",
+                        Name = "Dustups Ranch (Sierra Blanca, TX, USA)",
                         Url = "https://www.youtube.com/@dustupstexas/live",
                         ChannelId = RecordedBroadcasts.DustupsRanchChannelId
                     }
@@ -279,7 +279,7 @@ public class RecordedBroadcastTests
             categories));
         Assert.True(RecordedBroadcasts.IsAllowed(
             RecordedBroadcasts.ToStream(
-                Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dust Ups Texas", 2),
+                Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dustups Ranch (Sierra Blanca, TX, USA)", 2),
                 new RecordedBroadcasts.Video("ggggggggggg", "Ranch")),
             categories));
     }
