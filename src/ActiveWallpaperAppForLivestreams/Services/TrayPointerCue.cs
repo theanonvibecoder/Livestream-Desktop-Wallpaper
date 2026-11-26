@@ -11,7 +11,11 @@ internal static class TrayPointerCue
     internal static readonly TimeSpan Duration = TimeSpan.FromSeconds(6);
 
     internal const double WidthDip = 300;
-    internal const double HeightDip = 92;
+
+    /// <summary>
+    /// One text row with Close on the right. The old height stacked Close underneath.
+    /// </summary>
+    internal const double HeightDip = 56;
     internal const double MarginDip = 12;
 
     /// <summary>

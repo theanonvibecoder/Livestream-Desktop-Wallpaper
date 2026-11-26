@@ -12,6 +12,7 @@ public class TrayPointerCueTests
     {
         Assert.True(TrayPointerCue.DurationIsShortAttention);
         Assert.Equal(TimeSpan.FromSeconds(6), TrayPointerCue.Duration);
+        Assert.InRange(TrayPointerCue.HeightDip, 40, 64);
     }
 
     [Fact]

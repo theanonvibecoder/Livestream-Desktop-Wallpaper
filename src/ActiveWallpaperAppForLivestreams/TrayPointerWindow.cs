@@ -23,7 +23,7 @@ internal sealed class TrayPointerWindow : Window
     private const int WsExToolWindow = 0x00000080;
 
     private readonly ArrowPath _arrow;
-    private readonly StackPanel _words;
+    private readonly Grid _words;
     private readonly Grid _row;
     private readonly Border _frame;
     private readonly DispatcherTimer _timer;
@@ -94,17 +94,27 @@ internal sealed class TrayPointerWindow : Window
         var dismiss = new Button
         {
             Content = "Close",
-            Margin = new Thickness(0, 8, 0, 0),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            Padding = new Thickness(10, 2, 10, 2),
+            Margin = new Thickness(8, 0, 0, 0),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
+            HorizontalContentAlignment = System.Windows.HorizontalAlignment.Right,
+            Padding = new Thickness(6, 0, 6, 0),
+            MinWidth = 0,
+            MinHeight = 0,
             IsTabStop = true
         };
         System.Windows.Automation.AutomationProperties.SetName(dismiss, "Close tray hint");
         dismiss.Click += (_, _) => Dismiss();
 
-        _words = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
-        _words.Children.Add(title);
-        _words.Children.Add(detail);
+        var text = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
+        text.Children.Add(title);
+        text.Children.Add(detail);
+        _words = new Grid { VerticalAlignment = System.Windows.VerticalAlignment.Center };
+        _words.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _words.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(text, 0);
+        Grid.SetColumn(dismiss, 1);
+        _words.Children.Add(text);
         _words.Children.Add(dismiss);
 
         _row = new Grid();
@@ -144,6 +154,14 @@ internal sealed class TrayPointerWindow : Window
         };
     }
 
+    /// <summary>Height of the text row plus Close, instead of a stacked button row.</summary>
+    private double FitHeight()
+    {
+        _frame.Measure(new System.Windows.Size(Width, double.PositiveInfinity));
+        var measured = Math.Ceiling(_frame.DesiredSize.Height);
+        return measured > 1 ? measured : TrayPointerCue.HeightDip;
+    }
+
     internal static TrayPointerWindow? TryShow(string? title = null, string? detail = null)
     {
         try
@@ -156,10 +174,7 @@ internal sealed class TrayPointerWindow : Window
 
             var copy = CueCopy(title, detail);
             var window = new TrayPointerWindow(copy.Title, copy.Detail);
-            if (!string.IsNullOrWhiteSpace(title))
-            {
-                window.Height = TrayPointerCue.HeightDip + 28;
-            }
+            window.Height = window.FitHeight();
             var scale = PrimaryDpiScale();
             var anchor = TrayPointerCue.Place(
                 TrayPointerCue.ToDips(screen.Bounds, scale),
@@ -193,14 +208,14 @@ internal sealed class TrayPointerWindow : Window
             _arrow.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             _words.Margin = new Thickness(0, 0, clear, 0);
             _frame.Padding = hint.AlongBottom
-                ? new Thickness(12, 8, inset, inset)
-                : new Thickness(12, inset, inset, 8);
+                ? new Thickness(10, 4, inset, inset)
+                : new Thickness(10, inset, inset, 4);
         }
         else
         {
             _arrow.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
             _words.Margin = new Thickness(clear, 0, 0, 0);
-            _frame.Padding = new Thickness(inset, 8, 12, inset);
+            _frame.Padding = new Thickness(inset, 4, 10, inset);
         }
 
         _arrow.VerticalAlignment = hint.AlongBottom
