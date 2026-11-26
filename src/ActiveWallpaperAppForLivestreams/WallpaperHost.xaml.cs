@@ -392,8 +392,11 @@ public partial class WallpaperHost : Window
         iframe{border:0;width:100%;height:100%}
         #notice{box-sizing:border-box;min-height:100%;display:flex;align-items:center;justify-content:center;padding:8vh 8vw;color:#f5f5f5;font-family:"Segoe UI",sans-serif;font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;text-align:center}
         #loading{position:fixed;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;padding:8vh 8vw;background:#000;color:#f5f5f5;font-family:"Segoe UI",sans-serif;text-align:center}
-        #loading .label{font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
-        #loading .status{white-space:nowrap}
+        #loading .label{display:flex;flex-direction:column;align-items:center;gap:0.2em;max-width:min(24em,84vw);font-size:clamp(22px,3.2vw,48px);font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;text-wrap:balance}
+        #loading .title,#loading .status{display:block;margin:0;max-width:100%;text-align:center}
+        #loading .title{text-wrap:balance;overflow-wrap:break-word}
+        #loading .status{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline}
+        #loading .about,#loading .pct,#loading .phase{white-space:nowrap}
         #loading .pct{display:inline-block;width:5ch;text-align:right;vertical-align:baseline;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
         #loading .phase{display:inline-grid;vertical-align:baseline;text-align:left}
         #loading .phase span{grid-area:1/1}
@@ -428,13 +431,13 @@ public partial class WallpaperHost : Window
             var phase = label.querySelector('.phase');
             if (!title || !pct || !phase) {
               label.textContent = '';
-              title = document.createElement('span');
+              title = document.createElement('p');
               title.className = 'title';
-              var status = document.createElement('span');
+              var status = document.createElement('p');
               status.className = 'status';
               var about = document.createElement('span');
               about.className = 'about';
-              about.textContent = ' About ';
+              about.textContent = 'About ';
               pct = document.createElement('span');
               pct.className = 'pct';
               phase = document.createElement('span');

@@ -89,7 +89,12 @@ public class StreamLoadProgressTests
         Assert.Contains("tabular-nums", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains(".pct{display:inline-block;width:5ch;text-align:right", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("placeLoadingText", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
-        Assert.Contains("white-space:nowrap", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("text-wrap:balance", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("#loading .title,#loading .status{display:block", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains(".about,#loading .pct,#loading .phase{white-space:nowrap", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.DoesNotContain("#loading .status{white-space:nowrap", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("createElement('p')", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
+        Assert.Contains("about.textContent = 'About '", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains(".phase{display:inline-grid", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("finding the livestream.", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
         Assert.Contains("waiting for the picture.", WallpaperHost.PlayerShellDocument, StringComparison.Ordinal);
