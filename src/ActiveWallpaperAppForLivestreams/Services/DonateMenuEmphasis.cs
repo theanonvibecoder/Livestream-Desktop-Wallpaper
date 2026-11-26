@@ -56,15 +56,25 @@ internal static class DonateMenuEmphasis
         return Opaque(back.IsEmpty || back.A < 255 ? SystemColors.Menu : back);
     }
 
-    internal static void ApplyToText(ToolStripItemTextRenderEventArgs e, ToolStripItem donateItem)
+    internal static void ApplyToText(ToolStripItemTextRenderEventArgs e, params ToolStripItem[] projectItems)
     {
-        if (!ReferenceEquals(e.Item, donateItem) || !donateItem.Enabled)
+        var match = false;
+        foreach (var item in projectItems)
+        {
+            if (ReferenceEquals(e.Item, item))
+            {
+                match = true;
+                break;
+            }
+        }
+
+        if (!match || !e.Item.Enabled)
         {
             return;
         }
 
         var surface = e.ToolStrip is null ? SystemColors.Menu : MenuSurface(e.ToolStrip);
-        e.TextColor = donateItem.Selected || donateItem.Pressed
+        e.TextColor = e.Item.Selected || e.Item.Pressed
             ? SystemColors.HighlightText
             : TextColor(surface, SystemInformation.HighContrast, SystemColors.HotTrack);
     }
@@ -91,32 +101,32 @@ internal static class DonateMenuEmphasis
 
     internal sealed class ProfessionalRenderer : ToolStripProfessionalRenderer
     {
-        private readonly ToolStripItem _donateItem;
+        private readonly ToolStripItem[] _projectItems;
 
-        internal ProfessionalRenderer(ToolStripItem donateItem)
+        internal ProfessionalRenderer(params ToolStripItem[] projectItems)
         {
-            _donateItem = donateItem;
+            _projectItems = projectItems;
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            ApplyToText(e, _donateItem);
+            ApplyToText(e, _projectItems);
             base.OnRenderItemText(e);
         }
     }
 
     internal sealed class SystemRenderer : ToolStripSystemRenderer
     {
-        private readonly ToolStripItem _donateItem;
+        private readonly ToolStripItem[] _projectItems;
 
-        internal SystemRenderer(ToolStripItem donateItem)
+        internal SystemRenderer(params ToolStripItem[] projectItems)
         {
-            _donateItem = donateItem;
+            _projectItems = projectItems;
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            ApplyToText(e, _donateItem);
+            ApplyToText(e, _projectItems);
             base.OnRenderItemText(e);
         }
     }

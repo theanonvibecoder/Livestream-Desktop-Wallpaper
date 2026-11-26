@@ -152,6 +152,20 @@ public sealed class StreamCatalogService
                     stream.DonationUrl = donationUrl;
                 }
 
+                if (string.IsNullOrWhiteSpace(stream.AboutUrl))
+                {
+                    stream.AboutUrl = null;
+                }
+                else if (!DonationLinks.TryNormalize(stream.AboutUrl, out var aboutUrl))
+                {
+                    AppLog.Warn($"Dropping about link for '{stream.Id}'.");
+                    stream.AboutUrl = null;
+                }
+                else
+                {
+                    stream.AboutUrl = aboutUrl;
+                }
+
                 if (StreamDaylight.NormalizeZone(stream.TimeZone) is { } timeZone)
                 {
                     stream.TimeZone = timeZone;

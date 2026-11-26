@@ -46,4 +46,10 @@ public sealed class CatalogStream
     /// we could verify. The tray shows it only while this stream is playing.
     /// </summary>
     public string? DonationUrl { get; set; }
+
+    /// <summary>
+    /// Optional https page about this project. The tray shows it only while this stream is playing,
+    /// donations are compiled in, and there is no donation link. Same address rules as <see cref="DonationUrl"/>.
+    /// </summary>
+    public string? AboutUrl { get; set; }
 }

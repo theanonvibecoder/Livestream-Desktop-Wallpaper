@@ -20,21 +20,24 @@
           "name": "explore.org",
           "url": "https://www.youtube.com/@explore/live",
           "channelId": "UC-zurjw5Z2hYYtBR1cO4FHA",
-          "notes": "explore.org main channel — nature and wildlife live cams."
+          "notes": "explore.org main channel — nature and wildlife live cams.",
+          "aboutUrl": "https://explore.org/about-us"
         },
         {
           "id": "explore-africa",
           "name": "Explore Africa (wildlife cams)",
           "url": "https://www.youtube.com/@ExploreAfrica/live",
           "channelId": "UC3DWrk_z1sH3ix1QNQTFr7w",
-          "notes": "explore.org African wildlife live cams (waterholes, safari, and related feeds)."
+          "notes": "explore.org African wildlife live cams (waterholes, safari, and related feeds).",
+          "aboutUrl": "https://explore.org/about-us"
         },
         {
           "id": "explore-live-nature-cams",
           "name": "Explore Live Nature Cams",
           "url": "https://www.youtube.com/@ExploreLiveNatureCams/live",
           "channelId": "UC8NnosPOvXnm0O1u5YnLQiw",
-          "notes": "explore.org nature network — wolves, bears, aquariums, bird nests, and other wildlife cams."
+          "notes": "explore.org nature network — wolves, bears, aquariums, bird nests, and other wildlife cams.",
+          "aboutUrl": "https://explore.org/about-us"
         },
         {
           "id": "international-wolf-center-north",
@@ -140,7 +143,8 @@
           "url": "https://www.youtube.com/@ChannelIslandsNPS/live",
           "channelId": "UCmMJ6DdRPdjXGISk_3lUMew",
           "notes": "U.S. National Park Service — Channel Islands.",
-          "timeZone": "America/Los_Angeles"
+          "timeZone": "America/Los_Angeles",
+          "aboutUrl": "https://www.nps.gov/chis/learn/index.htm"
         },
         {
           "id": "yellowstone-nps",
@@ -148,7 +152,8 @@
           "url": "https://www.youtube.com/@yellowstonenps/live",
           "channelId": "UCaiMu1oDfXlgIkzQwR04aYg",
           "notes": "U.S. National Park Service — Yellowstone.",
-          "timeZone": "America/Denver"
+          "timeZone": "America/Denver",
+          "aboutUrl": "https://www.nps.gov/yell/index.htm"
         },
         {
           "id": "glacier-nps",
@@ -164,7 +169,8 @@
           "name": "Africam",
           "url": "https://www.youtube.com/@Africamvideos/live",
           "channelId": "UCuoNAKa3P0QR1Lw9QdpmoVg",
-          "notes": "Africam — 24/7 wildlife cameras at African waterholes and conservancies."
+          "notes": "Africam — 24/7 wildlife cameras at African waterholes and conservancies.",
+          "aboutUrl": "https://africam.com/africam-story/"
         },
         {
           "id": "namibiacam",
@@ -172,14 +178,16 @@
           "url": "https://www.youtube.com/@NamibiaCam/live",
           "channelId": "UC9X6gGKDv2yhMoofoeS7-Gg",
           "notes": "Gondwana Collection Namibia — 24/7 waterhole cameras in the Namib, Kalahari, Kwando, and Etosha.",
-          "timeZone": "Africa/Windhoek"
+          "timeZone": "Africa/Windhoek",
+          "aboutUrl": "https://gondwana-collection.com/namibiacam"
         },
         {
           "id": "wildearth",
           "name": "WildEarth",
           "url": "https://www.youtube.com/@WildEarth/live",
           "channelId": "UCV6HJBZD_hZcIX9JVJ3dCXQ",
-          "notes": "Live safari drives most days from southern African reserves, plus waterhole broadcasts."
+          "notes": "Live safari drives most days from southern African reserves, plus waterhole broadcasts.",
+          "aboutUrl": "https://wildearth.tv/about"
         },
         {
           "id": "american-eagle-foundation",
@@ -195,7 +203,8 @@
           "url": "https://www.youtube.com/@PIPenguinParade/live",
           "channelId": "UCCKSu4XoRcJ6vPF7CLsPJdw",
           "notes": "Phillip Island, Victoria, Australia (AEST/AEDT). Not-for-profit nature park. Little penguin burrow cam.",
-          "timeZone": "Australia/Melbourne"
+          "timeZone": "Australia/Melbourne",
+          "aboutUrl": "https://www.penguins.org.au/about/"
         },
         {
           "id": "sea-eagle-cam",
@@ -229,7 +238,8 @@
           "url": "https://www.youtube.com/channel/UCSlIi8WXERrJUce_les6V6w/live",
           "channelId": "UCSlIi8WXERrJUce_les6V6w",
           "notes": "Ōamaru, New Zealand (NZST/NZDT). Little penguin landing and colony cams with the Urban Wildlife Trust.",
-          "timeZone": "Pacific/Auckland"
+          "timeZone": "Pacific/Auckland",
+          "aboutUrl": "https://www.penguins.co.nz/our-story/"
         },
         {
           "id": "northern-royal-albatross",
@@ -237,7 +247,8 @@
           "url": "https://www.youtube.com/watch?v=Mm_zVDDUeNA",
           "channelId": "UCZXZQxS3d6NpR-eH_gdDwYA",
           "notes": "Pukekura/Taiaroa Head, Otago Peninsula, New Zealand (NZST/NZDT). 2026/27 breeding-season nest stream from the Department of Conservation and Cornell Lab Bird Cams.",
-          "timeZone": "Pacific/Auckland"
+          "timeZone": "Pacific/Auckland",
+          "aboutUrl": "https://www.doc.govt.nz/taiaroa-head"
         },
         {
           "id": "rspb",
@@ -262,7 +273,8 @@
           "name": "Explore Great Apes",
           "url": "https://www.youtube.com/@ExploreGreatApes/live",
           "channelId": "UC8pWwNkJhWfn6dwZB6xdbLQ",
-          "notes": "explore.org great-ape cameras in the Democratic Republic of the Congo (CAT), including Lola ya Bonobo Sanctuary and GRACE gorillas."
+          "notes": "explore.org great-ape cameras in the Democratic Republic of the Congo (CAT), including Lola ya Bonobo Sanctuary and GRACE gorillas.",
+          "aboutUrl": "https://explore.org/about-us"
         }
       ]
     },
@@ -313,7 +325,8 @@
           "url": "https://www.youtube.com/@SeattleAquarium/live",
           "channelId": "UCl-QNzkm3zAmoCqedCL1EPQ",
           "notes": "Seattle Aquarium official channel.",
-          "timeZone": "America/Los_Angeles"
+          "timeZone": "America/Los_Angeles",
+          "aboutUrl": "https://www.seattleaquarium.org/about-us/"
         },
         {
           "id": "national-aquarium",
@@ -330,7 +343,8 @@
           "url": "https://www.youtube.com/@BirchAquarium/live",
           "channelId": "UCLY_dbUs8UE2QL1nyFt31MA",
           "notes": "Birch Aquarium at Scripps Institution of Oceanography.",
-          "timeZone": "America/Los_Angeles"
+          "timeZone": "America/Los_Angeles",
+          "aboutUrl": "https://aquarium.ucsd.edu/about"
         },
         {
           "id": "mote-marine-laboratory",
@@ -347,7 +361,8 @@
           "url": "https://www.youtube.com/@CalAcademy/live",
           "channelId": "UCZvXaNYIcapCEcaJe_2cP7A",
           "notes": "California Academy of Sciences — Steinhart Aquarium and living exhibits.",
-          "timeZone": "America/Los_Angeles"
+          "timeZone": "America/Los_Angeles",
+          "aboutUrl": "https://www.calacademy.org/about-us"
         },
         {
           "id": "vancouver-aquarium",
@@ -355,7 +370,8 @@
           "url": "https://www.youtube.com/@VancouverAquarium/live",
           "channelId": "UCbzl-qtfTKY9QNgtnqmuyBw",
           "notes": "Vancouver Aquarium sea otter and marine cameras. Ocean Wise.",
-          "timeZone": "America/Vancouver"
+          "timeZone": "America/Vancouver",
+          "aboutUrl": "https://www.vanaqua.org/about/"
         }
       ]
     },
@@ -405,7 +421,8 @@
           "url": "https://www.youtube.com/@OregonZoo/live",
           "channelId": "UC3oWOleSolsVhal5krntOlg",
           "notes": "Oregon Zoo official channel.",
-          "timeZone": "America/Los_Angeles"
+          "timeZone": "America/Los_Angeles",
+          "aboutUrl": "https://www.oregonzoo.org/about"
         },
         {
           "id": "woodland-park-zoo",
@@ -422,7 +439,8 @@
           "url": "https://www.youtube.com/@lincolnparkzoo/live",
           "channelId": "UCo4HQQ2o35-boGkAvO8b9UQ",
           "notes": "Lincoln Park Zoo in Chicago official channel.",
-          "timeZone": "America/Chicago"
+          "timeZone": "America/Chicago",
+          "aboutUrl": "https://www.lpzoo.org/about-the-zoo/"
         },
         {
           "id": "philadelphia-zoo",
@@ -430,7 +448,8 @@
           "url": "https://www.youtube.com/@PhiladelphiaZoo/live",
           "channelId": "UCshl_QmznJpo7EhDJu-9r7Q",
           "notes": "Philadelphia Zoo official channel.",
-          "timeZone": "America/New_York"
+          "timeZone": "America/New_York",
+          "aboutUrl": "https://www.philadelphiazoo.org/about-the-zoo/"
         },
         {
           "id": "chester-zoo",
@@ -495,7 +514,8 @@
           "name": "U.S. Fish & Wildlife Service",
           "url": "https://www.youtube.com/@USFWS/live",
           "channelId": "UCMqPAPfBGsDMs2UiD-5Tbbg",
-          "notes": "U.S. Fish & Wildlife Service official channel."
+          "notes": "U.S. Fish & Wildlife Service official channel.",
+          "aboutUrl": "https://www.fws.gov/about-us"
         }
       ]
     }

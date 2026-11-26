@@ -180,6 +180,21 @@ public class WallpaperFeatureTests
         stream.DonationUrl = null;
         Assert.Null(DonationLinks.MenuText(stream, noLiveStream: false));
         Assert.Null(DonationLinks.MenuText(null, noLiveStream: false));
+
+        stream.AboutUrl = "https://wolf.org/about/";
+        Assert.Equal("About International Wolf Center", DonationLinks.ProjectAboutMenuText(true, stream, false));
+        Assert.Null(DonationLinks.ProjectAboutMenuText(false, stream, false));
+        Assert.Null(DonationLinks.DonateMenuText(false, stream, false));
+        Assert.Null(DonationLinks.ProjectAboutMenuText(true, stream, true));
+        stream.DonationUrl = "https://wolf.org/support/";
+        Assert.Null(DonationLinks.ProjectAboutMenuText(true, stream, false));
+        stream.DonationUrl = null;
+        stream.AboutUrl = "http://wolf.org/about";
+        Assert.Null(DonationLinks.ProjectAboutMenuText(true, stream, false));
+        stream.Id = "recording:abc";
+        stream.AboutUrl = "https://wolf.org/about/";
+        Assert.Null(DonationLinks.ProjectAboutMenuText(true, stream, false));
+        Assert.True(PackageFeatures.DonationsEnabled);
     }
 
     [Fact]
@@ -214,6 +229,24 @@ public class WallpaperFeatureTests
         Assert.Null(streams.Single(stream => stream.Id == "us-fish-and-wildlife").DonationUrl);
         Assert.Null(streams.Single(stream => stream.Id == "yellowstone-nps").DonationUrl);
         Assert.Null(streams.Single(stream => stream.Id == "explore-great-apes").DonationUrl);
+        Assert.Equal(
+            "https://explore.org/about-us",
+            streams.Single(stream => stream.Id == "explore-org").AboutUrl);
+        Assert.Equal(
+            "https://www.fws.gov/about-us",
+            streams.Single(stream => stream.Id == "us-fish-and-wildlife").AboutUrl);
+        Assert.Equal(
+            "https://www.nps.gov/yell/index.htm",
+            streams.Single(stream => stream.Id == "yellowstone-nps").AboutUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "san-diego-zoo").AboutUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "australian-wildlife-cam-queensland").AboutUrl);
+        Assert.Null(streams.Single(stream => stream.Id == "dustups-texas").AboutUrl);
+        Assert.Equal(20, streams.Count(stream => stream.AboutUrl is not null));
+        Assert.All(streams.Where(stream => stream.AboutUrl is not null), stream =>
+        {
+            Assert.Null(stream.DonationUrl);
+            Assert.True(DonationLinks.TryNormalize(stream.AboutUrl, out _));
+        });
     }
 
     [Fact]
@@ -237,7 +270,8 @@ public class WallpaperFeatureTests
                             Name = "A",
                             Url = "https://www.youtube.com/@dustupstexas/live",
                             ChannelId = "UCuH95ifiMkXSCEj5TEdc_Cw",
-                            DonationUrl = "http://example.com/donate"
+                            DonationUrl = "http://example.com/donate",
+                            AboutUrl = "http://example.com/about"
                         }
                     }
                 }
@@ -246,6 +280,7 @@ public class WallpaperFeatureTests
 
         var sanitized = StreamCatalogService.Sanitize(raw);
         Assert.Null(sanitized.Categories[0].Streams[0].DonationUrl);
+        Assert.Null(sanitized.Categories[0].Streams[0].AboutUrl);
     }
 
     [Fact]

@@ -17,6 +17,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripControlHost _volumeHost;
     private readonly ToolStripMenuItem _screensRoot;
     private readonly ToolStripMenuItem _donateItem;
+    private readonly ToolStripMenuItem _aboutProjectItem;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _noticeItem;
     private readonly ToolStripMenuItem _catalogRoot;
@@ -44,6 +45,7 @@ public sealed class TrayIconService : IDisposable
     private string? _deferredFirstAvailableToolTip;
     private bool _noLiveStream;
     private string? _donateUrl;
+    private string? _aboutProjectUrl;
     private int _volume = 100;
     private int _committedVolume = 100;
     private bool _volumeInternal;
@@ -70,6 +72,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler<CatalogStream>? StreamPinToggled;
     internal event EventHandler<WallpaperChoice>? WallpaperScreensChanged;
     public event EventHandler? DonateRequested;
+    public event EventHandler? AboutProjectRequested;
     public event EventHandler? ChecksRequested;
     public event EventHandler? TransportRequested;
     public event EventHandler? FirstAvailableRequested;
@@ -97,6 +100,18 @@ public sealed class TrayIconService : IDisposable
             if (!_disposed && _donateUrl is not null)
             {
                 DonateRequested?.Invoke(this, EventArgs.Empty);
+            }
+        };
+
+        _aboutProjectItem = new ToolStripMenuItem("About project")
+        {
+            Visible = false
+        };
+        _aboutProjectItem.Click += (_, _) =>
+        {
+            if (!_disposed && _aboutProjectUrl is not null)
+            {
+                AboutProjectRequested?.Invoke(this, EventArgs.Empty);
             }
         };
 
@@ -196,6 +211,7 @@ public sealed class TrayIconService : IDisposable
         };
         _menu.Items.Add(_statusItem);
         _menu.Items.Add(_donateItem);
+        _menu.Items.Add(_aboutProjectItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
@@ -230,8 +246,8 @@ public sealed class TrayIconService : IDisposable
         };
         _menu.Closed += (_, _) => QueueCatalogRebuild();
         _menu.Renderer = Application.RenderWithVisualStyles
-            ? new DonateMenuEmphasis.ProfessionalRenderer(_donateItem)
-            : new DonateMenuEmphasis.SystemRenderer(_donateItem);
+            ? new DonateMenuEmphasis.ProfessionalRenderer(_donateItem, _aboutProjectItem)
+            : new DonateMenuEmphasis.SystemRenderer(_donateItem, _aboutProjectItem);
         _menu.Opening += (_, _) => ApplyDonateEmphasis();
         ApplyDonateEmphasis();
 
@@ -1007,6 +1023,27 @@ public sealed class TrayIconService : IDisposable
         _donateItem.Visible = true;
     }
 
+    public void UpdateAboutProject(string? label, string? url)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(label) || !DonationLinks.TryNormalize(url, out var safe))
+        {
+            _aboutProjectUrl = null;
+            _aboutProjectItem.Visible = false;
+            return;
+        }
+
+        _aboutProjectUrl = safe;
+        _aboutProjectItem.Text = EscapeMenuText(label);
+        _aboutProjectItem.ToolTipText = "Opens this project's about page.";
+        ApplyDonateEmphasis();
+        _aboutProjectItem.Visible = true;
+    }
+
     /// <summary>
     /// Bold text and a color chosen for the menu surface. Reapplied when the menu opens
     /// so a theme change is picked up without a timer.
@@ -1028,13 +1065,16 @@ public sealed class TrayIconService : IDisposable
             var previous = _donateFont;
             _donateFont = next;
             _donateItem.Font = next;
+            _aboutProjectItem.Font = next;
             previous?.Dispose();
         }
 
-        _donateItem.ForeColor = DonateMenuEmphasis.TextColor(
+        var color = DonateMenuEmphasis.TextColor(
             DonateMenuEmphasis.MenuSurface(_menu),
             SystemInformation.HighContrast,
             SystemColors.HotTrack);
+        _donateItem.ForeColor = color;
+        _aboutProjectItem.ForeColor = color;
     }
 
     internal void UpdateWallpaperScreens(IReadOnlyList<WallpaperScreen> connected, WallpaperChoice choice)

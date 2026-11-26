@@ -275,6 +275,7 @@ public partial class App : System.Windows.Application
             _tray.StreamPinToggled += (_, stream) => QueueUi(() => TogglePinAsync(stream));
             _tray.WallpaperScreensChanged += (_, choice) => QueueUi(() => SetWallpaperScreensAsync(choice));
             _tray.DonateRequested += (_, _) => QueueUi(OpenDonationAsync);
+            _tray.AboutProjectRequested += (_, _) => QueueUi(OpenAboutProjectAsync);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
             _tray.ChecksRequested += (_, _) => QueueUi(() =>
             {
@@ -2156,6 +2157,7 @@ public partial class App : System.Windows.Application
         _tray?.UpdateAutoFirstAvailable(_settings.AutoSwitchToFirstAvailable);
         var playing = PlayingCatalogStream();
         _tray?.UpdateDonation(DonationLinks.MenuText(playing, _settings.NoLiveStream), playing?.DonationUrl);
+        _tray?.UpdateAboutProject(DonationLinks.AboutMenuText(playing, _settings.NoLiveStream), playing?.AboutUrl);
         var transport = RecordingTransportMenuAvailable();
         _tray?.UpdateRecordingTransport(transport);
         if (!transport && _transportWindow is { IsVisible: true })
@@ -2248,7 +2250,8 @@ public partial class App : System.Windows.Application
     private Task OpenDonationAsync()
     {
         var stream = PlayingCatalogStream();
-        if (_settings.NoLiveStream || stream is null || !DonationLinks.TryNormalize(stream.DonationUrl, out var url))
+        if (DonationLinks.MenuText(stream, _settings.NoLiveStream) is null
+            || !DonationLinks.TryNormalize(stream?.DonationUrl, out var url))
         {
             _tray?.UpdateDonation(null, null);
             return Task.CompletedTask;
@@ -2264,6 +2267,31 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             AppLog.Warn($"Could not open the donation page: {ex.Message}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task OpenAboutProjectAsync()
+    {
+        var stream = PlayingCatalogStream();
+        if (DonationLinks.AboutMenuText(stream, _settings.NoLiveStream) is null
+            || !DonationLinks.TryNormalize(stream?.AboutUrl, out var url))
+        {
+            _tray?.UpdateAboutProject(null, null);
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not open the project about page: {ex.Message}");
         }
 
         return Task.CompletedTask;

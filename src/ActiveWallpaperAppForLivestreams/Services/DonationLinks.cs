@@ -113,19 +113,46 @@ internal static class DonationLinks
     }
 
     /// <summary>Menu caption for the stream that is playing. Null hides the item.</summary>
-    internal static string? MenuText(Models.CatalogStream? stream, bool noLiveStream)
+    internal static string? MenuText(Models.CatalogStream? stream, bool noLiveStream) =>
+        DonateMenuText(PackageFeatures.DonationsEnabled, stream, noLiveStream);
+
+    /// <summary>
+    /// About caption when this build includes donations, the stream has no donation page, and an about page is known.
+    /// Null hides the item, including when Donate is shown.
+    /// </summary>
+    internal static string? AboutMenuText(Models.CatalogStream? stream, bool noLiveStream) =>
+        ProjectAboutMenuText(PackageFeatures.DonationsEnabled, stream, noLiveStream);
+
+    internal static string? DonateMenuText(bool donationsEnabled, Models.CatalogStream? stream, bool noLiveStream)
     {
-        if (noLiveStream || stream is null || !TryNormalize(stream.DonationUrl, out _))
+        if (!donationsEnabled || !IsCatalogPlayback(stream, noLiveStream) || !TryNormalize(stream!.DonationUrl, out _))
         {
             return null;
         }
 
-        if (stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var name = string.IsNullOrWhiteSpace(stream.Name) ? "this project" : stream.Name.Trim();
-        return "Donate to " + name;
+        return "Donate to " + ProjectName(stream);
     }
+
+    internal static string? ProjectAboutMenuText(bool donationsEnabled, Models.CatalogStream? stream, bool noLiveStream)
+    {
+        if (!donationsEnabled || !IsCatalogPlayback(stream, noLiveStream) || TryNormalize(stream!.DonationUrl, out _))
+        {
+            return null;
+        }
+
+        if (!TryNormalize(stream.AboutUrl, out _))
+        {
+            return null;
+        }
+
+        return "About " + ProjectName(stream);
+    }
+
+    private static bool IsCatalogPlayback(Models.CatalogStream? stream, bool noLiveStream) =>
+        !noLiveStream
+        && stream is not null
+        && !stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal);
+
+    private static string ProjectName(Models.CatalogStream stream) =>
+        string.IsNullOrWhiteSpace(stream.Name) ? "this project" : stream.Name.Trim();
 }
