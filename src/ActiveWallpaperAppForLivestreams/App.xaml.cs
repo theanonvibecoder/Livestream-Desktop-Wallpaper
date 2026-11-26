@@ -2575,19 +2575,43 @@ public partial class App : System.Windows.Application
             : _host.SetVolumeAsync(_settings.Volume);
     }
 
-    private Task OpenDonationAsync()
+    private async Task OpenDonationAsync()
     {
         var stream = PlayingCatalogStream();
         if (DonationLinks.MenuText(stream, _settings.NoLiveStream) is null
             || !DonationLinks.TryNormalize(stream?.DonationUrl, out var url))
         {
             _tray?.UpdateDonation(null, null);
-            return Task.CompletedTask;
+            return;
+        }
+
+        var open = url;
+        try
+        {
+            var resolved = await DonationLinks.ResolveBrowserUrlAsync(url, stream?.AboutUrl);
+            if (DonationLinks.TryNormalize(resolved, out var safe))
+            {
+                open = safe;
+            }
+
+            if (!string.Equals(open, url, StringComparison.Ordinal))
+            {
+                AppLog.Info($"Donation page blocked a direct open; opening {open}.");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Could not check the donation page: {ex.Message}");
+        }
+
+        if (_quitting)
+        {
+            return;
         }
 
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(open)
             {
                 UseShellExecute = true
             });
@@ -2596,8 +2620,6 @@ public partial class App : System.Windows.Application
         {
             AppLog.Warn($"Could not open the donation page: {ex.Message}");
         }
-
-        return Task.CompletedTask;
     }
 
     private Task OpenAboutProjectAsync()

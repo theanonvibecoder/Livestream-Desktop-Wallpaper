@@ -1,6 +1,6 @@
 # Livestream Desktop Wallpaper
 
-**Version:** `v0.3.0.5` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.3.0.6` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -58,10 +58,10 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.5-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.6-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.5-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.5-sideload.msix` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.6-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.6-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -78,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.5-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.6-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
@@ -96,8 +96,8 @@ Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `Activ
 The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line:
 
 ```powershell
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.5-win-x64.msi REMOVE=StartAtLogon
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.5-win-x64.msi NOFIRSTAVAILABLE=1
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.6-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.6-win-x64.msi NOFIRSTAVAILABLE=1
 ```
 
 Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.
@@ -132,7 +132,7 @@ A curated, data-driven catalog ships as `Catalog/stream-catalog.json` (also embe
 Left-click or right-click the leaf icon to open the menu. Choosing a stream does not show a balloon. If the new livestream is not on air while another is already playing, the same tray cue says so and the current picture stays. On startup a small cue sits just to the left of the corner for about six seconds. A drawn arrow, like ↘, sits in the corner nearest the notification area. Its stroke is a soft curve, because the tray only sits roughly that way. A Windows balloon there does not cover the cue, and the wallpaper is not the only sign that the app is running. It uses system colors in High Contrast and a light or dark pair otherwise. Click it, press Escape if it has focus, or wait and it closes. It does not cover the desktop and does not take over the mouse for the rest of the screen.
 
 - **Set YouTube URL…** — paste a YouTube watch / live / embed / shorts / youtu.be URL
-- **Donate to …** — shown only while the playing stream is a Family Friendly catalog stream whose `donationUrl` is an https page for that project on the default port, with no user name or password, no loopback host, and no local, private, or link-local address. It opens that page. The row is bold, and its color is chosen so the words stay readable on a light menu, a dark menu, and in High Contrast. It does not animate. The item is hidden for **None (No Live Stream)**, a custom URL, a pre-recorded video, and any stream with no donation link. The catalog does not invent links. explore.org is omitted because its public donate page says it cannot accept a direct donation. A Store build that defines `STORE_BUILD` compiles this item out.
+- **Donate to …** — shown only while the playing stream is a Family Friendly catalog stream whose `donationUrl` is an https page for that project on the default port, with no user name or password, no loopback host, and no local, private, or link-local address. It opens that page. If a direct open is refused unless the visit came from the project's own site, Donate opens the catalog about page when that page is on the same site, otherwise the site home, otherwise the page one level up. A browser check that only a real browser can pass still opens the donation page. The address rules above still apply to every page it opens. The row is bold, and its color is chosen so the words stay readable on a light menu, a dark menu, and in High Contrast. It does not animate. The item is hidden for **None (No Live Stream)**, a custom URL, a pre-recorded video, and any stream with no donation link. The catalog does not invent links. explore.org is omitted because its public donate page says it cannot accept a direct donation. A Store build that defines `STORE_BUILD` compiles this item out.
 - **About {stream}** — the same kind of row, shown only when donations are compiled in, Donate is hidden, and the catalog has an `aboutUrl` for that stream. It uses the same address rules and opens that project's about page. It is hidden when the page is unknown. This is not the app's **About…** item.
 - **None (No Live Stream)** — the first item under **Family Friendly streams**, above **Pinned** and **Live now**, and the same row at the top of **Browse catalog…**. It stops the player and clears the unavailable and loading messages. The tray stays open. The choice is saved in `settings.json`, so the next start stays blank until you pick a stream or paste a URL.
 - **Browse catalog…** / **Family Friendly streams** — pick a curated stream. **Family Friendly streams** is the last row on the main menu, next to the tray.

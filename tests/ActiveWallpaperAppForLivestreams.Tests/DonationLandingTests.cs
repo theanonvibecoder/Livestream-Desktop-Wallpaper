@@ -1,0 +1,198 @@
+using ActiveWallpaperAppForLivestreams.Services;
+using Xunit;
+
+namespace ActiveWallpaperAppForLivestreams.Tests;
+
+public class DonationLandingTests
+{
+    private const string Donate = "https://www.rspb.org.uk/donate/make-a-donation";
+
+    [Fact]
+    public void LandingCandidates_PreferSameSiteAboutThenHomeThenParent()
+    {
+        var candidates = DonationLinks.LandingCandidates(
+            Donate,
+            "https://rspb.org.uk/about");
+        Assert.Equal(
+            new[]
+            {
+                "https://rspb.org.uk/about",
+                "https://www.rspb.org.uk/",
+                "https://www.rspb.org.uk/donate"
+            },
+            candidates);
+    }
+
+    [Fact]
+    public void LandingCandidates_KeepACrossSiteAboutAfterTheSameSitePages()
+    {
+        var candidates = DonationLinks.LandingCandidates(
+            "https://wolf.org/support/extra",
+            "https://example.org/about");
+        Assert.Equal(
+            new[]
+            {
+                "https://wolf.org/",
+                "https://wolf.org/support",
+                "https://example.org/about"
+            },
+            candidates);
+    }
+
+    [Fact]
+    public void LandingCandidates_DropAnAboutPageThatFailsTheAddressRules()
+    {
+        var candidates = DonationLinks.LandingCandidates(
+            "https://wolf.org/support/",
+            "http://wolf.org/about");
+        Assert.Equal(new[] { "https://wolf.org/" }, candidates);
+        Assert.Empty(DonationLinks.LandingCandidates("https://wolf.org/", "https://user:secret@wolf.org/about"));
+    }
+
+    [Fact]
+    public void ParentPage_StripsTheLastSegmentAndDropsTheQuery()
+    {
+        Assert.Equal(
+            "https://preserve.nature.org/page/80429/donate",
+            DonationLinks.ParentPage("https://preserve.nature.org/page/80429/donate/1?amount=10"));
+        Assert.Equal("https://wolf.org/", DonationLinks.ParentPage("https://wolf.org/support/"));
+        Assert.Null(DonationLinks.ParentPage("https://wolf.org/"));
+        Assert.Null(DonationLinks.SiteHome("https://wolf.org/"));
+    }
+
+    [Theory]
+    [InlineData("https://www.wolf.org/a", "https://wolf.org/b", true)]
+    [InlineData("https://donate.wolf.org/give", "https://wolf.org/about", true)]
+    [InlineData("https://wolf.org/a", "https://wolf.org.evil.com/a", false)]
+    [InlineData("https://wolf.org/a", "https://notwolf.org/a", false)]
+    public void SameSite_MatchesTheHostAndItsSubdomains(string left, string right, bool expected)
+    {
+        Assert.Equal(expected, DonationLinks.SameSite(left, right));
+    }
+
+    [Fact]
+    public async Task Resolve_KeepsTheDonationPageWhenADirectOpenWorks()
+    {
+        var calls = new List<string>();
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            "https://www.rspb.org.uk/about",
+            (target, referrer, _) =>
+            {
+                calls.Add(referrer is null ? target : target + " ref");
+                return Task.FromResult(new DonationLinks.DonationProbe(200, "<html>donate</html>", false));
+            },
+            CancellationToken.None);
+
+        Assert.Equal(Donate, url);
+        Assert.Equal(new[] { Donate }, calls);
+    }
+
+    [Fact]
+    public async Task Resolve_UsesTheAboutPageWhenADirectOpenIsRefused()
+    {
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            "https://www.rspb.org.uk/about",
+            (target, referrer, _) =>
+            {
+                if (referrer is not null)
+                {
+                    return Task.FromResult(new DonationLinks.DonationProbe(200, "ok", false));
+                }
+
+                if (target == Donate)
+                {
+                    return Task.FromResult(new DonationLinks.DonationProbe(403, "The request is blocked.", false));
+                }
+
+                return Task.FromResult(new DonationLinks.DonationProbe(200, "about", false));
+            },
+            CancellationToken.None);
+
+        Assert.Equal("https://www.rspb.org.uk/about", url);
+    }
+
+    [Fact]
+    public async Task Resolve_UsesTheSiteHomeWhenTheDonatePathStaysBlocked()
+    {
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            "https://other.example/about",
+            (target, _, _) =>
+            {
+                var status = target == "https://www.rspb.org.uk/" ? 200 : 403;
+                return Task.FromResult(new DonationLinks.DonationProbe(status, "The request is blocked.", false));
+            },
+            CancellationToken.None);
+
+        Assert.Equal("https://www.rspb.org.uk/", url);
+    }
+
+    [Fact]
+    public async Task Resolve_UsesTheParentWhenTheHomePageIsAlsoBlocked()
+    {
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            null,
+            (target, _, _) =>
+            {
+                var status = target == "https://www.rspb.org.uk/donate" ? 200 : 403;
+                return Task.FromResult(new DonationLinks.DonationProbe(status, "403 Forbidden", false));
+            },
+            CancellationToken.None);
+
+        Assert.Equal("https://www.rspb.org.uk/donate", url);
+    }
+
+    [Fact]
+    public async Task Resolve_KeepsTheDonationPageWhenEverySameSitePageIsBlocked()
+    {
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            null,
+            (_, _, _) => Task.FromResult(new DonationLinks.DonationProbe(403, "403 Forbidden", false)),
+            CancellationToken.None);
+
+        Assert.Equal(Donate, url);
+    }
+
+    [Fact]
+    public async Task Resolve_LeavesABrowserChallengeToTheBrowser()
+    {
+        var calls = 0;
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            "https://www.rspb.org.uk/about",
+            (_, _, _) =>
+            {
+                calls++;
+                return Task.FromResult(new DonationLinks.DonationProbe(403, "<title>Just a moment...</title>", false));
+            },
+            CancellationToken.None);
+
+        Assert.Equal(Donate, url);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Resolve_KeepsTheDonationPageWhenTheCheckFails()
+    {
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            "https://www.rspb.org.uk/about",
+            (_, _, _) => Task.FromResult(new DonationLinks.DonationProbe(0, null, true)),
+            CancellationToken.None);
+
+        Assert.Equal(Donate, url);
+    }
+
+    [Fact]
+    public void HardDenial_IgnoresAChallengePageAndASuccessfulDocument()
+    {
+        Assert.True(DonationLinks.IsHardDenial(new DonationLinks.DonationProbe(403, "The request is blocked.", false)));
+        Assert.False(DonationLinks.IsHardDenial(new DonationLinks.DonationProbe(403, "Just a moment", false)));
+        Assert.False(DonationLinks.IsHardDenial(new DonationLinks.DonationProbe(200, "donate", false)));
+        Assert.False(DonationLinks.IsHardDenial(new DonationLinks.DonationProbe(0, null, true)));
+    }
+}
