@@ -53,6 +53,30 @@ public class StreamDaylightTests
     }
 
     [Fact]
+    public void TryDescribeBrief_UsesAShortZoneAndLocalDaytime()
+    {
+        Assert.Null(StreamDaylight.TryDescribeBrief(null, WinterUtc, Pacific));
+        Assert.Null(StreamDaylight.TryDescribeBrief("Not/AZone", WinterUtc, Pacific));
+        Assert.Equal(
+            "Central · day 5:00 AM–5:00 PM",
+            StreamDaylight.TryDescribeBrief("America/Chicago", WinterUtc, Pacific));
+        Assert.Equal(
+            "Central · day 5:00 AM–5:00 PM",
+            StreamDaylight.TryDescribeBrief("America/Chicago", SummerUtc, Pacific));
+        Assert.Equal(
+            "Brisbane · day 1:00 PM–1:00 AM",
+            StreamDaylight.TryDescribeBrief("Australia/Brisbane", WinterUtc, Pacific));
+        Assert.Equal(
+            "London · day 11:00 PM–11:00 AM",
+            StreamDaylight.TryDescribeBrief("Europe/London", WinterUtc, Pacific));
+
+        var melbourne = StreamDaylight.TryDescribeBrief("Australia/Melbourne", WinterUtc, Pacific);
+        Assert.StartsWith("Melbourne · day ", melbourne, StringComparison.Ordinal);
+        Assert.Contains("12:00 PM–12:00 AM", melbourne, StringComparison.Ordinal);
+        Assert.DoesNotContain("Daytime there", melbourne, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CatalogTooltip_AddsDaytimeWithoutChangingTheMenuLabel()
     {
         var stream = new CatalogStream

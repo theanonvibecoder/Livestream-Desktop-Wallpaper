@@ -31,6 +31,28 @@ internal static class StreamDaylight
             return null;
         }
 
+        return Describe(id, zone, userNow, userZone, brief: false);
+    }
+
+    /// <summary>Short form for the checks log. The clock times are still the user's local time.</summary>
+    internal static string? TryDescribeBrief(string? timeZoneId, DateTimeOffset userNow, TimeZoneInfo? userZone = null)
+    {
+        var id = NormalizeZone(timeZoneId);
+        if (id is null || !TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
+        {
+            return null;
+        }
+
+        return Describe(id, zone, userNow, userZone, brief: true);
+    }
+
+    private static string? Describe(
+        string id,
+        TimeZoneInfo zone,
+        DateTimeOffset userNow,
+        TimeZoneInfo? userZone,
+        bool brief)
+    {
         userZone ??= TimeZoneInfo.Local;
         try
         {
@@ -40,12 +62,49 @@ internal static class StreamDaylight
             var end = ToUserLocal(date, DayEnd, zone, userZone);
             var startText = start.ToString("h:mm tt", CultureInfo.InvariantCulture);
             var endText = end.ToString("h:mm tt", CultureInfo.InvariantCulture);
+            if (brief)
+            {
+                return $"{ShortZoneName(zone, id)} · day {startText}–{endText}";
+            }
+
             return $"{ZoneCaption(zone, streamNow)}. Daytime there is about {startText}–{endText} your time.";
         }
         catch (ArgumentException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// A short label: the word before " Time (" when the display name has one, otherwise the city in the id.
+    /// </summary>
+    internal static string ShortZoneName(TimeZoneInfo zone, string? zoneId = null)
+    {
+        var name = zone.DisplayName;
+        if (name.StartsWith("(UTC", StringComparison.Ordinal))
+        {
+            var close = name.IndexOf(')');
+            if (close >= 0 && close + 1 < name.Length)
+            {
+                name = name[(close + 1)..].TrimStart();
+            }
+        }
+
+        const string marker = " Time (";
+        var at = name.IndexOf(marker, StringComparison.Ordinal);
+        if (at > 0)
+        {
+            return name[..at].Trim();
+        }
+
+        return CityFromId(string.IsNullOrWhiteSpace(zoneId) ? zone.Id : zoneId);
+    }
+
+    internal static string CityFromId(string id)
+    {
+        var slash = id.LastIndexOf('/');
+        var city = (slash >= 0 ? id[(slash + 1)..] : id).Replace('_', ' ').Trim();
+        return city.Length == 0 ? id : city;
     }
 
     /// <summary>Windows display name without its standard-offset prefix, plus the offset in effect now.</summary>

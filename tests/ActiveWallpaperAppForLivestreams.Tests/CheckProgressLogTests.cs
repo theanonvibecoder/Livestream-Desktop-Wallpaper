@@ -13,10 +13,10 @@ public class CheckProgressLogTests
     }
 
     [Theory]
-    [InlineData("Dust Ups Texas", true, "Dust Ups Texas — live")]
-    [InlineData("Oregon Zoo", false, "Oregon Zoo — not live")]
-    [InlineData("explore.org", null, "explore.org — could not check")]
-    [InlineData("  ", null, "Stream — could not check")]
+    [InlineData("Dust Ups Texas", true, "Dust Ups Texas · live")]
+    [InlineData("Oregon Zoo", false, "Oregon Zoo · not live")]
+    [InlineData("explore.org", null, "explore.org · unknown")]
+    [InlineData("  ", null, "Stream · unknown")]
     public void FormatResult_NamesTheOutcome(string? name, bool? available, string expected)
     {
         Assert.Equal(expected, CheckProgressLog.FormatResult(name, available));
@@ -25,11 +25,12 @@ public class CheckProgressLogTests
     [Fact]
     public void FormatResult_AppendsDaytimeWhenTheZoneIsKnown()
     {
-        const string daylight = "Central Time (US & Canada), UTC-6. Daytime there is about 5:00 AM–5:00 PM your time.";
+        const string daylight = "Central · day 5:00 AM–5:00 PM";
         Assert.Equal(
-            "Wolf — live " + daylight,
+            "Wolf · live · " + daylight,
             CheckProgressLog.FormatResult("Wolf", true, daylight));
-        Assert.Equal("Wolf — not live", CheckProgressLog.FormatResult("Wolf", false, "  "));
+        Assert.Equal("Wolf · not live", CheckProgressLog.FormatResult("Wolf", false, "  "));
+        Assert.True(CheckProgressLog.FormatResult("Wolf", true, daylight).Length < 48);
     }
 
     [Fact]
@@ -50,6 +51,7 @@ public class CheckProgressLogTests
         Assert.EndsWith($"line {CheckProgressLog.MaxLines + 4}", snapshot[^1], StringComparison.Ordinal);
         Assert.Equal(CheckProgressLog.MaxLines + 5, seen.Count);
         Assert.EndsWith("line 0", seen[0], StringComparison.Ordinal);
+        Assert.Matches(@"^\d{2}:\d{2}:\d{2} line 0$", seen[0]);
         Assert.False(CheckProgressWindow.ShouldRebuildVisibleLog(CheckProgressLog.MaxLines - 1));
         Assert.True(CheckProgressWindow.ShouldRebuildVisibleLog(CheckProgressLog.MaxLines));
     }
@@ -108,5 +110,44 @@ public class CheckProgressLogTests
         Assert.Equal(new[] { "4 streams to check. About 8 seconds until finished." }, seen);
         log.SetSweepSummary("   ");
         Assert.Single(seen);
+        Assert.Equal("No streams due.", CatalogAvailability.FormatSweepLogLine(0));
+        Assert.Equal("3 streams · about 6 seconds.", CatalogAvailability.FormatSweepLogLine(3));
+        Assert.Equal("Done · 2 live · 4 not live · 1 unknown.", CheckProgressLog.SweepFinishedMessage(2, 4, 1));
+    }
+
+    [Fact]
+    public void LogFont_IsEmbeddedIbmPlexMono()
+    {
+        Assert.Equal("IBM Plex Mono", CheckLogFont.FamilyName);
+        var assembly = typeof(CheckLogFont).Assembly;
+        using var resources = assembly.GetManifestResourceStream(assembly.GetName().Name + ".g.resources");
+        Assert.NotNull(resources);
+        using var reader = new System.Resources.ResourceReader(resources);
+        Stream? font = null;
+        foreach (System.Collections.DictionaryEntry entry in reader)
+        {
+            if (entry.Key is string key
+                && key.Contains("ibmplexmono-regular.ttf", StringComparison.OrdinalIgnoreCase)
+                && entry.Value is Stream stream)
+            {
+                font = stream;
+                break;
+            }
+        }
+
+        Assert.NotNull(font);
+        using var copy = new MemoryStream();
+        font.CopyTo(copy);
+        var bytes = copy.ToArray();
+        Assert.True(bytes.Length > 1000);
+        Assert.Equal(0x00, bytes[0]);
+        Assert.Equal(0x01, bytes[1]);
+        Assert.Equal(0x00, bytes[2]);
+        Assert.Equal(0x00, bytes[3]);
+        var familyName = System.Text.Encoding.ASCII.GetBytes(CheckLogFont.FamilyName);
+        Assert.True(bytes.AsSpan().IndexOf(familyName) >= 0);
+
+        var family = CheckLogFont.Create();
+        Assert.Contains(CheckLogFont.FamilyName, family.Source, StringComparison.Ordinal);
     }
 }

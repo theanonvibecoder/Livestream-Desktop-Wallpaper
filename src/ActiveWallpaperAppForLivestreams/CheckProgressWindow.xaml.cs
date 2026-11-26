@@ -17,6 +17,7 @@ public partial class CheckProgressWindow : Window
     {
         _log = log;
         InitializeComponent();
+        LogBox.FontFamily = CheckLogFont.Create();
         PlaceOnPrimaryWorkArea();
         Title = CheckProgressLog.WindowTitle;
         System.Windows.Automation.AutomationProperties.SetName(this, CheckProgressLog.WindowTitle);
@@ -28,7 +29,7 @@ public partial class CheckProgressWindow : Window
         if (lines.Length == 0)
         {
             _placeholder = true;
-            LogBox.Text = "Waiting for the next livestream check." + Environment.NewLine;
+            LogBox.Text = CheckProgressLog.WaitingMessage + Environment.NewLine;
         }
         else
         {

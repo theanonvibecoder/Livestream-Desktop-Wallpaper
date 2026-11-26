@@ -1161,7 +1161,7 @@ public partial class App : System.Windows.Application
             {
                 AppLog.Info("Catalog availability: no streams are due for a check.");
                 _checkProgress.SetSweepSummary(CatalogAvailability.FormatSweepSummary(0));
-                _checkProgress.Write("No streams are due for a check.");
+                _checkProgress.Write(CheckProgressLog.NoStreamsDueMessage);
                 FinishCatalogSweep(failed: false);
                 PublishAvailabilityMenu();
                 return;
@@ -1171,7 +1171,7 @@ public partial class App : System.Windows.Application
             var summary = CatalogAvailability.FormatSweepSummary(due.Count);
             AppLog.Info($"Catalog availability: {summary} {previouslyLive} previously live are first, in random order.");
             _checkProgress.SetSweepSummary(summary);
-            _checkProgress.Write(summary);
+            _checkProgress.Write(CatalogAvailability.FormatSweepLogLine(due.Count));
             var token = _catalogProbeCts?.Token ?? CancellationToken.None;
             _catalogSweepRunning = true;
             PublishAvailabilityMenu();
@@ -1187,20 +1187,20 @@ public partial class App : System.Windows.Application
 
             if (_quitting)
             {
-                _checkProgress.Write("Check stopped.");
+                _checkProgress.Write(CheckProgressLog.CheckStoppedMessage);
                 return;
             }
 
             var live = availability.Count(pair => pair.Value);
             var unknown = due.Count - availability.Count;
             AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {unknown} unknown.");
-            _checkProgress.Write($"Done. {live} live, {availability.Count - live} not live, {unknown} could not be checked.");
+            _checkProgress.Write(CheckProgressLog.SweepFinishedMessage(live, availability.Count - live, unknown));
             FinishCatalogSweep(failed: false);
             PublishAvailabilityMenu(probeLearnedNothing: availability.Count == 0);
         }
         catch (OperationCanceledException)
         {
-            _checkProgress.Write("Check stopped.");
+            _checkProgress.Write(CheckProgressLog.CheckStoppedMessage);
             if (_quitting)
             {
                 _catalogSweepRunning = false;
@@ -1213,7 +1213,7 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             AppLog.Error("Catalog availability check failed.", ex);
-            _checkProgress.Write("The livestream check stopped because of an error.");
+            _checkProgress.Write(CheckProgressLog.CheckFailedMessage);
             if (_quitting)
             {
                 _catalogSweepRunning = false;
@@ -1233,7 +1233,7 @@ public partial class App : System.Windows.Application
         CheckProgressLog.FormatResult(
             name,
             available,
-            StreamDaylight.TryDescribe(timeZone, DateTimeOffset.Now));
+            StreamDaylight.TryDescribeBrief(timeZone, DateTimeOffset.Now));
 
     private void RecordProbeResult(CatalogStream stream, bool available)
     {

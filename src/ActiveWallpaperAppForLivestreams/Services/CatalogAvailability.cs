@@ -136,6 +136,18 @@ internal static class CatalogAvailability
         return $"{count} About {FormatDuration(ExpectedCheckDuration(streamCount))} until finished.";
     }
 
+    /// <summary>One short log line. The window header still uses <see cref="FormatSweepSummary"/>.</summary>
+    internal static string FormatSweepLogLine(int streamCount)
+    {
+        if (streamCount <= 0)
+        {
+            return CheckProgressLog.NoStreamsDueMessage;
+        }
+
+        var count = streamCount == 1 ? "1 stream" : $"{streamCount} streams";
+        return $"{count} · about {FormatDuration(ExpectedCheckDuration(streamCount))}.";
+    }
+
     private static void Shuffle<T>(IList<T> items, Random random)
     {
         for (var i = items.Count - 1; i > 0; i--)

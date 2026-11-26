@@ -13,6 +13,14 @@ internal sealed class CheckProgressLog
 
     internal const string IdleSweepSummary = "No check is running.";
 
+    internal const string WaitingMessage = "Waiting for the next check.";
+
+    internal const string NoStreamsDueMessage = "No streams due.";
+
+    internal const string CheckStoppedMessage = "Check stopped.";
+
+    internal const string CheckFailedMessage = "Check failed.";
+
     private readonly object _gate = new();
     private readonly Queue<string> _lines = new();
     private string _sweepSummary = IdleSweepSummary;
@@ -26,7 +34,7 @@ internal sealed class CheckProgressLog
             return;
         }
 
-        var line = $"{DateTime.Now:HH:mm:ss}  {message.Trim()}";
+        var line = $"{DateTime.Now:HH:mm:ss} {message.Trim()}";
         Action<string>? added;
         lock (_gate)
         {
@@ -134,12 +142,16 @@ internal sealed class CheckProgressLog
         var label = string.IsNullOrWhiteSpace(name) ? "Stream" : name.Trim();
         var outcome = available switch
         {
-            true => label + " — live",
-            false => label + " — not live",
-            _ => label + " — could not check"
+            true => "live",
+            false => "not live",
+            _ => "unknown"
         };
-        return string.IsNullOrWhiteSpace(daylight) ? outcome : outcome + " " + daylight.Trim();
+        var line = label + " · " + outcome;
+        return string.IsNullOrWhiteSpace(daylight) ? line : line + " · " + daylight.Trim();
     }
+
+    internal static string SweepFinishedMessage(int live, int notLive, int unknown) =>
+        $"Done · {live} live · {notLive} not live · {unknown} unknown.";
 
     internal static string NextCheckMessage(TimeSpan delay, DateTime localNow)
     {
