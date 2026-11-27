@@ -1,6 +1,6 @@
 # Livestream Desktop Wallpaper
 
-**Version:** `v0.3.0.10` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.3.0.11` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Dev.ps1 test
 | Command | What it does |
 | --- | --- |
 | `install` | **Quick Install** — publishes portable `win-x64` if missing/stale, ensures a Start menu shortcut, and starts the app so the livestream wallpaper is up. It also adds a shortcut in the per-user Startup folder so the tray icon and wallpaper load the next time you sign in to Windows. That sign-in shortcut is on by default. Pass `-NoStartAtLogon` to leave it out, which also removes one from an earlier install. Pass `-NoFirstAvailable` to leave auto-switch off for the first launch: it writes `%AppData%\ActiveWallpaperAppForLivestreams\no-first-available` only when `settings.json` is not already there, and a later tray choice is kept. Installing again without that switch removes the marker when `settings.json` is still absent. Idempotent if already running (skips republish/restart). The sign-in shortcut is still updated. Quick Install registers the portable app in Windows Settings → Apps. |
-| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts, the sign-in Startup shortcut, the Windows Settings entry, and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings, the availability log, and pre-recorded links), or `%LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2` unless you pass `-Purge`. `-Purge` removes that WebView user-data and cache folder as well as settings and logs, not only the settings folder. Uninstall from Windows Settings runs `ActiveWallpaperAppForLivestreams.exe --uninstall`, which removes the portable program folder and shortcuts that point at it, and keeps that settings folder. A portable folder that contains a directory junction is left in place. |
+| `uninstall` | **Quick Uninstall** — signals the app’s named quit event (`Local\ActiveWallpaperAppForLivestreams-Quit`) so WorkerW/WebView/tray tear down cleanly, then removes Start menu shortcuts, the sign-in Startup shortcut, the Windows Settings entry, and AppX registration if present. **Does not** delete the portable install folder, `%AppData%\ActiveWallpaperAppForLivestreams` (settings, the availability log, and pre-recorded links), or `%LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2` unless you pass `-Purge`. `-Purge` uninstalls the per-machine MSI with `msiexec /x` and that install's product code when Windows Installer still has it, then removes `%LocalAppData%\ActiveWallpaperAppForLivestreams` including the WebView2 user-data and cache folder, plus settings and logs. That MSI uninstall needs an elevated PowerShell. Uninstall from Windows Settings runs `ActiveWallpaperAppForLivestreams.exe --uninstall`, which removes the portable program folder and shortcuts that point at it, and keeps that settings folder. A portable folder that contains a directory junction is left in place. |
 | `test` | **Run tests** — `dotnet test` on the solution (URL resolve, catalog, availability schedule, and playback helpers). |
 
 Also: `dotnet test` from the repo root.
@@ -58,10 +58,10 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.10-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.10-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.10-sideload.msix` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.11-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -78,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.10-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.11-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
@@ -96,9 +96,9 @@ Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `Activ
 The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line. When setup finishes, **Launch Livestream Desktop Wallpaper** is checked, and the app starts in the installing user's session rather than as the elevated setup process. A quiet or basic install starts it too. Pass `WIXUI_EXITDIALOGOPTIONALCHECKBOX=0` to leave it stopped:
 
 ```powershell
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.10-win-x64.msi REMOVE=StartAtLogon
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.10-win-x64.msi NOFIRSTAVAILABLE=1
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.10-win-x64.msi WIXUI_EXITDIALOGOPTIONALCHECKBOX=0
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64.msi NOFIRSTAVAILABLE=1
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64.msi WIXUI_EXITDIALOGOPTIONALCHECKBOX=0
 ```
 
 Windows Settings shows the green leaf from the app icon. Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.

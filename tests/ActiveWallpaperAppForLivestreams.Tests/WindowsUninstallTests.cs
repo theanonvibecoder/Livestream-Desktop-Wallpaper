@@ -50,7 +50,7 @@ public class WindowsUninstallTests
     {
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
-        Assert.Equal("v0.3.0.10", AppVersion.Display);
+        Assert.Equal("v0.3.0.11", AppVersion.Display);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("WebView2", AppVersion.BrowserDataLine, StringComparison.Ordinal);
@@ -259,6 +259,22 @@ public class WindowsUninstallTests
         Assert.Contains("Join-Path $localAppDir \"WebView2\"", script, StringComparison.Ordinal);
         Assert.Contains("Remove-WebViewUserData", script, StringComparison.Ordinal);
         Assert.Contains("Removed WebView user data:", script, StringComparison.Ordinal);
+        Assert.Contains("6f2a9c4e-1b87-4d35-8e6a-0c4f7b2d91a3", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("6f2a9c4e-1b87-4d35-8e6a-0c4f7b2d91a3", wxs, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("RelatedProducts", script, StringComparison.Ordinal);
+        Assert.Contains("Livestream Desktop Wallpaper", script, StringComparison.Ordinal);
+        Assert.Contains("The Active Wallpaper App For Livestreams authors", script, StringComparison.Ordinal);
+        Assert.Contains("CurrentVersion\\Uninstall", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", script, StringComparison.Ordinal);
+        Assert.Contains("InvokeMember", script, StringComparison.Ordinal);
+        Assert.Contains("msiexec.exe", script, StringComparison.Ordinal);
+        Assert.Contains("\"/x\"", script, StringComparison.Ordinal);
+        Assert.Contains("\"/qn\"", script, StringComparison.Ordinal);
+        var purgeAt = script.IndexOf("Purge MSI install, LocalAppData, and settings (-Purge)", StringComparison.Ordinal);
+        var uninstallMsiAt = script.IndexOf("Uninstall-InstalledMsi", purgeAt, StringComparison.Ordinal);
+        var webViewAt = script.IndexOf("Remove-WebViewUserData", uninstallMsiAt, StringComparison.Ordinal);
+        var localAt = script.IndexOf("Remove-LocalAppData", webViewAt, StringComparison.Ordinal);
+        Assert.True(purgeAt >= 0 && uninstallMsiAt > purgeAt && webViewAt > uninstallMsiAt && localAt > webViewAt);
         Assert.DoesNotContain("ExeCommand=\"ActiveWallpaperAppForLivestreams.exe\"", wxs, StringComparison.Ordinal);
         Assert.Contains("UILevel&lt;&gt;5", wxs, StringComparison.Ordinal);
         Assert.Contains("Dialog=\"ExitDialog\"", wxs, StringComparison.Ordinal);

@@ -399,6 +399,132 @@ function Remove-WebViewUserData {
     Write-Host "Removed WebView user data: $webViewDir"
 }
 
+# Stable across builds. Each MSI gets a new ProductCode; Windows Installer maps this UpgradeCode to the installed one.
+$MsiUpgradeCode = "{6f2a9c4e-1b87-4d35-8e6a-0c4f7b2d91a3}"
+
+function Get-MsiStringListCount($list) {
+    if ($null -eq $list) {
+        return 0
+    }
+
+    # PowerShell enumerates this COM list as empty, so Count and foreach both miss installed products.
+    return [int]$list.GetType().InvokeMember("Count", "GetProperty", $null, $list, $null)
+}
+
+function Get-MsiStringListItem($list, [int]$index) {
+    return [string]$list.GetType().InvokeMember("Item", "GetProperty", $null, $list, @($index))
+}
+
+function Add-MsiProductCode($found, [string]$codeText) {
+    $list = @($found)
+    $trimmed = $codeText.Trim().Trim("{}")
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse($trimmed, [ref]$parsed)) {
+        Write-Warning "Skipping an MSI product code that is not a GUID."
+        return ,$list
+    }
+
+    $list += $parsed.ToString("B").ToUpperInvariant()
+    return ,$list
+}
+
+function Get-UninstallRegistryProductCodes {
+    # HKLM only. A per-machine product is registered there. HKCU is writable by the user, so an
+    # elevated purge must not treat a planted Uninstall key as a product code to pass to msiexec.
+    $roots = @(
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+    )
+    $found = @()
+    foreach ($root in $roots) {
+        if (-not (Test-Path $root)) {
+            continue
+        }
+
+        foreach ($key in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+            $name = [string]$key.GetValue("DisplayName")
+            $publisher = [string]$key.GetValue("Publisher")
+            if ($name -ne "Livestream Desktop Wallpaper") {
+                continue
+            }
+
+            if ($publisher -ne "The Active Wallpaper App For Livestreams authors") {
+                continue
+            }
+
+            $uninstall = [string]$key.GetValue("UninstallString")
+            $match = [regex]::Match($uninstall, "\{[0-9A-Fa-f-]{36}\}")
+            if (-not $match.Success) {
+                continue
+            }
+
+            $found = Add-MsiProductCode $found $match.Value
+        }
+    }
+
+    return $found
+}
+
+function Get-InstalledMsiProductCodes {
+    $installer = $null
+    $found = @()
+    try {
+        $installer = New-Object -ComObject WindowsInstaller.Installer
+        $related = $installer.GetType().InvokeMember(
+            "RelatedProducts",
+            "GetProperty",
+            $null,
+            $installer,
+            @($MsiUpgradeCode))
+        $count = Get-MsiStringListCount $related
+        for ($i = 0; $i -lt $count; $i++) {
+            $found = Add-MsiProductCode $found (Get-MsiStringListItem $related $i)
+        }
+    }
+    catch {
+        Write-Warning "Could not ask Windows Installer which product is installed: $($_.Exception.Message)"
+    }
+    finally {
+        if ($null -ne $installer) {
+            [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($installer)
+        }
+    }
+
+    foreach ($code in @(Get-UninstallRegistryProductCodes)) {
+        $found = Add-MsiProductCode $found $code
+    }
+
+    return @($found | Select-Object -Unique)
+}
+
+function Uninstall-InstalledMsi {
+    $codes = @(Get-InstalledMsiProductCodes)
+    if ($codes.Count -eq 0) {
+        Write-Host "No MSI install is registered for this app."
+        return $false
+    }
+
+    $failed = $false
+    foreach ($code in $codes) {
+        Write-Host "Uninstalling MSI $code"
+        $proc = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList @(
+            "/x",
+            $code,
+            "/qn",
+            "/norestart"
+        ) -Wait -PassThru
+        if ($proc.ExitCode -in 0, 3010, 1605) {
+            Write-Host "MSI uninstall finished for $code (exit $($proc.ExitCode))."
+        }
+        else {
+            Write-Warning "msiexec /x $code exited $($proc.ExitCode). A per-machine install needs an elevated PowerShell."
+            $failed = $true
+        }
+    }
+
+    return $failed
+}
+
 function Remove-LocalAppData {
     if (Test-ReparsePoint $localAppDir) {
         Write-Warning "Left local app data in place because it is a link: $localAppDir"
@@ -427,18 +553,19 @@ function Invoke-Uninstall {
     Remove-WindowsUninstallRegistration
 
     if ($Purge) {
-        Write-Step "Purge install folder, settings, and WebView data (-Purge)"
+        Write-Step "Purge MSI install, LocalAppData, and settings (-Purge)"
+        $msiUninstallFailed = Uninstall-InstalledMsi
         Remove-WebViewUserData
         if (Test-Path $portableDir) {
             Remove-Item $portableDir -Recurse -Force
             Write-Host "Removed portable folder: $portableDir"
         }
-        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.10-win-x64-portable.zip"
+        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64-portable.zip"
         if (Test-Path $zip) {
             Remove-Item $zip -Force
             Write-Host "Removed portable zip: $zip"
         }
-        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.10-win-x64.msi"
+        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64.msi"
         if (Test-Path $msi) {
             Remove-Item $msi -Force
             Write-Host "Removed MSI: $msi"
@@ -450,13 +577,16 @@ function Invoke-Uninstall {
         if (Test-Path $localAppDir) {
             Remove-LocalAppData
         }
+        if ($msiUninstallFailed) {
+            throw "MSI uninstall did not succeed. Local AppData was still cleaned. Re-run this purge from an elevated PowerShell if the product is still installed."
+        }
     }
     else {
         Write-Host "Left install files in place (default), including the availability log and pre-recorded links."
         Write-Host "  Portable: $portableDir"
         Write-Host "  Settings, availability log, and pre-recorded links: $settingsDir"
         Write-Host "  WebView user data: $(Join-Path $localAppDir 'WebView2')"
-        Write-Host "Pass -Purge to remove the install folder, settings, logs, and that WebView data."
+        Write-Host "Pass -Purge to uninstall an installed MSI, then remove LocalAppData, the install folder, settings, and logs."
     }
 
     Write-Host "Quick Uninstall done."
@@ -488,8 +618,10 @@ Livestream Desktop Wallpaper developer CLI
   uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts, the sign-in shortcut,
               the Windows Settings entry, and AppX if present.
               Default keeps the portable folder, the %AppData% settings, availability log, and pre-recorded links,
-              and %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2. Use -Purge to remove the install
-              folder, settings, logs, and that WebView user-data folder.
+              and %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2. Use -Purge to uninstall the MSI
+              with msiexec /x and its product code when one is installed, then remove LocalAppData
+              (including WebView2), the portable folder, settings, and logs. A per-machine MSI needs
+              an elevated PowerShell.
               Windows Settings -> Apps runs the portable exe with --uninstall, which removes the
               portable program folder and keeps the settings folder.
   test        Run solution tests (dotnet test).
