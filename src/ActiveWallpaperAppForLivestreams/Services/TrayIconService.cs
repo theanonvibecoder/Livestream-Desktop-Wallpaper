@@ -296,7 +296,6 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem(CheckProgressLog.WindowTitle + "…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
         _transportItem = CreateItem(RecordingTransport.WindowTitle + "…", () => TransportRequested?.Invoke(this, EventArgs.Empty));
         ApplyRecordingTransportMenu(_transportItem, available: false);
-        _menu.Items.Add(_transportItem);
         _menu.Items.Add(_noticeItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_screensRoot);
@@ -313,6 +312,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem(UpdateCheck.MenuCaption, () => UpdateCheckRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("About…", () => AboutRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(_transportItem);
         _menu.Items.Add(_catalogRoot);
         _menu.Closing += (_, e) =>
         {

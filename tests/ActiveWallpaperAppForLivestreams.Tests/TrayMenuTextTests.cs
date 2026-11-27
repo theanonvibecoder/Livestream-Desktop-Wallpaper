@@ -77,6 +77,8 @@ public class TrayMenuTextTests
         }
 
         Assert.True(quit >= 0 && about > quit && about < captions.Count - 1);
+        Assert.Equal(RecordingTransport.WindowTitle + "…", captions[about + 1]);
+        Assert.Equal("Family Friendly streams", captions[about + 2]);
         Assert.Contains("Quiet hours…", captions);
         Assert.Contains("Check for updates…", captions);
         Assert.Contains("Brightness 100%", captions);
