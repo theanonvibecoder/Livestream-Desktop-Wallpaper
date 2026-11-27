@@ -52,12 +52,12 @@ public sealed class AppSettings
     public List<string> WallpaperScreenDeviceNames { get; set; } = new();
 
     /// <summary>
-    /// Family Friendly catalog stream ids, most recently pinned first. The tray shows at most eight.
+    /// Older files stored stream ids here. Load clears the list and rewrites the file. The menu does not pin.
     /// </summary>
     public List<string> PinnedStreamIds { get; set; } = new();
 
     /// <summary>
-    /// Program version that last wrote this file, such as <c>v0.3.0.11</c>.
+    /// Program version that last wrote this file, such as <c>v0.3.0.12</c>.
     /// Missing from an older file means those choices were saved before a version was stored.
     /// </summary>
     public string? AppVersion { get; set; }

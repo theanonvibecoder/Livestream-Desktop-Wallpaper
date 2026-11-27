@@ -103,7 +103,7 @@ public class WallpaperFeatureTests
     }
 
     [Fact]
-    public void Pins_StayAboveLiveNow_AndCapAtEight()
+    public void Menu_StartsAtLiveNow_AndDoesNotPin()
     {
         var category = new StreamCategory
         {
@@ -112,37 +112,17 @@ public class WallpaperFeatureTests
             Streams =
             {
                 Stream("a", "A"),
-                Stream("b", "B"),
-                Stream("c", "C")
+                Stream("b", "B")
             }
         };
-        var categories = new[] { category };
-        var pinned = CatalogMenuLayout.TogglePin(null, "b", categories);
-        pinned = CatalogMenuLayout.TogglePin(pinned, "a", categories);
-        Assert.Equal(new[] { "a", "b" }, pinned);
-
-        var folders = CatalogMenuLayout.Build(categories, selectedStreamId: null, availability: null, pinnedStreamIds: pinned);
-        Assert.Equal(CatalogMenuLayout.PinnedFolderName, folders[0].Name);
-        Assert.Equal(CatalogMenuLayout.LiveNowFolderName, folders[1].Name);
-        Assert.Equal("a", folders[0].Rows[0].Stream?.Id);
-        Assert.StartsWith(CatalogMenuLayout.PinMark, folders[0].Rows[0].Label);
-        Assert.Contains("Right-click to unpin", folders[0].Rows[0].ToolTip, StringComparison.Ordinal);
-
-        var many = Enumerable.Range(0, 10).Select(index => "s" + index).ToList();
-        var wide = new StreamCategory
+        var folders = CatalogMenuLayout.Build(new[] { category }, selectedStreamId: null, availability: null);
+        Assert.Equal(CatalogMenuLayout.LiveNowFolderName, folders[0].Name);
+        Assert.DoesNotContain(folders, folder => folder.Name.Equals("Pinned", StringComparison.Ordinal));
+        Assert.All(folders.SelectMany(folder => folder.Rows), row =>
         {
-            Name = "Wide",
-            FamilyFriendly = true,
-            Streams = many.Select(id => Stream(id, id)).ToList()
-        };
-        var capped = CatalogMenuLayout.NormalizePins(many, new[] { wide });
-        Assert.Equal(CatalogMenuLayout.MaxPinnedStreams, capped.Count);
-        Assert.Equal("s0", capped[0]);
-
-        var removed = CatalogMenuLayout.TogglePin(pinned, "a", categories);
-        Assert.Equal("b", Assert.Single(removed));
-        Assert.Equal(pinned, CatalogMenuLayout.TogglePin(pinned, "recorded:nope", categories));
-        Assert.Empty(CatalogMenuLayout.NormalizePins(new[] { "missing" }, categories));
+            Assert.DoesNotContain("★", row.Label, StringComparison.Ordinal);
+            Assert.DoesNotContain("Right-click to pin", row.ToolTip ?? string.Empty, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
@@ -305,12 +285,14 @@ public class WallpaperFeatureTests
             Assert.Equal(40, loaded.Volume);
             Assert.False(loaded.WallpaperAllScreens);
             Assert.Equal(@"\\.\DISPLAY2", Assert.Single(loaded.WallpaperScreenDeviceNames));
-            Assert.Equal("cornell-lab-bird-cams", Assert.Single(loaded.PinnedStreamIds));
+            Assert.Empty(loaded.PinnedStreamIds);
+            Assert.DoesNotContain("cornell-lab-bird-cams", File.ReadAllText(path), StringComparison.Ordinal);
 
             File.WriteAllText(path, """{"muted":true,"volume":400}""");
             var clamped = new SettingsService(path).Load();
             Assert.Equal(100, clamped.Volume);
             Assert.NotNull(clamped.PinnedStreamIds);
+            Assert.Empty(clamped.PinnedStreamIds);
             Assert.NotNull(clamped.WallpaperScreenDeviceNames);
         }
         finally
@@ -369,19 +351,6 @@ public class WallpaperFeatureTests
         Assert.Equal(
             highContrastColor,
             DonateMenuEmphasis.TextColor(Color.Black, highContrast: true, highContrastColor));
-    }
-
-    [Fact]
-    public void PinClick_RightClickDoesNotPlay_AndTheNextLeftClickDoes()
-    {
-        var gate = new PinClickGate();
-        Assert.True(gate.OnMouseDown(rightButton: true));
-        Assert.False(gate.ShouldPlay());
-
-        Assert.True(gate.OnMouseDown(rightButton: true));
-        Assert.False(gate.OnMouseDown(rightButton: false));
-        Assert.True(gate.ShouldPlay());
-        Assert.True(gate.ShouldPlay());
     }
 
     private static CatalogStream Stream(string id, string name) => new()

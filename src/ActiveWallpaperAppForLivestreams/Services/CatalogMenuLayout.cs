@@ -4,13 +4,10 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 
 /// <summary>
 /// Tray and picker share one arrangement: a Live now folder, then each category with live streams first.
-/// A dot marks a stream whose availability check succeeded.
+/// A dot marks a stream whose availability check succeeded. Selecting a row does not pin it.
 /// </summary>
 internal static class CatalogMenuLayout
 {
-    internal const string PinnedFolderName = "Pinned";
-    internal const string PinMark = "★ ";
-    internal const int MaxPinnedStreams = 8;
     internal const string LiveNowFolderName = "Live now";
     internal const string LiveMark = "● ";
     internal const string CheckingMessage = "Checking which streams are live…";
@@ -37,10 +34,6 @@ internal static class CatalogMenuLayout
         public bool ClearsLiveStream { get; init; }
 
         public bool IsCurrent { get; init; }
-
-        public bool CanPin { get; init; }
-
-        public bool Pinned { get; init; }
     }
 
     internal static Row NoLiveStreamRow(bool selected) => new(
@@ -58,12 +51,9 @@ internal static class CatalogMenuLayout
         IReadOnlyDictionary<string, bool>? availability,
         bool sweepInProgress = false,
         RecordedBroadcasts.Menu? recorded = null,
-        string? selectedRecordingUrl = null,
-        IReadOnlyList<string>? pinnedStreamIds = null)
+        string? selectedRecordingUrl = null)
     {
         var family = categories.Where(category => category.FamilyFriendly).ToList();
-        var pins = NormalizePins(pinnedStreamIds, family);
-        var pinned = new HashSet<string>(pins, StringComparer.OrdinalIgnoreCase);
         var liveRows = new List<Row>();
         if (availability is not null)
         {
@@ -73,7 +63,7 @@ internal static class CatalogMenuLayout
                 {
                     if (availability.TryGetValue(stream.Id, out var live) && live)
                     {
-                        liveRows.Add(RowFor(stream, selectedStreamId, availability, pinned.Contains(stream.Id)));
+                        liveRows.Add(RowFor(stream, selectedStreamId, availability));
                     }
                 }
             }
@@ -83,31 +73,15 @@ internal static class CatalogMenuLayout
             ? liveRows
             : new List<Row> { new(Placeholder(availability, sweepInProgress), null, Placeholder(availability, sweepInProgress)) };
 
-        var folders = new List<Folder>();
-        if (pins.Count > 0)
+        var folders = new List<Folder>
         {
-            var pinRows = new List<Row>();
-            foreach (var id in pins)
-            {
-                var stream = FindFamilyStream(family, id);
-                if (stream is not null)
-                {
-                    pinRows.Add(RowFor(stream, selectedStreamId, availability, pinned: true));
-                }
-            }
-
-            if (pinRows.Count > 0)
-            {
-                folders.Add(new Folder(PinnedFolderName, pinRows));
-            }
-        }
-
-        folders.Add(new Folder(LiveNowFolderName, liveFolderRows));
+            new(LiveNowFolderName, liveFolderRows)
+        };
 
         foreach (var category in family)
         {
             var rows = OrderStreams(category.Streams, availability)
-                .Select(stream => RowFor(stream, selectedStreamId, availability, pinned.Contains(stream.Id)))
+                .Select(stream => RowFor(stream, selectedStreamId, availability))
                 .ToList();
             if (rows.Count > 0)
             {
@@ -121,110 +95,6 @@ internal static class CatalogMenuLayout
         }
 
         return folders;
-    }
-
-    /// <summary>
-    /// Keep catalog ids that still exist, drop duplicates and pre-recorded ids, and stop at
-    /// <see cref="MaxPinnedStreams"/>. Order is the order the user pinned them, newest first.
-    /// </summary>
-    internal static IReadOnlyList<string> NormalizePins(
-        IEnumerable<string>? pins,
-        IEnumerable<StreamCategory> categories)
-    {
-        var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var category in categories)
-        {
-            if (!category.FamilyFriendly)
-            {
-                continue;
-            }
-
-            foreach (var stream in category.Streams)
-            {
-                if (string.IsNullOrWhiteSpace(stream.Id)
-                    || stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (!known.ContainsKey(stream.Id))
-                {
-                    known.Add(stream.Id, stream.Id);
-                }
-            }
-        }
-
-        var result = new List<string>();
-        if (pins is null)
-        {
-            return result;
-        }
-
-        foreach (var pin in pins)
-        {
-            if (string.IsNullOrWhiteSpace(pin) || !known.TryGetValue(pin.Trim(), out var id))
-            {
-                continue;
-            }
-
-            if (result.Any(existing => string.Equals(existing, id, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            result.Add(id);
-            if (result.Count == MaxPinnedStreams)
-            {
-                break;
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>Pin moves to the front. Unpin removes it. Unknown and pre-recorded ids are ignored.</summary>
-    internal static IReadOnlyList<string> TogglePin(
-        IEnumerable<string>? pins,
-        string? streamId,
-        IEnumerable<StreamCategory> categories)
-    {
-        var current = NormalizePins(pins, categories).ToList();
-        if (string.IsNullOrWhiteSpace(streamId)
-            || streamId.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
-        {
-            return current;
-        }
-
-        var index = current.FindIndex(id => string.Equals(id, streamId, StringComparison.OrdinalIgnoreCase));
-        if (index >= 0)
-        {
-            current.RemoveAt(index);
-            return current;
-        }
-
-        current.Insert(0, streamId.Trim());
-        return NormalizePins(current, categories);
-    }
-
-    internal static bool IsPinned(IEnumerable<string>? pins, string? streamId) =>
-        pins is not null
-        && !string.IsNullOrWhiteSpace(streamId)
-        && pins.Any(id => string.Equals(id, streamId, StringComparison.OrdinalIgnoreCase));
-
-    private static CatalogStream? FindFamilyStream(IEnumerable<StreamCategory> family, string id)
-    {
-        foreach (var category in family)
-        {
-            foreach (var stream in category.Streams)
-            {
-                if (string.Equals(stream.Id, id, StringComparison.OrdinalIgnoreCase))
-                {
-                    return stream;
-                }
-            }
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -493,10 +363,9 @@ internal static class CatalogMenuLayout
         CatalogStream stream,
         string? selectedStreamId,
         bool live,
-        string? selectedRecordingUrl = null,
-        bool pinned = false)
+        string? selectedRecordingUrl = null)
     {
-        var label = (pinned ? PinMark : string.Empty) + (live ? LiveMark + stream.Name : stream.Name);
+        var label = live ? LiveMark + stream.Name : stream.Name;
         var current = string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase)
             || (selectedRecordingUrl is not null
                 && stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal)
@@ -528,8 +397,7 @@ internal static class CatalogMenuLayout
     private static Row RowFor(
         CatalogStream stream,
         string? selectedStreamId,
-        IReadOnlyDictionary<string, bool>? availability,
-        bool pinned)
+        IReadOnlyDictionary<string, bool>? availability)
     {
         var live = false;
         var status = string.Empty;
@@ -539,15 +407,7 @@ internal static class CatalogMenuLayout
             status = on ? " Live now." : " Not live right now.";
         }
 
-        var recorded = stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal);
         var notes = ToolTipBody(stream);
-        var pinNote = recorded
-            ? string.Empty
-            : pinned ? " Right-click to unpin." : " Right-click to pin.";
-        return new Row(LabelFor(stream, selectedStreamId, live, pinned: pinned), stream, notes + status + pinNote)
-        {
-            CanPin = !recorded,
-            Pinned = pinned && !recorded
-        };
+        return new Row(LabelFor(stream, selectedStreamId, live), stream, notes + status);
     }
 }

@@ -497,6 +497,60 @@ function Get-InstalledMsiProductCodes {
     return @($found | Select-Object -Unique)
 }
 
+function Test-IsElevated {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Invoke-MsiExecUninstall([string]$code) {
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse($code.Trim().Trim("{}"), [ref]$parsed)) {
+        throw "Refusing to uninstall an MSI product code that is not a GUID."
+    }
+
+    $product = $parsed.ToString("B").ToUpperInvariant()
+    $start = @{
+        FilePath = "$env:SystemRoot\System32\msiexec.exe"
+        ArgumentList = @("/x", $product, "/qn", "/norestart")
+        Wait = $true
+        PassThru = $true
+    }
+    # An unelevated per-machine uninstall exits 1603. Ask Windows to approve this one process.
+    if (-not (Test-IsElevated)) {
+        Write-Host "Asking Windows to approve the MSI uninstall."
+        $start.Verb = "RunAs"
+    }
+
+    try {
+        $proc = Start-Process @start
+    }
+    catch {
+        Write-Warning "MSI uninstall did not start: $($_.Exception.Message)"
+        return 1223
+    }
+
+    if ($null -eq $proc.ExitCode) {
+        try {
+            $proc.Refresh()
+            if (-not $proc.HasExited) {
+                $proc.WaitForExit()
+            }
+        }
+        catch {
+            Write-Warning "msiexec /x $product did not report an exit code."
+            return 1603
+        }
+    }
+
+    if ($null -eq $proc.ExitCode) {
+        Write-Warning "msiexec /x $product did not report an exit code."
+        return 1603
+    }
+
+    return [int]$proc.ExitCode
+}
+
 function Uninstall-InstalledMsi {
     $codes = @(Get-InstalledMsiProductCodes)
     if ($codes.Count -eq 0) {
@@ -507,17 +561,12 @@ function Uninstall-InstalledMsi {
     $failed = $false
     foreach ($code in $codes) {
         Write-Host "Uninstalling MSI $code"
-        $proc = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList @(
-            "/x",
-            $code,
-            "/qn",
-            "/norestart"
-        ) -Wait -PassThru
-        if ($proc.ExitCode -in 0, 3010, 1605) {
-            Write-Host "MSI uninstall finished for $code (exit $($proc.ExitCode))."
+        $exit = Invoke-MsiExecUninstall $code
+        if ($exit -in 0, 3010, 1605) {
+            Write-Host "MSI uninstall finished for $code (exit $exit)."
         }
         else {
-            Write-Warning "msiexec /x $code exited $($proc.ExitCode). A per-machine install needs an elevated PowerShell."
+            Write-Warning "msiexec /x $code exited $exit."
             $failed = $true
         }
     }
@@ -560,15 +609,14 @@ function Invoke-Uninstall {
             Remove-Item $portableDir -Recurse -Force
             Write-Host "Removed portable folder: $portableDir"
         }
-        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64-portable.zip"
+        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.12-win-x64-portable.zip"
         if (Test-Path $zip) {
             Remove-Item $zip -Force
             Write-Host "Removed portable zip: $zip"
         }
-        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.11-win-x64.msi"
-        if (Test-Path $msi) {
-            Remove-Item $msi -Force
-            Write-Host "Removed MSI: $msi"
+        $builtMsi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.12-win-x64.msi"
+        if (Test-Path $builtMsi) {
+            Write-Host "Left the built MSI in place: $builtMsi"
         }
         if (Test-Path $settingsDir) {
             Remove-Item $settingsDir -Recurse -Force
@@ -578,7 +626,7 @@ function Invoke-Uninstall {
             Remove-LocalAppData
         }
         if ($msiUninstallFailed) {
-            throw "MSI uninstall did not succeed. Local AppData was still cleaned. Re-run this purge from an elevated PowerShell if the product is still installed."
+            throw "MSI uninstall did not succeed. Local AppData was still cleaned."
         }
     }
     else {
@@ -620,8 +668,9 @@ Livestream Desktop Wallpaper developer CLI
               Default keeps the portable folder, the %AppData% settings, availability log, and pre-recorded links,
               and %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2. Use -Purge to uninstall the MSI
               with msiexec /x and its product code when one is installed, then remove LocalAppData
-              (including WebView2), the portable folder, settings, and logs. A per-machine MSI needs
-              an elevated PowerShell.
+              (including WebView2), the portable folder, settings, and logs. If this PowerShell is not
+              already elevated, Windows asks to approve that uninstall. The built MSI file under artifacts
+              is kept.
               Windows Settings -> Apps runs the portable exe with --uninstall, which removes the
               portable program folder and keeps the settings folder.
   test        Run solution tests (dotnet test).

@@ -50,7 +50,7 @@ public class WindowsUninstallTests
     {
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
-        Assert.Equal("v0.3.0.11", AppVersion.Display);
+        Assert.Equal("v0.3.0.12", AppVersion.Display);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("WebView2", AppVersion.BrowserDataLine, StringComparison.Ordinal);
@@ -270,6 +270,15 @@ public class WindowsUninstallTests
         Assert.Contains("msiexec.exe", script, StringComparison.Ordinal);
         Assert.Contains("\"/x\"", script, StringComparison.Ordinal);
         Assert.Contains("\"/qn\"", script, StringComparison.Ordinal);
+        Assert.Contains("Test-IsElevated", script, StringComparison.Ordinal);
+        Assert.Contains("Verb = \"RunAs\"", script, StringComparison.Ordinal);
+        Assert.Contains("Left the built MSI in place:", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Removed MSI:", script, StringComparison.Ordinal);
+        var tray = File.ReadAllText(Path.Combine(repo, "src", "ActiveWallpaperAppForLivestreams", "Services", "TrayIconService.cs"));
+        var dialog = File.ReadAllText(Path.Combine(repo, "src", "ActiveWallpaperAppForLivestreams", "CatalogPickerDialog.xaml"));
+        Assert.DoesNotContain("StreamPinToggled", tray, StringComparison.Ordinal);
+        Assert.DoesNotContain("PinClickGate", tray, StringComparison.Ordinal);
+        Assert.DoesNotContain("PinButton", dialog, StringComparison.Ordinal);
         var purgeAt = script.IndexOf("Purge MSI install, LocalAppData, and settings (-Purge)", StringComparison.Ordinal);
         var uninstallMsiAt = script.IndexOf("Uninstall-InstalledMsi", purgeAt, StringComparison.Ordinal);
         var webViewAt = script.IndexOf("Remove-WebViewUserData", uninstallMsiAt, StringComparison.Ordinal);

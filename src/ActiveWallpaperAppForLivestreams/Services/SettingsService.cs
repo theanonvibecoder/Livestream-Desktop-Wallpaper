@@ -141,11 +141,18 @@ public sealed class SettingsService
 
                 settings.Volume = Math.Clamp(settings.Volume, 0, 100);
                 settings.WallpaperScreenDeviceNames ??= new List<string>();
-                settings.PinnedStreamIds ??= new List<string>();
+                var storedPins = settings.PinnedStreamIds?.Count ?? 0;
+                settings.PinnedStreamIds = new List<string>();
                 NoteLoadedAppVersion(settings);
 
                 AppLog.Info(
-                    $"Loaded settings from {_settingsPath} (appVersion={StreamIdForLog(settings.AppVersion)}, versionState={LoadedAppVersionState}, muted={settings.Muted}, volume={settings.Volume}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, allScreens={settings.WallpaperAllScreens}, pins={settings.PinnedStreamIds.Count}, noLiveStream={settings.NoLiveStream}, stream={StreamIdForLog(settings.SelectedStreamId)}).");
+                    $"Loaded settings from {_settingsPath} (appVersion={StreamIdForLog(settings.AppVersion)}, versionState={LoadedAppVersionState}, muted={settings.Muted}, volume={settings.Volume}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, allScreens={settings.WallpaperAllScreens}, clearedPins={storedPins}, noLiveStream={settings.NoLiveStream}, stream={StreamIdForLog(settings.SelectedStreamId)}).");
+                if (storedPins > 0)
+                {
+                    // The lock is already held. Write the cleared list without taking it again.
+                    WriteSettings(settings);
+                }
+
                 return settings;
             }
             catch (Exception ex)
@@ -230,8 +237,15 @@ public sealed class SettingsService
 
         lock (_gate)
         {
-            try
-            {
+            WriteSettings(settings);
+        }
+    }
+
+    /// <summary>Caller holds <see cref="_gate"/>.</summary>
+    private void WriteSettings(AppSettings settings)
+    {
+        try
+        {
             var directory = Path.GetDirectoryName(_settingsPath);
             if (!string.IsNullOrEmpty(directory))
             {
@@ -240,27 +254,26 @@ public sealed class SettingsService
 
             settings.AppVersion = AppVersion.Display;
             var json = JsonSerializer.Serialize(settings, JsonOptions);
-                var temp = _settingsPath + ".tmp";
-                var backup = _settingsPath + ".bak";
-                File.WriteAllText(temp, json);
+            var temp = _settingsPath + ".tmp";
+            var backup = _settingsPath + ".bak";
+            File.WriteAllText(temp, json);
 
-                if (File.Exists(_settingsPath))
-                {
-                    File.Replace(temp, _settingsPath, backup, ignoreMetadataErrors: true);
-                    try { File.Delete(backup); } catch { /* best-effort */ }
-                }
-                else
-                {
-                    File.Move(temp, _settingsPath);
-                }
-
-                // Avoid disk-log spam on mute/pause toggles; Debug is enough for routine saves.
-                System.Diagnostics.Debug.WriteLine($"Saved settings to {_settingsPath}.");
-            }
-            catch (Exception ex)
+            if (File.Exists(_settingsPath))
             {
-                AppLog.Error("Failed to save settings.", ex);
+                File.Replace(temp, _settingsPath, backup, ignoreMetadataErrors: true);
+                try { File.Delete(backup); } catch { /* best-effort */ }
             }
+            else
+            {
+                File.Move(temp, _settingsPath);
+            }
+
+            // Avoid disk-log spam on mute/pause toggles; Debug is enough for routine saves.
+            System.Diagnostics.Debug.WriteLine($"Saved settings to {_settingsPath}.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Failed to save settings.", ex);
         }
     }
 }

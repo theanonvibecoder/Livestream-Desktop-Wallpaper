@@ -29,7 +29,7 @@
 
     <TextBlock Grid.Row="1"
                Style="{StaticResource DialogSecondaryText}"
-               Text="None (No Live Stream), at the top, clears the wallpaper and leaves the app in the tray. A dot marks streams that are live right now. Those are also grouped under Live now. Pin keeps a short list above Live now. Pre-recorded lists recent completed livestreams. Select a stream, then press Enter, double-click, or choose Use stream."
+               Text="None (No Live Stream), at the top, clears the wallpaper and leaves the app in the tray. A dot marks streams that are live right now. Those are also grouped under Live now. Pre-recorded lists recent completed livestreams. Select a stream, then press Enter, double-click, or choose Use stream."
                Margin="0,0,0,12"/>
 
     <Border Grid.Row="2"
@@ -54,8 +54,6 @@
                AutomationProperties.Name="Stream details"/>
 
     <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button x:Name="PinButton" Content="_Pin" Style="{StaticResource DialogButton}" Margin="0"
-              IsEnabled="False" Click="Pin_Click" AutomationProperties.Name="Pin"/>
       <Button Content="_Cancel" Style="{StaticResource DialogButton}" Margin="0"
               IsCancel="True" Click="Cancel_Click" AutomationProperties.Name="Cancel"/>
       <Button x:Name="OkButton" Content="_Use stream" Style="{StaticResource DialogButton}"

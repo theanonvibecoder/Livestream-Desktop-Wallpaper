@@ -182,9 +182,6 @@ public partial class App : System.Windows.Application
             }
 
             _settings.Volume = WallpaperHost.ClampVolume(_settings.Volume);
-            _settings.PinnedStreamIds = CatalogMenuLayout.NormalizePins(
-                _settings.PinnedStreamIds,
-                _catalogService.FamilyFriendlyCategories).ToList();
             _settings.WallpaperScreenDeviceNames ??= new List<string>();
 
             if (_settings.NoLiveStream)
@@ -304,7 +301,6 @@ public partial class App : System.Windows.Application
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.VolumeChanging += (_, volume) => QueueUi(() => PreviewVolumeAsync(volume));
             _tray.VolumeChanged += (_, volume) => QueueUi(() => CommitVolumeAsync(volume));
-            _tray.StreamPinToggled += (_, stream) => QueueUi(() => TogglePinAsync(stream));
             _tray.WallpaperScreensChanged += (_, choice) => QueueUi(() => SetWallpaperScreensAsync(choice));
             _tray.DonateRequested += (_, _) => QueueUi(OpenDonationAsync);
             _tray.AboutProjectRequested += (_, _) => QueueUi(OpenAboutProjectAsync);
@@ -1011,8 +1007,7 @@ public partial class App : System.Windows.Application
             SelectedRecordingUrl(),
             _settings.NoLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip,
-            _settings.PinnedStreamIds);
+            firstAvailableToolTip);
         // A rebuild that waits for the menu to close still leaves the command clickable.
         _tray.SetFirstAvailableOffer(firstAvailableEnabled, firstAvailableToolTip);
     }
@@ -1713,16 +1708,9 @@ public partial class App : System.Windows.Application
                 MenuShowsCheckInProgress(),
                 CurrentRecordedMenu(),
                 SelectedRecordingUrl(),
-                _settings.NoLiveStream,
-                _settings.PinnedStreamIds)
+                _settings.NoLiveStream)
             {
                 ShowActivated = true
-            };
-            dialog.PinsChanged += (_, pins) =>
-            {
-                _settings.PinnedStreamIds = pins.ToList();
-                _settingsService?.Save(_settings);
-                RebuildCatalogMenu();
             };
 
             var accepted = dialog.ShowDialog() == true;
@@ -2604,22 +2592,6 @@ public partial class App : System.Windows.Application
         _settings.WallpaperScreenDeviceNames = choice.DeviceNames.ToList();
         _settingsService?.Save(_settings);
         ApplyWallpaperScreens();
-        return Task.CompletedTask;
-    }
-
-    private Task TogglePinAsync(CatalogStream stream)
-    {
-        if (_catalogService is null)
-        {
-            return Task.CompletedTask;
-        }
-
-        _settings.PinnedStreamIds = CatalogMenuLayout.TogglePin(
-            _settings.PinnedStreamIds,
-            stream.Id,
-            _catalogService.FamilyFriendlyCategories).ToList();
-        _settingsService?.Save(_settings);
-        RebuildCatalogMenu();
         return Task.CompletedTask;
     }
 

@@ -41,7 +41,6 @@ public sealed class TrayIconService : IDisposable
     private RecordedBroadcasts.Menu? _deferredRecorded;
     private string? _deferredRecordingUrl;
     private bool _deferredNoLiveStream;
-    private IReadOnlyList<string>? _deferredPins;
     private bool _deferredFirstAvailableEnabled = true;
     private string? _deferredFirstAvailableToolTip;
     private bool _noLiveStream;
@@ -50,7 +49,6 @@ public sealed class TrayIconService : IDisposable
     private int _volume = 100;
     private int _committedVolume = 100;
     private bool _volumeInternal;
-    private readonly PinClickGate _pinClicks = new();
     private Font? _donateFont;
     private bool _screensDeferred;
     private IReadOnlyList<WallpaperScreen> _deferredConnectedScreens = Array.Empty<WallpaperScreen>();
@@ -70,7 +68,6 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler<int>? VolumeChanging;
     public event EventHandler<int>? VolumeChanged;
     public event EventHandler? PauseToggled;
-    public event EventHandler<CatalogStream>? StreamPinToggled;
     internal event EventHandler<WallpaperChoice>? WallpaperScreensChanged;
     public event EventHandler? DonateRequested;
     public event EventHandler? AboutProjectRequested;
@@ -363,8 +360,7 @@ public sealed class TrayIconService : IDisposable
         string? selectedRecordingUrl = null,
         bool noLiveStream = false,
         bool firstAvailableEnabled = true,
-        string? firstAvailableToolTip = null,
-        IReadOnlyList<string>? pinnedStreamIds = null)
+        string? firstAvailableToolTip = null)
     {
         if (_disposed)
         {
@@ -383,7 +379,6 @@ public sealed class TrayIconService : IDisposable
             _deferredRecorded = recorded;
             _deferredRecordingUrl = selectedRecordingUrl;
             _deferredNoLiveStream = noLiveStream;
-            _deferredPins = pinnedStreamIds;
             _deferredFirstAvailableEnabled = firstAvailableEnabled;
             _deferredFirstAvailableToolTip = firstAvailableToolTip;
             return;
@@ -398,8 +393,7 @@ public sealed class TrayIconService : IDisposable
             selectedRecordingUrl,
             noLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip,
-            pinnedStreamIds);
+            firstAvailableToolTip);
     }
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
@@ -480,7 +474,6 @@ public sealed class TrayIconService : IDisposable
         var recorded = _deferredRecorded;
         var recordingUrl = _deferredRecordingUrl;
         var noLiveStream = _deferredNoLiveStream;
-        var pins = _deferredPins;
         var firstAvailableEnabled = _deferredFirstAvailableEnabled;
         var firstAvailableToolTip = _deferredFirstAvailableToolTip;
         _catalogRebuildDeferred = false;
@@ -490,7 +483,6 @@ public sealed class TrayIconService : IDisposable
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
         _deferredNoLiveStream = false;
-        _deferredPins = null;
         _deferredFirstAvailableEnabled = true;
         _deferredFirstAvailableToolTip = null;
         ApplyCatalogRebuild(
@@ -502,8 +494,7 @@ public sealed class TrayIconService : IDisposable
             recordingUrl,
             noLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip,
-            pins);
+            firstAvailableToolTip);
         ApplyDeferredScreenMenu();
     }
 
@@ -544,8 +535,7 @@ public sealed class TrayIconService : IDisposable
         string? selectedRecordingUrl,
         bool noLiveStream,
         bool firstAvailableEnabled = true,
-        string? firstAvailableToolTip = null,
-        IReadOnlyList<string>? pinnedStreamIds = null)
+        string? firstAvailableToolTip = null)
     {
         if (_disposed)
         {
@@ -561,7 +551,6 @@ public sealed class TrayIconService : IDisposable
         _deferredRecorded = null;
         _deferredRecordingUrl = null;
         _deferredNoLiveStream = false;
-        _deferredPins = null;
         _deferredFirstAvailableEnabled = true;
         _deferredFirstAvailableToolTip = null;
 
@@ -576,8 +565,7 @@ public sealed class TrayIconService : IDisposable
             availability,
             availabilitySweepRunning,
             recorded,
-            selectedRecordingUrl,
-            pinnedStreamIds))
+            selectedRecordingUrl))
         {
             var categoryItem = CreateFolderItem(folder, selectedStreamId, selectedRecordingUrl);
             if (categoryItem.DropDownItems.Count > 0)
@@ -929,25 +917,9 @@ public sealed class TrayIconService : IDisposable
             };
             if (row.Stream is not null)
             {
-                var stream = row.Stream;
-                item.MouseDown += (_, e) =>
-                {
-                    if (_disposed)
-                    {
-                        return;
-                    }
-
-                    // A right-click pins. A later left press clears that gesture so the
-                    // click that follows it still plays, including on the row just pinned.
-                    if (_pinClicks.OnMouseDown(e.Button == MouseButtons.Right) && row.CanPin)
-                    {
-                        StreamPinToggled?.Invoke(this, stream);
-                    }
-                };
-
                 item.Click += (_, _) =>
                 {
-                    if (!_pinClicks.ShouldPlay() || _disposed)
+                    if (_disposed)
                     {
                         return;
                     }
