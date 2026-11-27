@@ -62,9 +62,15 @@ internal static class CatalogAvailability
     }
 
     /// <summary>
-    /// A saved "available" mark can still be shown for one extra interval while its recheck waits its turn.
+    /// A saved mark stays in the menu until that stream's next check is due.
+    /// A click while something is already playing asks again before the picture changes.
     /// </summary>
-    internal static readonly TimeSpan DisplayFreshness = RefreshInterval + RefreshInterval;
+    internal static readonly TimeSpan DisplayFreshness = RefreshInterval;
+
+    /// <summary>
+    /// A finished check that is not live should leave Live now. An unfinished check keeps the previous mark.
+    /// </summary>
+    internal static bool ShouldDropLiveNowMark(bool? available) => available == false;
 
     /// <summary>
     /// Streams whose last completed check is still inside <see cref="RefreshInterval"/> are not due.

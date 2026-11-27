@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -49,8 +50,7 @@ internal static class DonationLinks
     }
 
     /// <summary>
-    /// An IP literal that is not a public unicast address. DNS names are left to the catalog;
-    /// this does not resolve them.
+    /// An IP literal that is not a public unicast address. Names are checked when the probe connects.
     /// </summary>
     private static bool IsNonPublicIpAddress(Uri uri)
     {
@@ -59,9 +59,20 @@ internal static class DonationLinks
             return false;
         }
 
+        return IsNonPublicAddress(address);
+    }
+
+    /// <summary>True for loopback, private, link-local, CGNAT, multicast, and unique-local addresses.</summary>
+    internal static bool IsNonPublicAddress(IPAddress address)
+    {
         if (address.IsIPv4MappedToIPv6)
         {
             address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
         }
 
         if (address.AddressFamily == AddressFamily.InterNetwork)
@@ -113,6 +124,35 @@ internal static class DonationLinks
         return (ipv6[0] & 0xFE) == 0xFC;
     }
 
+    /// <summary>A public address from the list, or null when every address is non-global or the list is empty.</summary>
+    internal static IPAddress? SelectPublicAddress(IReadOnlyList<IPAddress>? addresses)
+    {
+        if (addresses is null)
+        {
+            return null;
+        }
+
+        foreach (var address in addresses)
+        {
+            if (!IsNonPublicAddress(address))
+            {
+                return address;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A private redirect is skipped. The requested host itself, hop 0, is the one that must not be opened.
+    /// </summary>
+    internal static bool RequestedHostWasPrivate(int hop, bool privateAddress) =>
+        hop == 0 && privateAddress;
+
+    internal const string PrivateNetworkTitle = "Donation page stayed closed";
+
+    internal const string PrivateNetworkDetail = "That link points at a private network.";
+
     /// <summary>Menu caption for the stream that is playing. Null hides the item.</summary>
     internal static string? MenuText(Models.CatalogStream? stream, bool noLiveStream) =>
         DonateMenuText(PackageFeatures.DonationsEnabled, stream, noLiveStream);
@@ -157,14 +197,22 @@ internal static class DonationLinks
     private static string ProjectName(Models.CatalogStream stream) =>
         string.IsNullOrWhiteSpace(stream.Name) ? "this project" : stream.Name.Trim();
 
-    /// <summary>One probe of a page. TransportFailed means the check itself did not finish.</summary>
-    internal readonly record struct DonationProbe(int StatusCode, string? Body, bool TransportFailed);
+    /// <summary>
+    /// One probe of a page. TransportFailed means the check itself did not finish.
+    /// PrivateNetwork means the requested host resolved only to a non-global address, so it must not be opened.
+    /// </summary>
+    internal readonly record struct DonationProbe(
+        int StatusCode,
+        string? Body,
+        bool TransportFailed,
+        bool PrivateNetwork = false);
 
     private static readonly HttpClient ProbeHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.All,
-        UseCookies = false
+        UseCookies = false,
+        ConnectCallback = ConnectPublicAsync
     })
     {
         Timeout = TimeSpan.FromSeconds(8)
@@ -193,6 +241,11 @@ internal static class DonationLinks
         }
 
         var direct = await fetch(donation, null, cancellationToken).ConfigureAwait(false);
+        if (direct.PrivateNetwork)
+        {
+            return string.Empty;
+        }
+
         if (!IsHardDenial(direct))
         {
             return donation;
@@ -200,6 +253,10 @@ internal static class DonationLinks
 
         var home = SiteHome(donation);
         var withReferrer = await fetch(donation, home ?? donation, cancellationToken).ConfigureAwait(false);
+        if (withReferrer.PrivateNetwork)
+        {
+            return string.Empty;
+        }
         var candidates = LandingCandidates(donation, aboutUrl);
         if (candidates.Count == 0)
         {
@@ -208,21 +265,34 @@ internal static class DonationLinks
 
         if (PageReached(withReferrer))
         {
+            string? denied = null;
             foreach (var candidate in candidates)
             {
                 var probe = await fetch(candidate, null, cancellationToken).ConfigureAwait(false);
+                if (probe.PrivateNetwork)
+                {
+                    continue;
+                }
+
                 if (!IsHardDenial(probe))
                 {
                     return candidate;
                 }
+
+                denied ??= candidate;
             }
 
-            return candidates[0];
+            return denied ?? donation;
         }
 
         foreach (var candidate in candidates)
         {
             var probe = await fetch(candidate, null, cancellationToken).ConfigureAwait(false);
+            if (probe.PrivateNetwork)
+            {
+                continue;
+            }
+
             if (PageReached(probe))
             {
                 return candidate;
@@ -386,9 +456,9 @@ internal static class DonationLinks
             return new DonationProbe(0, null, true);
         }
 
-        try
+        for (var hop = 0; hop < 5; hop++)
         {
-            for (var hop = 0; hop < 5; hop++)
+            try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, current);
                 ApplyProbeHeaders(request, referrer);
@@ -430,13 +500,115 @@ internal static class DonationLinks
                 var body = await ReadProbePrefixAsync(response, cancellationToken).ConfigureAwait(false);
                 return new DonationProbe(status, body, false);
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
-        {
-            return new DonationProbe(0, null, true);
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
+            {
+                // A later hop that points at a private network is skipped. The original page stays.
+                // Hop 0 is the page itself, so that one must not be opened.
+                return new DonationProbe(0, null, true, RequestedHostWasPrivate(hop, ContainsPrivateAddress(ex)));
+            }
         }
 
         return new DonationProbe(0, null, true);
+    }
+
+    /// <summary>
+    /// True when this host resolved and at least one address is not global.
+    /// The browser picks its own address, so a mixed answer is not opened.
+    /// A lookup that fails returns false so the original https URL can still open.
+    /// </summary>
+    internal static Task<bool> HasNonGlobalAddressAsync(string url, CancellationToken cancellationToken = default) =>
+        HasNonGlobalAddressAsync(url, ResolveHostAddressesAsync, cancellationToken);
+
+    internal static async Task<bool> HasNonGlobalAddressAsync(
+        string url,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryNormalize(url, out var normalized) || !Uri.TryCreate(normalized, UriKind.Absolute, out var uri))
+        {
+            return true;
+        }
+
+        try
+        {
+            var addresses = await resolve(uri.IdnHost, cancellationToken).ConfigureAwait(false);
+            return addresses.Length > 0 && addresses.Any(IsNonPublicAddress);
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static async ValueTask<Stream> ConnectPublicAsync(
+        SocketsHttpConnectionContext context,
+        CancellationToken cancellationToken)
+    {
+        var host = context.DnsEndPoint.Host;
+        IPAddress[] addresses;
+        try
+        {
+            addresses = await ResolveHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            throw new HttpRequestException("Donation host could not be resolved.", ex);
+        }
+
+        var selected = SelectPublicAddress(addresses);
+        if (selected is null)
+        {
+            if (addresses.Length > 0)
+            {
+                throw new DonationPrivateAddressException(host);
+            }
+
+            throw new HttpRequestException("Donation host did not resolve.");
+        }
+
+        var socket = new Socket(selected.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(new IPEndPoint(selected, context.DnsEndPoint.Port), cancellationToken)
+                .ConfigureAwait(false);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    private static Task<IPAddress[]> ResolveHostAddressesAsync(string host, CancellationToken cancellationToken)
+    {
+        if (IPAddress.TryParse(host, out var address))
+        {
+            return Task.FromResult(new[] { address });
+        }
+
+        return Dns.GetHostAddressesAsync(host, cancellationToken);
+    }
+
+    private static bool ContainsPrivateAddress(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is DonationPrivateAddressException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private sealed class DonationPrivateAddressException : HttpRequestException
+    {
+        public DonationPrivateAddressException(string host)
+            : base("Donation host " + host + " is not a public address.")
+        {
+        }
     }
 
     private static void ApplyProbeHeaders(HttpRequestMessage request, string? referrer)

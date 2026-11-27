@@ -375,6 +375,49 @@ function Invoke-Install {
     Write-Host "Windows Settings can uninstall this portable copy. Settings stay in $settingsDir."
 }
 
+function Test-ReparsePoint([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) {
+        return $false
+    }
+
+    $item = Get-Item -LiteralPath $path -Force
+    return [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+}
+
+function Remove-WebViewUserData {
+    $webViewDir = Join-Path $localAppDir "WebView2"
+    if (-not (Test-Path -LiteralPath $webViewDir)) {
+        return
+    }
+
+    if (Test-ReparsePoint $webViewDir) {
+        Write-Warning "Left WebView user data in place because it is a link: $webViewDir"
+        return
+    }
+
+    Remove-Item -LiteralPath $webViewDir -Recurse -Force
+    Write-Host "Removed WebView user data: $webViewDir"
+}
+
+function Remove-LocalAppData {
+    if (Test-ReparsePoint $localAppDir) {
+        Write-Warning "Left local app data in place because it is a link: $localAppDir"
+        return
+    }
+
+    $webViewDir = Join-Path $localAppDir "WebView2"
+    if (Test-ReparsePoint $webViewDir) {
+        Get-ChildItem -LiteralPath $localAppDir -Force |
+            Where-Object { $_.Name -ne "WebView2" } |
+            Remove-Item -Recurse -Force
+        Write-Host "Left the WebView link in place: $webViewDir"
+        return
+    }
+
+    Remove-Item -LiteralPath $localAppDir -Recurse -Force
+    Write-Host "Removed local app data: $localAppDir"
+}
+
 function Invoke-Uninstall {
     Write-Step "Quick Uninstall"
     Stop-AppGracefully
@@ -384,7 +427,8 @@ function Invoke-Uninstall {
     Remove-WindowsUninstallRegistration
 
     if ($Purge) {
-        Write-Step "Purge install folder + user settings (-Purge)"
+        Write-Step "Purge install folder, settings, and WebView data (-Purge)"
+        Remove-WebViewUserData
         if (Test-Path $portableDir) {
             Remove-Item $portableDir -Recurse -Force
             Write-Host "Removed portable folder: $portableDir"
@@ -404,16 +448,15 @@ function Invoke-Uninstall {
             Write-Host "Removed settings: $settingsDir"
         }
         if (Test-Path $localAppDir) {
-            Remove-Item $localAppDir -Recurse -Force
-            Write-Host "Removed local app data: $localAppDir"
+            Remove-LocalAppData
         }
     }
     else {
         Write-Host "Left install files in place (default), including the availability log and pre-recorded links."
         Write-Host "  Portable: $portableDir"
         Write-Host "  Settings, availability log, and pre-recorded links: $settingsDir"
-        Write-Host "  Local data: $localAppDir"
-        Write-Host "Pass -Purge to remove all of those files."
+        Write-Host "  WebView user data: $(Join-Path $localAppDir 'WebView2')"
+        Write-Host "Pass -Purge to remove the install folder, settings, logs, and that WebView data."
     }
 
     Write-Host "Quick Uninstall done."
@@ -445,7 +488,8 @@ Livestream Desktop Wallpaper developer CLI
   uninstall   Stop app / detach wallpaper path, remove Start menu shortcuts, the sign-in shortcut,
               the Windows Settings entry, and AppX if present.
               Default keeps the portable folder, the %AppData% settings, availability log, and pre-recorded links,
-              and %LocalAppData% WebView data. Use -Purge to remove all of those files.
+              and %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2. Use -Purge to remove the install
+              folder, settings, logs, and that WebView user-data folder.
               Windows Settings -> Apps runs the portable exe with --uninstall, which removes the
               portable program folder and keeps the settings folder.
   test        Run solution tests (dotnet test).

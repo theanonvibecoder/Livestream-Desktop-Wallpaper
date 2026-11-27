@@ -49,6 +49,18 @@
       the interactive shell to start the installed exe, so it runs as that user and outlives setup.
     -->
     <CustomActionRef Id="Wix4UnelevatedShellExec_X64" />
+    <!--
+      Quiet and basic installs run after InstallFinalize. The util action returns check, so a launch
+      miss would fail a setup that already copied the files. This copy ignores that miss.
+      The finish page still uses the util action, which can show the error in the wizard.
+    -->
+    <CustomAction
+        Id="LaunchAppAfterInstall"
+        BinaryRef="Wix4UtilCA_X64"
+        DllEntry="WixUnelevatedShellExec"
+        Execute="immediate"
+        Impersonate="yes"
+        Return="ignore" />
     <Property Id="WixUnelevatedShellExecTarget" Value="[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe" />
     <SetProperty
         Id="WixUnelevatedShellExecTarget"
@@ -60,7 +72,7 @@
       <Custom Action="SignalWallpaperQuit" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
       <Custom Action="DisableFirstAvailable" After="InstallFiles" Condition="NOFIRSTAVAILABLE=1" />
       <Custom
-          Action="Wix4UnelevatedShellExec_X64"
+          Action="LaunchAppAfterInstall"
           After="InstallFinalize"
           Condition="NOT Installed AND WIXUI_EXITDIALOGOPTIONALCHECKBOX=&quot;1&quot; AND UILevel&lt;&gt;5" />
     </InstallExecuteSequence>

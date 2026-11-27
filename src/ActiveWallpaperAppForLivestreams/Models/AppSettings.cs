@@ -37,6 +37,12 @@ public sealed class AppSettings
     public bool AutoSwitchToFirstAvailable { get; set; } = true;
 
     /// <summary>
+    /// When true, the next start deletes the WebView2 folder under Local AppData, then clears this flag.
+    /// That folder holds YouTube playback data on this PC. It is not deleted until the browser has exited.
+    /// </summary>
+    public bool ClearWebViewDataOnNextStart { get; set; }
+
+    /// <summary>
     /// When true, the wallpaper covers every connected screen.
     /// When false, <see cref="WallpaperScreenDeviceNames"/> lists the screens, and an empty list means the primary screen only.
     /// </summary>

@@ -13,6 +13,8 @@ public partial class AboutDialog : Window
         VersionText.Text = AppVersion.Display;
         PriceText.Text = AppVersion.PriceLine;
         LicenseText.Text = AppVersion.LicenseLine;
+        BrowserDataText.Text = AppVersion.BrowserDataLine;
+        DonationSafetyText.Text = AppVersion.DonationSafetyLine;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

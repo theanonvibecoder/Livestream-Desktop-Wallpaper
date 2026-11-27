@@ -1,3 +1,4 @@
+using System.Net;
 using ActiveWallpaperAppForLivestreams.Services;
 using Xunit;
 
@@ -194,5 +195,48 @@ public class DonationLandingTests
         Assert.False(DonationLinks.IsHardDenial(new DonationLinks.DonationProbe(403, "Just a moment", false)));
         Assert.False(DonationLinks.IsHardDenial(new DonationLinks.DonationProbe(200, "donate", false)));
         Assert.False(DonationLinks.IsHardDenial(new DonationLinks.DonationProbe(0, null, true)));
+    }
+
+    [Fact]
+    public void SelectPublicAddress_SkipsPrivateAndKeepsAPublicOne()
+    {
+        Assert.Null(DonationLinks.SelectPublicAddress(new[] { IPAddress.Parse("10.1.2.3"), IPAddress.Parse("127.0.0.1") }));
+        Assert.Equal(IPAddress.Parse("1.1.1.1"), DonationLinks.SelectPublicAddress(new[]
+        {
+            IPAddress.Parse("192.168.1.9"),
+            IPAddress.Parse("1.1.1.1")
+        }));
+        Assert.True(DonationLinks.IsNonPublicAddress(IPAddress.Parse("169.254.169.254")));
+        Assert.True(DonationLinks.IsNonPublicAddress(IPAddress.Parse("::1")));
+        Assert.True(DonationLinks.IsNonPublicAddress(IPAddress.Parse("fd00::1")));
+        Assert.False(DonationLinks.IsNonPublicAddress(IPAddress.Parse("8.8.8.8")));
+        Assert.True(DonationLinks.RequestedHostWasPrivate(0, true));
+        Assert.False(DonationLinks.RequestedHostWasPrivate(1, true));
+    }
+
+    [Fact]
+    public async Task Resolve_KeepsTheOriginalPageClosedWhenThatHostIsPrivate()
+    {
+        var url = await DonationLinks.ResolveBrowserUrlAsync(
+            Donate,
+            "https://www.rspb.org.uk/about",
+            (_, _, _) => Task.FromResult(new DonationLinks.DonationProbe(0, null, true, true)),
+            CancellationToken.None);
+
+        Assert.Equal(string.Empty, url);
+    }
+
+    [Fact]
+    public async Task BrowserOpen_RefusesANameThatHasAPrivateAddress()
+    {
+        Assert.True(await DonationLinks.HasNonGlobalAddressAsync(
+            "https://donate.example/give",
+            (_, _) => Task.FromResult(new[] { IPAddress.Parse("10.9.8.7"), IPAddress.Parse("1.1.1.1") })));
+        Assert.False(await DonationLinks.HasNonGlobalAddressAsync(
+            "https://donate.example/give",
+            (_, _) => Task.FromResult(new[] { IPAddress.Parse("1.1.1.1") })));
+        Assert.False(await DonationLinks.HasNonGlobalAddressAsync(
+            "https://1.1.1.1/donate"));
+        Assert.True(await DonationLinks.HasNonGlobalAddressAsync("https://10.2.3.4/donate"));
     }
 }

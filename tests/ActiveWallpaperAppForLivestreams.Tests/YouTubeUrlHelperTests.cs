@@ -293,6 +293,10 @@ public class YouTubeUrlHelperTests
         Assert.True(App.QuitNavigationLockWait >= TimeSpan.FromSeconds(1));
         Assert.True(App.QuitPlayerDrainWait > TimeSpan.Zero);
         Assert.True(App.QuitPlayerDrainWait <= App.QuitNavigationLockWait);
+        Assert.True(App.QuitNavigationStopWait > TimeSpan.Zero);
+        Assert.True(App.QuitNavigationStopWait <= TimeSpan.FromSeconds(5));
+        Assert.True(App.QuitWebViewDisposeWait > TimeSpan.Zero);
+        Assert.True(App.QuitWebViewDisposeWait <= App.QuitNavigationLockWait);
 
         Assert.Equal(
             channel,
@@ -576,6 +580,9 @@ public class YouTubeUrlHelperTests
             "Resolved target failed WebView allowlist: {target.Url}",
             app,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("GetAwaiter().GetResult()", app, StringComparison.Ordinal);
+        Assert.Contains("stopping navigation and waiting for it to release", app, StringComparison.Ordinal);
+        Assert.Contains("WebView dispose timed out", app, StringComparison.Ordinal);
     }
 
     private static string FindRepoRoot()

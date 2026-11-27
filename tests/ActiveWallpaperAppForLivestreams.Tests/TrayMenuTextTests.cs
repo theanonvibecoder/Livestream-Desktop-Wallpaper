@@ -117,6 +117,18 @@ public class TrayMenuTextTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void ClearWebViewDataItem_IsArmedUntilTheNextStart(bool armed)
+    {
+        using var item = new ToolStripMenuItem("placeholder") { Checked = !armed, CheckOnClick = true };
+        TrayIconService.ApplyClearWebViewDataMenu(item, armed);
+        Assert.False(item.CheckOnClick);
+        Assert.Equal(armed, item.Checked);
+        Assert.Equal(WebViewProfile.ClearOnNextStartCaption, item.Text);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void RecordingTransportItem_IsOnlyAvailableForARecording(bool available)
     {
         using var item = new ToolStripMenuItem(RecordingTransport.WindowTitle + "…")

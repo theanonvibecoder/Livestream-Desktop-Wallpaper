@@ -23,6 +23,15 @@ public partial class App : System.Windows.Application
     /// </summary>
     internal static readonly TimeSpan QuitPlayerDrainWait = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// After the first lock wait fails, quit tells the in-flight navigation to stop and waits this long
+    /// for it to release the lock before disposing the WebView.
+    /// </summary>
+    internal static readonly TimeSpan QuitNavigationStopWait = TimeSpan.FromSeconds(3);
+
+    /// <summary>Quit does not sit on the UI thread waiting for WebView dispose past this.</summary>
+    internal static readonly TimeSpan QuitWebViewDisposeWait = TimeSpan.FromSeconds(2);
+
     private readonly SemaphoreSlim _navLock = new(1, 1);
     private Mutex? _instanceMutex;
     private EventWaitHandle? _quitSignal;
@@ -200,6 +209,19 @@ public partial class App : System.Windows.Application
                 }
             }
 
+            if (_settings.ClearWebViewDataOnNextStart)
+            {
+                if (WebViewProfile.TryDeleteUserData(WallpaperHost.WebViewUserDataFolder(), out var cleared))
+                {
+                    AppLog.Info(cleared);
+                    _settings.ClearWebViewDataOnNextStart = false;
+                }
+                else
+                {
+                    AppLog.Warn(cleared);
+                }
+            }
+
             _settingsService.Save(_settings);
 
             StartQuitSignalWatcher();
@@ -278,6 +300,7 @@ public partial class App : System.Windows.Application
             _tray.NoLiveStreamRequested += (_, _) => QueueUi(ClearLiveStreamAsync);
             _tray.FirstAvailableRequested += (_, _) => QueueUi(SwitchToFirstAvailableAsync);
             _tray.AutoFirstAvailableToggled += (_, _) => QueueUi(ToggleAutoFirstAvailableAsync);
+            _tray.ClearWebViewDataToggled += (_, _) => QueueUi(ToggleClearWebViewDataAsync);
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.VolumeChanging += (_, volume) => QueueUi(() => PreviewVolumeAsync(volume));
             _tray.VolumeChanged += (_, volume) => QueueUi(() => CommitVolumeAsync(volume));
@@ -911,6 +934,11 @@ public partial class App : System.Windows.Application
         if (!YouTubeUrlHelper.IsAllowedWebViewNavigation(target.Url))
         {
             AppLog.Error($"Resolved target failed WebView allowlist: {YouTubeUrlHelper.HostForLog(target.Url)}");
+            return;
+        }
+
+        if (_quitting || _host is null)
+        {
             return;
         }
 
@@ -1803,7 +1831,26 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (CatalogAvailability.ShouldDropLiveNowMark(available))
+        {
+            NoteStreamOffline(stream);
+        }
+
         NoteRejectedSwitch(stream.Name, available == false);
+    }
+
+    /// <summary>
+    /// The recheck finished and the stream is not on air. Drop the stale Live now row and keep the current picture.
+    /// </summary>
+    private void NoteStreamOffline(CatalogStream stream)
+    {
+        if (_availabilityLog is null || string.IsNullOrWhiteSpace(stream.Id))
+        {
+            return;
+        }
+
+        _availabilityLog.Record(stream.Id, stream.ChannelId, available: false, DateTimeOffset.UtcNow);
+        PublishAvailabilityMenu();
     }
 
     private async Task ConfirmPastedChannelAsync(string url, int generation)
@@ -1939,6 +1986,27 @@ public partial class App : System.Windows.Application
         }
 
         await ResolveFirstAvailableAsync(allowWait: true, announce: false, fromAuto: true);
+    }
+
+    private Task ToggleClearWebViewDataAsync()
+    {
+        if (_quitting || _settingsService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _settings.ClearWebViewDataOnNextStart = !_settings.ClearWebViewDataOnNextStart;
+        _settingsService.Save(_settings);
+        _tray?.UpdateClearWebViewData(_settings.ClearWebViewDataOnNextStart);
+        if (_settings.ClearWebViewDataOnNextStart)
+        {
+            CloseTrayPointer();
+            _trayPointer = TrayPointerWindow.TryShow(
+                WebViewProfile.ClearCueTitle,
+                WebViewProfile.ClearCueDetail);
+        }
+
+        return Task.CompletedTask;
     }
 
     private void CancelAwaitingFirstAvailable()
@@ -2483,6 +2551,7 @@ public partial class App : System.Windows.Application
             _settings.NoLiveStream);
         _tray?.UpdateUnavailableNotice(_settings.ShowUnavailableNotice);
         _tray?.UpdateAutoFirstAvailable(_settings.AutoSwitchToFirstAvailable);
+        _tray?.UpdateClearWebViewData(_settings.ClearWebViewDataOnNextStart);
         var playing = PlayingCatalogStream();
         _tray?.UpdateDonation(DonationLinks.MenuText(playing, _settings.NoLiveStream), playing?.DonationUrl);
         _tray?.UpdateAboutProject(DonationLinks.AboutMenuText(playing, _settings.NoLiveStream), playing?.AboutUrl);
@@ -2589,6 +2658,12 @@ public partial class App : System.Windows.Application
         try
         {
             var resolved = await DonationLinks.ResolveBrowserUrlAsync(url, stream?.AboutUrl);
+            if (string.IsNullOrEmpty(resolved))
+            {
+                NotePrivateDonation(url);
+                return;
+            }
+
             if (DonationLinks.TryNormalize(resolved, out var safe))
             {
                 open = safe;
@@ -2596,7 +2671,7 @@ public partial class App : System.Windows.Application
 
             if (!string.Equals(open, url, StringComparison.Ordinal))
             {
-                AppLog.Info($"Donation page blocked a direct open; opening {open}.");
+                AppLog.Info($"Donation page blocked a direct open; opening {YouTubeUrlHelper.HostForLog(open)}.");
             }
         }
         catch (Exception ex)
@@ -2606,6 +2681,12 @@ public partial class App : System.Windows.Application
 
         if (_quitting)
         {
+            return;
+        }
+
+        if (await DonationLinks.HasNonGlobalAddressAsync(open))
+        {
+            NotePrivateDonation(open);
             return;
         }
 
@@ -2620,6 +2701,16 @@ public partial class App : System.Windows.Application
         {
             AppLog.Warn($"Could not open the donation page: {ex.Message}");
         }
+    }
+
+    private void NotePrivateDonation(string url)
+    {
+        AppLog.Warn(
+            $"Donation link for {YouTubeUrlHelper.HostForLog(url)} points at a private network; not opening it.");
+        CloseTrayPointer();
+        _trayPointer = TrayPointerWindow.TryShow(
+            DonationLinks.PrivateNetworkTitle,
+            DonationLinks.PrivateNetworkDetail);
     }
 
     private Task OpenAboutProjectAsync()
@@ -2837,7 +2928,12 @@ public partial class App : System.Windows.Application
             heldNavLock = await _navLock.WaitAsync(QuitNavigationLockWait);
             if (!heldNavLock)
             {
-                AppLog.Warn("Nav lock not acquired before quit teardown; continuing anyway.");
+                AppLog.Warn("Nav lock still held on quit; stopping navigation and waiting for it to release.");
+                heldNavLock = await _navLock.WaitAsync(QuitNavigationStopWait);
+                if (!heldNavLock)
+                {
+                    AppLog.Warn("Navigation did not release the lock; disposing the WebView after the wait.");
+                }
             }
         }
         catch (Exception ex)
@@ -2882,7 +2978,17 @@ public partial class App : System.Windows.Application
             {
                 if (_host is not null)
                 {
-                    await _host.DisposeWebViewAsync();
+                    var dispose = _host.DisposeWebViewAsync();
+                    var finished = await Task.WhenAny(dispose, Task.Delay(QuitWebViewDisposeWait));
+                    if (!ReferenceEquals(finished, dispose))
+                    {
+                        AppLog.Warn("WebView dispose timed out; continuing quit.");
+                    }
+                    else
+                    {
+                        await dispose;
+                    }
+
                     _host.Close();
                     _host = null;
                 }
@@ -2890,6 +2996,7 @@ public partial class App : System.Windows.Application
             catch (Exception ex)
             {
                 AppLog.Warn($"Host close on quit: {ex.Message}");
+                _host = null;
             }
 
             try
@@ -2949,13 +3056,22 @@ public partial class App : System.Windows.Application
             // ignore
         }
 
-        try
+        var host = _host;
+        _host = null;
+        if (host is not null)
         {
-            _host?.DisposeWebViewAsync().GetAwaiter().GetResult();
-        }
-        catch
-        {
-            // ignore
+            try
+            {
+                var dispose = host.DisposeWebViewAsync();
+                if (!dispose.IsCompleted)
+                {
+                    AppLog.Warn("WebView dispose was still running at exit.");
+                }
+            }
+            catch
+            {
+                // ignore
+            }
         }
 
         try

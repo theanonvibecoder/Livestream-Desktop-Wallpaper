@@ -23,6 +23,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _catalogRoot;
     private readonly ToolStripMenuItem _firstAvailableItem;
     private readonly ToolStripMenuItem _autoFirstAvailableItem;
+    private readonly ToolStripMenuItem _clearWebViewDataItem;
     private readonly ToolStripMenuItem _transportItem;
     private readonly SynchronizationContext? _ui;
     private Icon? _ownedIcon;
@@ -77,6 +78,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? TransportRequested;
     public event EventHandler? FirstAvailableRequested;
     public event EventHandler? AutoFirstAvailableToggled;
+    public event EventHandler? ClearWebViewDataToggled;
     public event EventHandler? UnavailableNoticeToggled;
     public event EventHandler? ReloadRequested;
     public event EventHandler? AboutRequested;
@@ -204,6 +206,16 @@ public sealed class TrayIconService : IDisposable
         };
         ApplyAutoFirstAvailableMenu(_autoFirstAvailableItem, enabled: true);
 
+        _clearWebViewDataItem = new ToolStripMenuItem { CheckOnClick = false };
+        _clearWebViewDataItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                ClearWebViewDataToggled?.Invoke(this, EventArgs.Empty);
+            }
+        };
+        ApplyClearWebViewDataMenu(_clearWebViewDataItem, armed: false);
+
         _menu = new ContextMenuStrip
         {
             ShowCheckMargin = true,
@@ -230,6 +242,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_muteItem);
         _menu.Items.Add(_pauseItem);
         _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(_clearWebViewDataItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("About…", () => AboutRequested?.Invoke(this, EventArgs.Empty)));
@@ -768,6 +781,27 @@ public sealed class TrayIconService : IDisposable
         }
 
         ApplyAutoFirstAvailableMenu(_autoFirstAvailableItem, enabled);
+    }
+
+    public void UpdateClearWebViewData(bool armed)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        ApplyClearWebViewDataMenu(_clearWebViewDataItem, armed);
+    }
+
+    /// <summary>A check means the WebView2 folder is deleted the next time the app starts.</summary>
+    internal static void ApplyClearWebViewDataMenu(ToolStripMenuItem item, bool armed)
+    {
+        item.CheckOnClick = false;
+        item.Checked = armed;
+        item.Text = WebViewProfile.ClearOnNextStartCaption;
+        item.ToolTipText = armed
+            ? "On. The WebView2 folder is deleted the next time the app starts."
+            : "Off. YouTube playback data stays in the WebView2 folder until you turn this on.";
     }
 
     /// <summary>One checked row. The check means startup auto-switch is on.</summary>

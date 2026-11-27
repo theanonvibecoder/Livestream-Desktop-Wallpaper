@@ -131,7 +131,15 @@ public class AvailabilityLogTests
         Assert.Equal(
             CatalogAvailability.RefreshInterval,
             CatalogAvailability.DelayUntilNextProbe(startup: false, streams, id => null, Now));
-        Assert.Equal(TimeSpan.FromMinutes(30), CatalogAvailability.DisplayFreshness);
+        Assert.Equal(CatalogAvailability.RefreshInterval, CatalogAvailability.DisplayFreshness);
+    }
+
+    [Fact]
+    public void LiveRecheck_DropsAFinishedOfflineMarkOnly()
+    {
+        Assert.True(CatalogAvailability.ShouldDropLiveNowMark(false));
+        Assert.False(CatalogAvailability.ShouldDropLiveNowMark(true));
+        Assert.False(CatalogAvailability.ShouldDropLiveNowMark(null));
     }
 
     [Fact]
@@ -141,7 +149,7 @@ public class AvailabilityLogTests
         var log = new Dictionary<string, AvailabilityLog.Check>(StringComparer.OrdinalIgnoreCase)
         {
             ["live"] = new("live", "UC-live", true, Now.AddMinutes(-10)),
-            ["old"] = new("old", "UC-old", true, Now.AddMinutes(-40)),
+            ["old"] = new("old", "UC-old", true, Now.AddMinutes(-16)),
             ["off"] = new("off", null, false, Now.AddMinutes(-10))
         };
 
