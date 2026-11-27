@@ -6,6 +6,8 @@ Open a link to check that stream by hand. A channel `/live` link opens whatever 
 
 Default stream: Dustups Ranch (Sierra Blanca, TX, USA).
 
+The tray **Pre-recorded** folder lists recent completed livestreams from Dustups Ranch only (`dustups-texas`, channel `UCuH95ifiMkXSCEj5TEdc_Cw`, https://www.youtube.com/@dustupstexas/live). Every other catalog channel is a live stream only. Do not add another pre-recorded channel without an explicit request.
+
 ## Wildlife & Habitat Restoration
 
 - Dustups Ranch (Sierra Blanca, TX, USA) (`dustups-texas`) — https://www.youtube.com/@dustupstexas/live (Shaun Overton, Dustups Ranch)

@@ -50,7 +50,7 @@ public class WindowsUninstallTests
     {
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
-        Assert.Equal("v0.3.0.8", AppVersion.Display);
+        Assert.Equal("v0.3.0.9", AppVersion.Display);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("LICENSE", AppVersion.LicenseLine, StringComparison.Ordinal);
@@ -247,6 +247,14 @@ public class WindowsUninstallTests
         Assert.DoesNotContain("ExeCommand=\"ActiveWallpaperAppForLivestreams.exe\"", wxs, StringComparison.Ordinal);
         Assert.Contains("UILevel&lt;&gt;5", wxs, StringComparison.Ordinal);
         Assert.Contains("Dialog=\"ExitDialog\"", wxs, StringComparison.Ordinal);
+        Assert.Contains("Id=\"ARPPRODUCTICON\" Value=\"AppIcon.ico\"", wxs, StringComparison.Ordinal);
+        Assert.Contains("SourceFile=\"..\\Assets\\AppIcon.ico\"", wxs, StringComparison.Ordinal);
+        Assert.Contains("Icon=\"AppIcon.ico\"", wxs, StringComparison.Ordinal);
+
+        var project = File.ReadAllText(Path.Combine(repo, "src", "ActiveWallpaperAppForLivestreams", "ActiveWallpaperAppForLivestreams.csproj"));
+        Assert.Contains("ApplicationIcon", project, StringComparison.Ordinal);
+        Assert.Contains("AppIcon.ico", project, StringComparison.Ordinal);
+        Assert.Contains("DisplayIcon", script, StringComparison.Ordinal);
     }
 
     [Fact]

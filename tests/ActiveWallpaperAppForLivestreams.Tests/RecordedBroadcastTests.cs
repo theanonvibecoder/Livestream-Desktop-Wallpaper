@@ -64,28 +64,35 @@ public class RecordedBroadcastTests
     }
 
     [Fact]
-    public void DistinctChannels_UsesTheChannelLiveNameOnce()
+    public void DistinctChannels_UsesTheDustupsLiveNameOnce()
     {
         var categories = new[]
         {
             new StreamCategory
             {
-                Name = "Wolves",
+                Name = "Wildlife",
                 FamilyFriendly = true,
                 Streams =
                 {
                     new CatalogStream
                     {
-                        Id = "north",
-                        Name = "North Cam",
+                        Id = "clip",
+                        Name = "Ranch clip",
                         Url = "https://www.youtube.com/watch?v=deRE0lmDDu4",
-                        ChannelId = ChannelId
+                        ChannelId = RecordedBroadcasts.DustupsRanchChannelId
                     },
                     new CatalogStream
                     {
-                        Id = "center",
+                        Id = "dustups-texas",
+                        Name = "Dustups Ranch (Sierra Blanca, TX, USA)",
+                        Url = "https://www.youtube.com/@dustupstexas/live",
+                        ChannelId = RecordedBroadcasts.DustupsRanchChannelId
+                    },
+                    new CatalogStream
+                    {
+                        Id = "wolves",
                         Name = "Wolf Center",
-                        Url = "https://www.youtube.com/@intlwolfcenter/live",
+                        Url = "https://www.youtube.com/@wolves/live",
                         ChannelId = ChannelId
                     }
                 }
@@ -94,23 +101,25 @@ public class RecordedBroadcastTests
 
         var slot = Assert.Single(RecordedBroadcasts.DistinctChannels(categories));
 
-        Assert.Equal("Wolf Center", slot.Name);
-        Assert.Equal(ChannelId, slot.ChannelId);
+        Assert.Equal("Dustups Ranch (Sierra Blanca, TX, USA)", slot.Name);
+        Assert.Equal(RecordedBroadcasts.DustupsRanchChannelId, slot.ChannelId);
     }
 
     [Fact]
-    public void DistinctChannels_OmitsExploreOrgRecordings()
+    public void DistinctChannels_ListsOnlyDustupsRanchFromTheCatalog()
     {
         var service = new StreamCatalogService();
-        var live = service.FamilyFriendlyCategories
+        var explore = service.FamilyFriendlyCategories
             .SelectMany(category => category.Streams)
             .Single(stream => stream.Id == "explore-org");
-        Assert.Equal("explore.org", live.Name);
-        Assert.Equal(RecordedBroadcasts.ExploreOrgChannelId, live.ChannelId);
+        Assert.Equal("explore.org", explore.Name);
 
         var slots = RecordedBroadcasts.DistinctChannels(service.FamilyFriendlyCategories);
+        var slot = Assert.Single(slots);
 
-        Assert.DoesNotContain(slots, slot => slot.ChannelId == live.ChannelId);
+        Assert.Equal(RecordedBroadcasts.DustupsRanchChannelId, slot.ChannelId);
+        Assert.Equal("Dustups Ranch (Sierra Blanca, TX, USA)", slot.Name);
+        Assert.DoesNotContain(slots, listed => listed.ChannelId == explore.ChannelId);
         Assert.Contains(
             service.FamilyFriendlyCategories.SelectMany(category => category.Streams),
             stream => stream.Id == "explore-africa");
@@ -169,10 +178,12 @@ public class RecordedBroadcastTests
         };
 
         var slots = RecordedBroadcasts.DistinctChannels(categories);
+        var slot = Assert.Single(slots);
 
-        Assert.Equal(2, slots.Count);
-        Assert.Contains(slots, slot => slot.ChannelId == RecordedBroadcasts.DustupsRanchChannelId && slot.Name == "Dustups Ranch (Sierra Blanca, TX, USA)");
-        Assert.DoesNotContain(slots, slot => slot.ChannelId == otherChannel);
+        Assert.Equal(RecordedBroadcasts.DustupsRanchChannelId, slot.ChannelId);
+        Assert.Equal("Dustups Ranch (Sierra Blanca, TX, USA)", slot.Name);
+        Assert.DoesNotContain(slots, listed => listed.ChannelId == otherChannel);
+        Assert.DoesNotContain(slots, listed => listed.ChannelId == ChannelId);
 
         var service = new StreamCatalogService();
         var live = service.FindById("dustups-texas");
@@ -217,14 +228,23 @@ public class RecordedBroadcastTests
             new StreamCategory
             {
                 FamilyFriendly = true,
-                Streams = { new CatalogStream { Id = "cam", Name = "Cam", Url = "https://www.youtube.com/@cam/live", ChannelId = ChannelId } }
+                Streams =
+                {
+                    new CatalogStream
+                    {
+                        Id = "dustups-texas",
+                        Name = "Dustups Ranch (Sierra Blanca, TX, USA)",
+                        Url = "https://www.youtube.com/@dustupstexas/live",
+                        ChannelId = RecordedBroadcasts.DustupsRanchChannelId
+                    }
+                }
             }
         };
         var allowed = RecordedBroadcasts.ToStream(
-            Slot(ChannelId, "Cam", 0),
+            Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dustups Ranch (Sierra Blanca, TX, USA)", 0),
             new RecordedBroadcasts.Video("ccccccccccc", "Sunrise"));
         var other = RecordedBroadcasts.ToStream(
-            Slot("UCbbbbbbbbbbbbbbbbbbbbbb", "Other", 1),
+            Slot(ChannelId, "Cam", 1),
             new RecordedBroadcasts.Video("ddddddddddd", "Other video"));
 
         Assert.True(RecordedBroadcasts.IsAllowed(allowed, categories));
@@ -247,7 +267,7 @@ public class RecordedBroadcastTests
                         Id = "explore-org",
                         Name = "explore.org",
                         Url = "https://www.youtube.com/@explore/live",
-                        ChannelId = RecordedBroadcasts.ExploreOrgChannelId
+                        ChannelId = "UC-zurjw5Z2hYYtBR1cO4FHA"
                     },
                     new CatalogStream
                     {
@@ -269,7 +289,7 @@ public class RecordedBroadcastTests
 
         Assert.False(RecordedBroadcasts.IsAllowed(
             RecordedBroadcasts.ToStream(
-                Slot(RecordedBroadcasts.ExploreOrgChannelId, "explore.org", 0),
+                Slot("UC-zurjw5Z2hYYtBR1cO4FHA", "explore.org", 0),
                 new RecordedBroadcasts.Video("eeeeeeeeeee", "Skate")),
             categories));
         Assert.False(RecordedBroadcasts.IsAllowed(
@@ -292,7 +312,7 @@ public class RecordedBroadcastTests
         {
             var log = new RecordedBroadcastLog(path);
             log.Record(
-                RecordedBroadcasts.ExploreOrgChannelId,
+                "UC-zurjw5Z2hYYtBR1cO4FHA",
                 new[] { new RecordedBroadcasts.Video("eeeeeeeeeee", "Skate") },
                 DateTimeOffset.Parse("2026-11-23T20:00:00Z"));
             log.Record(
@@ -365,8 +385,8 @@ public class RecordedBroadcastTests
     public void Build_NestsPreRecordedLinksUnderTheChannel()
     {
         var recording = RecordedBroadcasts.ToStream(
-            Slot(ChannelId, "Africam", 0),
-            new RecordedBroadcasts.Video("ccccccccccc", "Safari sunrise"));
+            Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dustups Ranch (Sierra Blanca, TX, USA)", 0),
+            new RecordedBroadcasts.Video("ccccccccccc", "Ranch morning"));
         var menu = new RecordedBroadcasts.Menu
         {
             ScanFinished = true,
@@ -374,8 +394,8 @@ public class RecordedBroadcastTests
             {
                 new RecordedBroadcasts.MenuChannel
                 {
-                    CategoryName = "Habitat",
-                    ChannelName = "Africam",
+                    CategoryName = "Wildlife & Habitat Restoration",
+                    ChannelName = "Dustups Ranch (Sierra Blanca, TX, USA)",
                     Recordings = new[] { recording }
                 }
             }
@@ -392,9 +412,9 @@ public class RecordedBroadcastTests
         var pre = folders[^1];
         Assert.Equal(CatalogMenuLayout.PreRecordedFolderName, pre.Name);
         var habitat = Assert.Single(pre.Children);
-        Assert.Equal("Habitat", habitat.Name);
+        Assert.Equal("Wildlife & Habitat Restoration", habitat.Name);
         var channel = Assert.Single(habitat.Children);
-        Assert.Equal("Africam", channel.Name);
+        Assert.Equal("Dustups Ranch (Sierra Blanca, TX, USA)", channel.Name);
         var row = Assert.Single(channel.Rows);
         Assert.Contains("(current)", row.Label);
         Assert.Equal(recording.Url, row.Stream?.Url);

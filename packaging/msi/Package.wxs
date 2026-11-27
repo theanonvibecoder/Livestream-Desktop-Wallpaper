@@ -3,7 +3,7 @@
   <Package
       Name="Livestream Desktop Wallpaper"
       Manufacturer="The Active Wallpaper App For Livestreams authors"
-      Version="0.3.0.8"
+      Version="0.3.0.9"
       UpgradeCode="6f2a9c4e-1b87-4d35-8e6a-0c4f7b2d91a3"
       Scope="perMachine"
       Language="1033">
@@ -15,6 +15,10 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Livestream Desktop Wallpaper is already installed." />
 
     <MediaTemplate EmbedCab="yes" />
+
+    <!-- The id keeps the .ico suffix so Windows Settings treats the cached file as an icon. -->
+    <Icon Id="AppIcon.ico" SourceFile="..\Assets\AppIcon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
 
     <!-- The tray app quits on a named event, not WM_CLOSE. Signal that before files are removed. -->
     <CustomAction
@@ -93,7 +97,8 @@
             Name="Livestream Desktop Wallpaper"
             Description="Family Friendly livestream wallpaper"
             Target="[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe"
-            WorkingDirectory="INSTALLFOLDER" />
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="AppIcon.ico" />
         <RegistryValue
             Root="HKCU"
             Key="Software\ActiveWallpaperAppForLivestreams\WindowsInstaller"
@@ -111,7 +116,8 @@
             Name="Livestream Desktop Wallpaper"
             Description="Start the livestream wallpaper when you sign in to Windows"
             Target="[INSTALLFOLDER]ActiveWallpaperAppForLivestreams.exe"
-            WorkingDirectory="INSTALLFOLDER" />
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="AppIcon.ico" />
         <RegistryValue
             Root="HKCU"
             Key="Software\ActiveWallpaperAppForLivestreams\WindowsInstaller"

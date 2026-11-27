@@ -15,6 +15,13 @@ internal static class LeafTrayIcon
 {
     internal const int MaxTrayPixels = 256;
 
+    /// <summary>
+    /// Sizes stored in packaging/Assets/AppIcon.ico and the exe icon resource.
+    /// Settings and the shell choose one of these. 16, 24, 32, 48, 64, 128, and 256
+    /// are the usual Windows set. 20, 40, and 96 fill the other slots those views ask for.
+    /// </summary>
+    internal static readonly int[] ApplicationIconSizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
+
     public static Icon CreateForTray() => Create(CurrentTraySlotPixels());
 
     internal static Icon Create(int pixels)
@@ -142,8 +149,74 @@ internal static class LeafTrayIcon
         return 96;
     }
 
+    /// <summary>
+    /// Uncompressed 32-bit images, not PNG frames. Windows Installer shows a generic
+    /// Apps-list icon when the only pictures in the file are PNG-compressed.
+    /// </summary>
+    internal static byte[] ApplicationIconBytes()
+    {
+        var images = new byte[ApplicationIconSizes.Length][];
+        for (var i = 0; i < ApplicationIconSizes.Length; i++)
+        {
+            using var bitmap = Render(ApplicationIconSizes[i]);
+            images[i] = EncodeBmpImage(bitmap);
+        }
+
+        return PackIcon(images, ApplicationIconSizes);
+    }
+
+    internal static void WriteApplicationIcon(string path)
+    {
+        var bytes = ApplicationIconBytes();
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllBytes(path, bytes);
+    }
+
     /// <summary>Vista-style icon: one 32-bit image with a real alpha channel, which GetHicon would drop.</summary>
     private static byte[] EncodeIcon(Bitmap bitmap)
+    {
+        var image = EncodeBmpImage(bitmap);
+        return PackIcon([image], [bitmap.Width]);
+    }
+
+    private static byte[] PackIcon(IReadOnlyList<byte[]> images, IReadOnlyList<int> sizes)
+    {
+        var count = images.Count;
+        var offset = 6 + (16 * count);
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write((ushort)0);
+        writer.Write((ushort)1);
+        writer.Write((ushort)count);
+        for (var i = 0; i < count; i++)
+        {
+            var side = sizes[i];
+            writer.Write((byte)(side >= 256 ? 0 : side));
+            writer.Write((byte)(side >= 256 ? 0 : side));
+            writer.Write((byte)0);
+            writer.Write((byte)0);
+            writer.Write((ushort)1);
+            writer.Write((ushort)32);
+            writer.Write(images[i].Length);
+            writer.Write(offset);
+            offset += images[i].Length;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            writer.Write(images[i]);
+        }
+
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    private static byte[] EncodeBmpImage(Bitmap bitmap)
     {
         var width = bitmap.Width;
         var height = bitmap.Height;
@@ -151,22 +224,9 @@ internal static class LeafTrayIcon
         var andStride = ((width + 31) / 32) * 4;
         var xorSize = xorStride * height;
         var andSize = andStride * height;
-        var imageSize = 40 + xorSize + andSize;
 
-        using var stream = new MemoryStream(6 + 16 + imageSize);
+        using var stream = new MemoryStream(40 + xorSize + andSize);
         using var writer = new BinaryWriter(stream);
-        writer.Write((ushort)0);
-        writer.Write((ushort)1);
-        writer.Write((ushort)1);
-        writer.Write((byte)(width >= 256 ? 0 : width));
-        writer.Write((byte)(height >= 256 ? 0 : height));
-        writer.Write((byte)0);
-        writer.Write((byte)0);
-        writer.Write((ushort)1);
-        writer.Write((ushort)32);
-        writer.Write(imageSize);
-        writer.Write(6 + 16);
-
         writer.Write(40);
         writer.Write(width);
         writer.Write(height * 2);

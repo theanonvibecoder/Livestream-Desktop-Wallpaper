@@ -6,17 +6,18 @@ using ActiveWallpaperAppForLivestreams.Models;
 namespace ActiveWallpaperAppForLivestreams.Services;
 
 /// <summary>
-/// Recent completed livestreams listed on a channel's Streams page. Links only: the video stays on YouTube.
+/// Recent completed livestreams from Shaun Overton's Dustups Ranch channel.
+/// Other catalog channels are live only. Links only: the video stays on YouTube.
 /// </summary>
 internal static partial class RecordedBroadcasts
 {
     internal const int MaxPerChannel = 8;
     internal const string IdPrefix = "recording:";
 
-    /// <summary>Completed videos from the explore.org channel are not listed under Pre-recorded.</summary>
-    internal const string ExploreOrgChannelId = "UC-zurjw5Z2hYYtBR1cO4FHA";
-
-    /// <summary>Shaun Overton's Dustups Ranch channel, @dustupstexas.</summary>
+    /// <summary>
+    /// Shaun Overton's Dustups Ranch channel, @dustupstexas.
+    /// Pre-recorded lists this channel only. Do not add another channel without an explicit request.
+    /// </summary>
     internal const string DustupsRanchChannelId = "UCuH95ifiMkXSCEj5TEdc_Cw";
 
     /// <summary>One Streams page at a time, and not on the live-check cadence.</summary>
@@ -48,7 +49,7 @@ internal static partial class RecordedBroadcasts
 
     internal sealed class Menu
     {
-        /// <summary>True when every catalog channel has a completed Streams-page check.</summary>
+        /// <summary>True when the Dustups Ranch Streams page has a completed check.</summary>
         public bool ScanFinished { get; init; }
 
         public IReadOnlyList<MenuChannel> Channels { get; init; } = Array.Empty<MenuChannel>();
@@ -127,8 +128,8 @@ internal static partial class RecordedBroadcasts
     }
 
     /// <summary>
-    /// One slot per channel. A pinned watch URL and the channel live entry share a Streams page,
-    /// so the folder uses the channel live name when both are in the catalog.
+    /// Dustups Ranch only. A pinned watch URL on that channel shares its Streams page with the
+    /// live entry, and the folder uses the live name when both are in the catalog.
     /// </summary>
     internal static IReadOnlyList<ChannelSlot> DistinctChannels(IEnumerable<StreamCategory> categories)
     {
@@ -149,14 +150,7 @@ internal static partial class RecordedBroadcasts
                     continue;
                 }
 
-                if (string.Equals(stream.ChannelId, ExploreOrgChannelId, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                // A Dustups stream or category lists only Shaun Overton's Dustups Ranch channel.
-                if ((IsDustupsName(stream.Name) || IsDustupsName(category.Name))
-                    && !string.Equals(stream.ChannelId, DustupsRanchChannelId, StringComparison.Ordinal))
+                if (!string.Equals(stream.ChannelId, DustupsRanchChannelId, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -305,9 +299,6 @@ internal static partial class RecordedBroadcasts
             string.Equals(slot.ChannelId, stream.ChannelId, StringComparison.Ordinal));
     }
 
-    internal static bool IsDustupsName(string? name) =>
-        !string.IsNullOrWhiteSpace(name) && DustupsNamePattern().IsMatch(name);
-
     private static bool FixedVideoUrl(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && YouTubeUrlHelper.TryExtractVideoId(uri, out _);
 
@@ -372,7 +363,4 @@ internal static partial class RecordedBroadcasts
 
     [GeneratedRegex(@"^\d+:\d{2}(?::\d{2})?$", RegexOptions.CultureInvariant)]
     private static partial Regex DurationPattern();
-
-    [GeneratedRegex(@"dust\s*ups", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex DustupsNamePattern();
 }

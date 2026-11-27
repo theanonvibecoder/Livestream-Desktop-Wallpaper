@@ -301,6 +301,7 @@ function Register-WindowsUninstall {
     Set-ItemProperty -Path $RegistryPath -Name InstallLocation -Value $InstallDirectory
     Set-ItemProperty -Path $RegistryPath -Name UninstallString -Value $quoted
     Set-ItemProperty -Path $RegistryPath -Name QuietUninstallString -Value $quoted
+    # The exe icon resource supplies the picture. A path with no icon resource shows a generic tile.
     Set-ItemProperty -Path $RegistryPath -Name DisplayIcon -Value $ExePath
     Set-ItemProperty -Path $RegistryPath -Name NoModify -Type DWord -Value 1
     Set-ItemProperty -Path $RegistryPath -Name NoRepair -Type DWord -Value 1
@@ -388,12 +389,12 @@ function Invoke-Uninstall {
             Remove-Item $portableDir -Recurse -Force
             Write-Host "Removed portable folder: $portableDir"
         }
-        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.8-win-x64-portable.zip"
+        $zip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.9-win-x64-portable.zip"
         if (Test-Path $zip) {
             Remove-Item $zip -Force
             Write-Host "Removed portable zip: $zip"
         }
-        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.8-win-x64.msi"
+        $msi = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.3.0.9-win-x64.msi"
         if (Test-Path $msi) {
             Remove-Item $msi -Force
             Write-Host "Removed MSI: $msi"
