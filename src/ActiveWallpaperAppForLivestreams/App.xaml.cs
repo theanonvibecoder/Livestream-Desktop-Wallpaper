@@ -477,10 +477,17 @@ public partial class App : System.Windows.Application
         };
         _foregroundDemandTimer.Tick += (_, _) => OnForegroundDemandTick();
         _foregroundDemandTimer.Start();
-        if (NoteQuietHoursChange())
+        var quietChanged = NoteQuietHoursChange();
+        if (quietChanged)
         {
             _ = SyncPlaybackHoldAsync(_quietHold ? "quiet-hours" : "quiet-hours-end");
             RefreshTrayStatus();
+        }
+
+        // Starting during quiet hours only catches up. It does not announce a change the user did not just see.
+        if (QuietHours.ShouldAnnounce(initialSample: true, quietChanged))
+        {
+            AnnounceQuietHours();
         }
     }
 
@@ -513,6 +520,10 @@ public partial class App : System.Windows.Application
             ? (hold ? "fullscreen" : "desktop")
             : (_quietHold ? "quiet-hours" : "quiet-hours-end"));
         RefreshTrayStatus();
+        if (QuietHours.ShouldAnnounce(initialSample: false, quietChanged))
+        {
+            AnnounceQuietHours();
+        }
     }
 
     private bool NoteQuietHoursChange()
@@ -532,6 +543,16 @@ public partial class App : System.Windows.Application
             ? "Quiet hours started; suspending the livestream."
             : "Quiet hours ended; resuming the livestream.");
         return true;
+    }
+
+    private void AnnounceQuietHours()
+    {
+        _tray?.ShowQuietHoursNotice(QuietHours.NoticeBody(
+            _quietHold,
+            _settings.QuietHoursEndMinutes,
+            CurrentHold(),
+            _settings.Paused,
+            _settings.NoLiveStream));
     }
 
     /// <summary>
@@ -2712,12 +2733,17 @@ public partial class App : System.Windows.Application
         _settings.QuietHoursEndMinutes = dialog.EndMinutes;
         _settingsService.Save(_settings);
         _tray?.UpdateQuietHours(_settings.QuietHoursEnabled);
-        if (NoteQuietHoursChange())
+        var quietChanged = NoteQuietHoursChange();
+        if (quietChanged)
         {
             _ = SyncPlaybackHoldAsync(_quietHold ? "quiet-hours" : "quiet-hours-end");
         }
 
         RefreshTrayStatus();
+        if (QuietHours.ShouldAnnounce(initialSample: false, quietChanged))
+        {
+            AnnounceQuietHours();
+        }
         return Task.CompletedTask;
     }
 

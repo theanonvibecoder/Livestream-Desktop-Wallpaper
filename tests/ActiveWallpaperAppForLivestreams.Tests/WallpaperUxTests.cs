@@ -94,6 +94,43 @@ public class WallpaperUxTests
     }
 
     [Fact]
+    public void QuietHoursNotice_AnnouncesAChangeAndMatchesWhatStaysPaused()
+    {
+        Assert.Equal(10_000, QuietHours.NoticeTimeoutMs);
+        Assert.Equal(5_000, TrayIconService.InfoBalloonTimeoutMs);
+        Assert.False(QuietHours.ShouldAnnounce(initialSample: true, changed: true));
+        Assert.False(QuietHours.ShouldAnnounce(initialSample: false, changed: false));
+        Assert.True(QuietHours.ShouldAnnounce(initialSample: false, changed: true));
+
+        var started = QuietHours.NoticeBody(
+            entering: true,
+            endMinutes: 7 * 60,
+            PlaybackHold.Kind.None,
+            userPaused: false,
+            noLiveStream: false);
+        Assert.Equal("Quiet hours started. The wallpaper is paused until 07:00.", started);
+
+        Assert.Equal(
+            "Quiet hours ended. The wallpaper stays paused while the screen is locked.",
+            QuietHours.NoticeBody(false, 7 * 60, PlaybackHold.Kind.Sleep, userPaused: false, noLiveStream: false));
+        Assert.Equal(
+            "Quiet hours ended. The wallpaper stays paused while a fullscreen app is in front.",
+            QuietHours.NoticeBody(false, 7 * 60, PlaybackHold.Kind.Game, userPaused: true, noLiveStream: false));
+        Assert.Equal(
+            "Quiet hours ended. Your pause is still on.",
+            QuietHours.NoticeBody(false, 7 * 60, PlaybackHold.Kind.None, userPaused: true, noLiveStream: false));
+        Assert.Equal(
+            "Quiet hours ended.",
+            QuietHours.NoticeBody(false, 7 * 60, PlaybackHold.Kind.None, userPaused: false, noLiveStream: true));
+        Assert.Equal(
+            "Quiet hours ended. The wallpaper is playing again.",
+            QuietHours.NoticeBody(false, 7 * 60, PlaybackHold.Kind.None, userPaused: false, noLiveStream: false));
+
+        using var icon = new System.Windows.Forms.NotifyIcon();
+        Assert.False(TrayBalloon.TryHide(icon));
+    }
+
+    [Fact]
     public void Brightness_StaysIndependentOfVolume()
     {
         Assert.Equal(0, WallpaperHost.ClampBrightness(-1));

@@ -11,6 +11,10 @@ internal static class QuietHours
     internal const int DayMinutes = 24 * 60;
     internal const string MenuCaption = "Quiet hours…";
     internal const string EnabledCaption = "Quiet hours (on)…";
+    internal const string NoticeTitle = "Quiet hours";
+
+    /// <summary>Windows will not show a balloon for less than this, and the notice closes at this time.</summary>
+    internal const int NoticeTimeoutMs = 10_000;
 
     internal static string Caption(bool enabled) => enabled ? EnabledCaption : MenuCaption;
 
@@ -94,5 +98,51 @@ internal static class QuietHours
 
         minutes = (hour * 60) + minute;
         return true;
+    }
+
+    /// <summary>
+    /// The first sample only catches up with a window that is already open. Starting the app
+    /// during quiet hours does not pop a notice. A later change does.
+    /// </summary>
+    internal static bool ShouldAnnounce(bool initialSample, bool changed) =>
+        changed && !initialSample;
+
+    /// <summary>
+    /// One sentence for the tray balloon. It names the pause the user will actually see,
+    /// and it does not say the wallpaper is playing when sleep, a fullscreen app, or Pause still holds it.
+    /// </summary>
+    internal static string NoticeBody(
+        bool entering,
+        int endMinutes,
+        PlaybackHold.Kind otherHold,
+        bool userPaused,
+        bool noLiveStream)
+    {
+        if (entering)
+        {
+            return "Quiet hours started. The wallpaper is paused until " + Format(endMinutes) + ".";
+        }
+
+        if (otherHold == PlaybackHold.Kind.Sleep)
+        {
+            return "Quiet hours ended. The wallpaper stays paused while the screen is locked.";
+        }
+
+        if (otherHold == PlaybackHold.Kind.Game)
+        {
+            return "Quiet hours ended. The wallpaper stays paused while a fullscreen app is in front.";
+        }
+
+        if (userPaused)
+        {
+            return "Quiet hours ended. Your pause is still on.";
+        }
+
+        if (noLiveStream)
+        {
+            return "Quiet hours ended.";
+        }
+
+        return "Quiet hours ended. The wallpaper is playing again.";
     }
 }

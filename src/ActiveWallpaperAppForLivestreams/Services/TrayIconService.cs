@@ -58,6 +58,8 @@ public sealed class TrayIconService : IDisposable
     private bool _brightnessInternal;
     private PlaybackHold.Kind _hold;
     private Font? _donateFont;
+    private System.Windows.Forms.Timer? _balloonTimer;
+    private int _balloonToken;
     private bool _screensDeferred;
     private IReadOnlyList<WallpaperScreen> _deferredConnectedScreens = Array.Empty<WallpaperScreen>();
     private WallpaperChoice _deferredScreenChoice = WallpaperChoice.PrimaryOnly;
@@ -342,6 +344,7 @@ public sealed class TrayIconService : IDisposable
             BalloonTipIcon = ToolTipIcon.Info
         };
         ApplyLeafIcon();
+        _notifyIcon.BalloonTipClosed += (_, _) => _balloonTimer?.Stop();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         // Right-click already opens ContextMenuStrip. Left-click uses the same internal path
@@ -678,25 +681,75 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
-    public void ShowInfo(string title, string text)
+    /// <summary>Other tray notes. Windows itself raises a shorter request up to about 10 seconds.</summary>
+    internal const int InfoBalloonTimeoutMs = 5000;
+
+    public void ShowInfo(string title, string text) =>
+        ShowBalloon(title, text, InfoBalloonTimeoutMs, dismissOnTimer: false);
+
+    /// <summary>Quiet hours only. The balloon is closed after <see cref="QuietHours.NoticeTimeoutMs"/>.</summary>
+    internal void ShowQuietHoursNotice(string text) =>
+        ShowBalloon(QuietHours.NoticeTitle, text, QuietHours.NoticeTimeoutMs, dismissOnTimer: true);
+
+    private void ShowBalloon(string title, string text, int timeoutMs, bool dismissOnTimer)
     {
-        if (_disposed)
+        if (_disposed || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        _balloonToken++;
+        var token = _balloonToken;
+        _balloonTimer?.Stop();
+        try
+        {
+            // Balloon tips truncate; keep copy short.
+            var tip = text.Length <= 240 ? text : text[..237] + "…";
+            _notifyIcon.BalloonTipIcon = ToolTipIcon.Info;
+            _notifyIcon.BalloonTipTitle = title;
+            _notifyIcon.BalloonTipText = tip;
+            _notifyIcon.ShowBalloonTip(timeoutMs);
+        }
+        catch
+        {
+            // Balloon tips are best-effort.
+            return;
+        }
+
+        if (!dismissOnTimer)
+        {
+            return;
+        }
+
+        _balloonTimer ??= new System.Windows.Forms.Timer();
+        _balloonTimer.Tick -= OnBalloonDismissTick;
+        _balloonTimer.Tick += OnBalloonDismissTick;
+        _balloonTimer.Interval = timeoutMs;
+        _balloonTimer.Tag = token;
+        _balloonTimer.Start();
+    }
+
+    private void OnBalloonDismissTick(object? sender, EventArgs e)
+    {
+        _balloonTimer?.Stop();
+        if (_disposed || _balloonTimer?.Tag is not int token || token != _balloonToken)
         {
             return;
         }
 
         try
         {
-            // Balloon tips truncate; keep copy short.
-            var tip = text.Length <= 240 ? text : text[..237] + "…";
-            _notifyIcon.BalloonTipTitle = title;
-            _notifyIcon.BalloonTipText = tip;
-            _notifyIcon.ShowBalloonTip(5000);
+            if (!string.Equals(_notifyIcon.BalloonTipTitle, QuietHours.NoticeTitle, StringComparison.Ordinal))
+            {
+                return;
+            }
         }
-        catch
+        catch (ObjectDisposedException)
         {
-            // Balloon tips are best-effort.
+            return;
         }
+
+        TrayBalloon.TryHide(_notifyIcon);
     }
 
     public void BeginQuitVisual()
@@ -725,6 +778,17 @@ public sealed class TrayIconService : IDisposable
         }
 
         _disposed = true;
+        try
+        {
+            _balloonTimer?.Stop();
+            _balloonTimer?.Dispose();
+            _balloonTimer = null;
+        }
+        catch
+        {
+            // ignore
+        }
+
         try
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
