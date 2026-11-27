@@ -62,11 +62,10 @@ public class WallpaperUxTests
         Assert.Equal(UpdateCheck.ItchFeed, string.Empty);
         Assert.False(UpdateCheck.ContactsNetwork);
         Assert.False(UpdateCheck.OffersStorePage);
-        var message = UpdateCheck.Message(AppVersion.Display);
-        Assert.Contains(AppVersion.Display, message, StringComparison.Ordinal);
-        Assert.Contains("does not look", message, StringComparison.Ordinal);
-        Assert.Contains("no Itch version feed", message, StringComparison.Ordinal);
-        Assert.Contains("not the Microsoft Store build", message, StringComparison.Ordinal);
+        Assert.Equal("Version Updates", UpdateCheck.WindowTitle);
+        Assert.Equal("Check For Updates", UpdateCheck.CheckButtonCaption);
+        Assert.Equal("This copy is " + AppVersion.Display + ".", UpdateCheck.VersionLine(AppVersion.Display));
+        Assert.Equal("No update page is set for this copy.", UpdateCheck.CheckResult());
         Assert.Equal("ms-windows-store://downloadsandupdates", UpdateCheck.StoreUpdatesUri);
 
         var root = FindRepoRoot();

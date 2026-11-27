@@ -3,12 +3,16 @@ using System.Diagnostics;
 namespace ActiveWallpaperAppForLivestreams.Services;
 
 /// <summary>
-/// Update lookup for a click on the tray item. Nothing here runs at startup or on a timer.
+/// Update lookup for the Version Updates button. Nothing here runs at startup or on a timer.
 /// This build has no Itch version feed, so the check does not guess a host.
 /// </summary>
 internal static class UpdateCheck
 {
     internal const string MenuCaption = "Check for updates…";
+
+    internal const string WindowTitle = "Version Updates";
+
+    internal const string CheckButtonCaption = "Check For Updates";
 
     internal const string StoreUpdatesUri = "ms-windows-store://downloadsandupdates";
 
@@ -33,14 +37,13 @@ internal static class UpdateCheck
         }
     }
 
-    internal static string Message(string version)
-    {
-        var text = "This is " + version
-            + ". It does not look for an Itch or Store update until you ask. This build has no Itch version feed, so nothing is contacted.";
-        return OffersStorePage
-            ? text + " Open Microsoft Store updates to let the Store check this copy."
-            : text + " This copy is not the Microsoft Store build, so that page is not offered.";
-    }
+    internal static string VersionLine(string version) => "This copy is " + version + ".";
+
+    /// <summary>Shown after the button click. Opening the window does not check.</summary>
+    internal static string CheckResult() =>
+        OffersStorePage
+            ? "Opened Microsoft Store updates."
+            : "No update page is set for this copy.";
 
     internal static bool TryOpenStoreUpdates(out string? error)
     {
