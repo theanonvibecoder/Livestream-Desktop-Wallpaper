@@ -17,6 +17,7 @@ public partial class WallpaperHost : Window
     private bool _desiredMuted = true;
     private bool _desiredPaused;
     private int _desiredVolume = 100;
+    private int _desiredBrightness = 100;
     private string? _lastNavigatedUrl;
     private int _navigationGeneration;
     private EventHandler<CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
@@ -1171,10 +1172,14 @@ public partial class WallpaperHost : Window
               var level = window.__wallpaperVolume;
               if (typeof level !== 'number' || !isFinite(level)) level = 1;
               level = Math.max(0, Math.min(1, level));
+              var bright = window.__wallpaperBrightness;
+              if (typeof bright !== 'number' || !isFinite(bright)) bright = 1;
+              bright = Math.max(0, Math.min(1, bright));
               var muteFunc = muted ? 'mute' : 'unMute';
               document.querySelectorAll('video').forEach(function(el) {
                 if (muted) { el.muted = true; el.volume = 0; }
                 else { el.muted = false; el.volume = level; }
+                el.style.filter = 'brightness(' + bright + ')';
                 if (paused) { try { el.pause(); } catch (e) {} }
                 else if (el.paused) { try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
               });
@@ -1183,7 +1188,7 @@ public partial class WallpaperHost : Window
               var muteMsg = JSON.stringify({event:'command', func:muteFunc, args:[]});
               var volumeMsg = JSON.stringify({event:'command', func:'setVolume', args:[Math.round(level * 100)]});
               var pauseMsg = paused ? JSON.stringify({event:'command', func:'pauseVideo', args:[]}) : null;
-              var state = {event:'wallpaper-state', muted: muted, paused: paused, volume: level};
+              var state = {event:'wallpaper-state', muted: muted, paused: paused, volume: level, brightness: bright};
               function send(win) {
                 try { win.postMessage(listen, 'https://www.youtube.com'); } catch (e) {}
                 try { win.postMessage(volumeMsg, 'https://www.youtube.com'); } catch (e) {}
@@ -1222,6 +1227,9 @@ public partial class WallpaperHost : Window
                 window.__wallpaperPaused = data.paused === true;
                 if (typeof data.volume === 'number' && isFinite(data.volume)) {
                   window.__wallpaperVolume = Math.max(0, Math.min(1, data.volume));
+                }
+                if (typeof data.brightness === 'number' && isFinite(data.brightness)) {
+                  window.__wallpaperBrightness = Math.max(0, Math.min(1, data.brightness));
                 }
                 window.__wallpaperEnforce();
               });
@@ -1283,15 +1291,23 @@ public partial class WallpaperHost : Window
     internal static string FormatGain(int volume) =>
         (ClampVolume(volume) / 100d).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
-    internal static string BuildPlayerStateScript(bool muted, bool paused, int volume = 100)
+    internal static int ClampBrightness(int brightness) => Math.Clamp(brightness, 0, 100);
+
+    /// <summary>CSS brightness on the video element. 100 leaves the picture unchanged. This is not the volume.</summary>
+    internal static string FormatBrightness(int brightness) =>
+        (ClampBrightness(brightness) / 100d).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string BuildPlayerStateScript(bool muted, bool paused, int volume = 100, int brightness = 100)
     {
         var muteFunc = muted ? "mute" : "unMute";
         var pauseFunc = paused ? "pauseVideo" : "playVideo";
         var level = ClampVolume(volume);
         var gain = FormatGain(level);
+        var bright = FormatBrightness(brightness);
         var videoMute = muted
             ? "el.muted = true; el.volume = 0;"
             : "el.muted = false; el.volume = " + gain + ";";
+        var videoBright = "el.style.filter = 'brightness(" + bright + ")';";
         var videoTransport = paused
             ? "try { el.pause(); } catch (_) {}"
             : "try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (_) {}";
@@ -1302,15 +1318,17 @@ public partial class WallpaperHost : Window
               window.__wallpaperMuted = {{(muted ? "true" : "false")}};
               window.__wallpaperPaused = {{(paused ? "true" : "false")}};
               window.__wallpaperVolume = {{gain}};
+              window.__wallpaperBrightness = {{bright}};
               document.querySelectorAll('video').forEach(function(el) {
                 {{videoMute}}
+                {{videoBright}}
                 {{videoTransport}}
               });
               var listen = JSON.stringify({event:'listening', id:'wallpaper', channel:'widget'});
               var muteMsg = JSON.stringify({event:'command', func:'{{muteFunc}}', args:[]});
               var volumeMsg = JSON.stringify({event:'command', func:'setVolume', args:[{{level.ToString(System.Globalization.CultureInfo.InvariantCulture)}}]});
               var pauseMsg = JSON.stringify({event:'command', func:'{{pauseFunc}}', args:[]});
-              var state = {event:'wallpaper-state', muted: {{(muted ? "true" : "false")}}, paused: {{(paused ? "true" : "false")}}, volume: {{gain}}};
+              var state = {event:'wallpaper-state', muted: {{(muted ? "true" : "false")}}, paused: {{(paused ? "true" : "false")}}, volume: {{gain}}, brightness: {{bright}}};
               function send(win) {
                 try { win.postMessage(listen, 'https://www.youtube.com'); } catch (_) {}
                 try { win.postMessage(volumeMsg, 'https://www.youtube.com'); } catch (_) {}
@@ -1428,6 +1446,46 @@ public partial class WallpaperHost : Window
             }
 
             _desiredVolume = ClampVolume(volume);
+            generation = ++_volumeGeneration;
+        }
+
+        if (!_volumeApply.TryBegin(generation))
+        {
+            return Task.CompletedTask;
+        }
+
+        return DrainVolumeAppliesAsync(allowRestart: true);
+    }
+
+    /// <summary>Stores the cap used the next time player commands run. Safe before the WebView exists.</summary>
+    public void RememberBrightness(int brightness)
+    {
+        lock (_gate)
+        {
+            _desiredBrightness = ClampBrightness(brightness);
+        }
+    }
+
+    /// <summary>
+    /// Applies the newest brightness cap through the same coalesced player script as volume.
+    /// A drag does not restart the script already in flight. The level does not change audio volume.
+    /// </summary>
+    public Task SetBrightnessAsync(int brightness)
+    {
+        if (_disposed)
+        {
+            return Task.CompletedTask;
+        }
+
+        int generation;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return Task.CompletedTask;
+            }
+
+            _desiredBrightness = ClampBrightness(brightness);
             generation = ++_volumeGeneration;
         }
 
@@ -1840,6 +1898,7 @@ public partial class WallpaperHost : Window
                 bool muted;
                 bool paused;
                 int volume;
+                int brightness;
                 lock (_gate)
                 {
                     if (_disposed)
@@ -1851,12 +1910,14 @@ public partial class WallpaperHost : Window
                     muted = _desiredMuted;
                     paused = _desiredPaused;
                     volume = _desiredVolume;
+                    brightness = _desiredBrightness;
                 }
 
                 ApplyOutputMute(muted);
                 try
                 {
-                    var result = await WebView.CoreWebView2.ExecuteScriptAsync(BuildPlayerStateScript(muted, paused, volume));
+                    var result = await WebView.CoreWebView2.ExecuteScriptAsync(
+                        BuildPlayerStateScript(muted, paused, volume, brightness));
                     Debug.WriteLine($"Player command result: {result}");
                 }
                 catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or COMException)

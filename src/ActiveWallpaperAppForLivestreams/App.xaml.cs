@@ -92,6 +92,7 @@ public partial class App : System.Windows.Application
     private int _demandStreak;
     private bool _demandHold;
     private bool _sessionLocked;
+    private bool _quietHold;
     private bool _playbackHeld;
     private int _recordedBusy;
 
@@ -182,6 +183,9 @@ public partial class App : System.Windows.Application
             }
 
             _settings.Volume = WallpaperHost.ClampVolume(_settings.Volume);
+            _settings.MaxBrightness = WallpaperHost.ClampBrightness(_settings.MaxBrightness);
+            _settings.QuietHoursStartMinutes = QuietHours.Normalize(_settings.QuietHoursStartMinutes);
+            _settings.QuietHoursEndMinutes = QuietHours.Normalize(_settings.QuietHoursEndMinutes);
             _settings.WallpaperScreenDeviceNames ??= new List<string>();
 
             if (_settings.NoLiveStream)
@@ -275,6 +279,7 @@ public partial class App : System.Windows.Application
             // Construct before Show so SourceInitialized can parent the HWND before the first paint.
             _desktop = new DesktopWallpaper(_host);
             _host.RememberVolume(_settings.Volume);
+            _host.RememberBrightness(_settings.MaxBrightness);
             _desktop.Place(CurrentWallpaperScreens());
             _host.Show();
             var attached = _desktop.Attach();
@@ -287,6 +292,8 @@ public partial class App : System.Windows.Application
 
             _tray = new TrayIconService();
             _tray.UpdateVolume(_settings.Volume);
+            _tray.UpdateBrightness(_settings.MaxBrightness);
+            _tray.UpdateQuietHours(_settings.QuietHoursEnabled);
             ApplyWallpaperScreens();
             PublishAvailabilityMenu();
             ApplyAutoFirstAvailableAtStartup();
@@ -301,6 +308,10 @@ public partial class App : System.Windows.Application
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.VolumeChanging += (_, volume) => QueueUi(() => PreviewVolumeAsync(volume));
             _tray.VolumeChanged += (_, volume) => QueueUi(() => CommitVolumeAsync(volume));
+            _tray.BrightnessChanging += (_, brightness) => QueueUi(() => PreviewBrightnessAsync(brightness));
+            _tray.BrightnessChanged += (_, brightness) => QueueUi(() => CommitBrightnessAsync(brightness));
+            _tray.QuietHoursRequested += (_, _) => QueueUi(ShowQuietHoursAsync);
+            _tray.UpdateCheckRequested += (_, _) => QueueUi(ShowUpdateCheckAsync);
             _tray.WallpaperScreensChanged += (_, choice) => QueueUi(() => SetWallpaperScreensAsync(choice));
             _tray.DonateRequested += (_, _) => QueueUi(OpenDonationAsync);
             _tray.AboutProjectRequested += (_, _) => QueueUi(OpenAboutProjectAsync);
@@ -449,6 +460,7 @@ public partial class App : System.Windows.Application
             }
 
             await SyncPlaybackHoldAsync("session");
+            RefreshTrayStatus();
         });
     }
 
@@ -465,6 +477,11 @@ public partial class App : System.Windows.Application
         };
         _foregroundDemandTimer.Tick += (_, _) => OnForegroundDemandTick();
         _foregroundDemandTimer.Start();
+        if (NoteQuietHoursChange())
+        {
+            _ = SyncPlaybackHoldAsync(_quietHold ? "quiet-hours" : "quiet-hours-end");
+            RefreshTrayStatus();
+        }
     }
 
     private void OnForegroundDemandTick()
@@ -477,20 +494,48 @@ public partial class App : System.Windows.Application
         var demanding = ForegroundDemand.IsHighDemand(ForegroundDemand.Sample());
         _demandStreak = ForegroundDemand.NextStreak(_demandStreak, demanding);
         var hold = ForegroundDemand.HoldAfterSample(_demandHold, _demandStreak);
-        if (hold == _demandHold)
+        var gameChanged = hold != _demandHold;
+        if (gameChanged)
+        {
+            _demandHold = hold;
+            AppLog.Info(hold
+                ? "Fullscreen app in front; suspending the livestream."
+                : "Fullscreen app left; resuming the livestream.");
+        }
+
+        var quietChanged = NoteQuietHoursChange();
+        if (!gameChanged && !quietChanged)
         {
             return;
         }
 
-        _demandHold = hold;
-        AppLog.Info(hold
-            ? "Fullscreen app in front; suspending the livestream."
-            : "Fullscreen app left; resuming the livestream.");
-        _ = SyncPlaybackHoldAsync(hold ? "fullscreen" : "desktop");
+        _ = SyncPlaybackHoldAsync(gameChanged
+            ? (hold ? "fullscreen" : "desktop")
+            : (_quietHold ? "quiet-hours" : "quiet-hours-end"));
+        RefreshTrayStatus();
+    }
+
+    private bool NoteQuietHoursChange()
+    {
+        var quiet = QuietHours.IsQuiet(
+            _settings.QuietHoursEnabled,
+            _settings.QuietHoursStartMinutes,
+            _settings.QuietHoursEndMinutes,
+            DateTime.Now.TimeOfDay);
+        if (quiet == _quietHold)
+        {
+            return false;
+        }
+
+        _quietHold = quiet;
+        AppLog.Info(quiet
+            ? "Quiet hours started; suspending the livestream."
+            : "Quiet hours ended; resuming the livestream.");
+        return true;
     }
 
     /// <summary>
-    /// Suspends the player while the session is locked or a fullscreen app is in front, and resumes only when both are clear.
+    /// Suspends the player while the session is locked, a fullscreen app is in front, or quiet hours are on.
     /// The tray app keeps running. The user's pause setting is left as it was.
     /// </summary>
     private async Task SyncPlaybackHoldAsync(string reason)
@@ -508,7 +553,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            var hold = _sessionLocked || _demandHold;
+            var hold = _sessionLocked || _demandHold || _quietHold;
             if (hold == _playbackHeld)
             {
                 return;
@@ -1886,7 +1931,11 @@ public partial class App : System.Windows.Application
         var title = unavailable ? StreamSwitch.UnavailableTitle : StreamSwitch.UncheckedTitle;
         AppLog.Info(title + " — " + StreamSwitch.Detail(name));
         CloseTrayPointer();
-        _trayPointer = TrayPointerWindow.TryShow(title, StreamSwitch.Detail(name));
+        _trayPointer = TrayPointerWindow.TryShow(
+            title,
+            StreamSwitch.Detail(name),
+            TrayPointerWindow.OpenLiveNowCaption,
+            () => _tray?.OpenLiveNow());
     }
 
     private static string? PlaybackKind(CatalogStream stream) =>
@@ -2536,7 +2585,8 @@ public partial class App : System.Windows.Application
             ResolveCurrentStreamName(),
             _settings.Muted,
             _settings.Paused,
-            _settings.NoLiveStream);
+            _settings.NoLiveStream,
+            CurrentHold());
         _tray?.UpdateUnavailableNotice(_settings.ShowUnavailableNotice);
         _tray?.UpdateAutoFirstAvailable(_settings.AutoSwitchToFirstAvailable);
         _tray?.UpdateClearWebViewData(_settings.ClearWebViewDataOnNextStart);
@@ -2571,6 +2621,9 @@ public partial class App : System.Windows.Application
 
         return _catalogService.FindByUrl(_settings.LastUrl);
     }
+
+    private PlaybackHold.Kind CurrentHold() =>
+        PlaybackHold.Choose(_sessionLocked, _demandHold, _quietHold);
 
     private WallpaperChoice CurrentWallpaperChoice() =>
         WallpaperScreens.FromSettings(_settings.WallpaperAllScreens, _settings.WallpaperScreenDeviceNames);
@@ -2614,6 +2667,71 @@ public partial class App : System.Windows.Application
         return _host is null || _quitting
             ? Task.CompletedTask
             : _host.SetVolumeAsync(_settings.Volume);
+    }
+
+    private Task PreviewBrightnessAsync(int brightness)
+    {
+        if (_quitting || _host is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _settings.MaxBrightness = WallpaperHost.ClampBrightness(brightness);
+        return _host.SetBrightnessAsync(_settings.MaxBrightness);
+    }
+
+    private Task CommitBrightnessAsync(int brightness)
+    {
+        _settings.MaxBrightness = WallpaperHost.ClampBrightness(brightness);
+        _settingsService?.Save(_settings);
+        RefreshTrayStatus();
+        return _host is null || _quitting
+            ? Task.CompletedTask
+            : _host.SetBrightnessAsync(_settings.MaxBrightness);
+    }
+
+    private Task ShowQuietHoursAsync()
+    {
+        if (_quitting || _settingsService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var dialog = new QuietHoursDialog(
+            _settings.QuietHoursEnabled,
+            _settings.QuietHoursStartMinutes,
+            _settings.QuietHoursEndMinutes);
+        var accepted = dialog.ShowDialog() == true;
+        if (_quitting || !accepted)
+        {
+            return Task.CompletedTask;
+        }
+
+        _settings.QuietHoursEnabled = dialog.EnabledHours;
+        _settings.QuietHoursStartMinutes = dialog.StartMinutes;
+        _settings.QuietHoursEndMinutes = dialog.EndMinutes;
+        _settingsService.Save(_settings);
+        _tray?.UpdateQuietHours(_settings.QuietHoursEnabled);
+        if (NoteQuietHoursChange())
+        {
+            _ = SyncPlaybackHoldAsync(_quietHold ? "quiet-hours" : "quiet-hours-end");
+        }
+
+        RefreshTrayStatus();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Tray click only. Startup and the foreground timer do not call this.</summary>
+    private Task ShowUpdateCheckAsync()
+    {
+        if (_quitting)
+        {
+            return Task.CompletedTask;
+        }
+
+        var dialog = new UpdateCheckDialog();
+        dialog.ShowDialog();
+        return Task.CompletedTask;
     }
 
     private async Task OpenDonationAsync()

@@ -32,13 +32,16 @@ internal sealed class TrayPointerWindow : Window
 
     internal const string StartupTitle = "Running in the system tray";
 
+    /// <summary>Failed-pick cue only. It opens the Live now folder and does not select a stream.</summary>
+    internal const string OpenLiveNowCaption = "Open Live now";
+
     /// <summary>Startup cue copy when no title or detail is passed.</summary>
     internal static (string Title, string Detail) CueCopy(string? title, string? detail) =>
         (
             string.IsNullOrWhiteSpace(title) ? StartupTitle : title.Trim(),
             string.IsNullOrWhiteSpace(detail) ? AppVersion.ProductName : detail.Trim());
 
-    private TrayPointerWindow(string titleText, string detailText)
+    private TrayPointerWindow(string titleText, string detailText, string? actionLabel, Action? action)
     {
         Width = TrayPointerCue.WidthDip;
         Height = TrayPointerCue.HeightDip;
@@ -109,6 +112,31 @@ internal sealed class TrayPointerWindow : Window
         var text = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
         text.Children.Add(title);
         text.Children.Add(detail);
+        if (!string.IsNullOrWhiteSpace(actionLabel) && action is not null)
+        {
+            var open = new Button
+            {
+                Content = actionLabel,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                Margin = new Thickness(0, 8, 0, 0),
+                Padding = new Thickness(8, 2, 8, 2)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(open, actionLabel);
+            open.Click += (_, _) =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn($"Tray cue action failed: {ex.Message}");
+                }
+
+                Dismiss();
+            };
+            text.Children.Add(open);
+        }
         _words = new Grid { VerticalAlignment = System.Windows.VerticalAlignment.Center };
         _words.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _words.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -133,7 +161,15 @@ internal sealed class TrayPointerWindow : Window
         Content = _frame;
         System.Windows.Automation.AutomationProperties.SetName(this, titleText + ". " + detailText);
 
-        PreviewMouseLeftButtonDown += (_, _) => Dismiss();
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (IsInsideButton(e.OriginalSource))
+            {
+                return;
+            }
+
+            Dismiss();
+        };
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
@@ -162,7 +198,11 @@ internal sealed class TrayPointerWindow : Window
         return measured > 1 ? measured : TrayPointerCue.HeightDip;
     }
 
-    internal static TrayPointerWindow? TryShow(string? title = null, string? detail = null)
+    internal static TrayPointerWindow? TryShow(
+        string? title = null,
+        string? detail = null,
+        string? actionLabel = null,
+        Action? action = null)
     {
         try
         {
@@ -173,7 +213,7 @@ internal sealed class TrayPointerWindow : Window
             }
 
             var copy = CueCopy(title, detail);
-            var window = new TrayPointerWindow(copy.Title, copy.Detail);
+            var window = new TrayPointerWindow(copy.Title, copy.Detail, actionLabel, action);
             window.Height = window.FitHeight();
             var scale = PrimaryDpiScale();
             var anchor = TrayPointerCue.Place(
@@ -243,6 +283,22 @@ internal sealed class TrayPointerWindow : Window
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
         });
+    }
+
+    private static bool IsInsideButton(object? source)
+    {
+        var current = source as DependencyObject;
+        while (current is not null)
+        {
+            if (current is Button)
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
     }
 
     private void Dismiss()

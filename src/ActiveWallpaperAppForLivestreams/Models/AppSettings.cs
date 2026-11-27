@@ -22,6 +22,27 @@ public sealed class AppSettings
     /// </summary>
     public int Volume { get; set; } = 100;
 
+    /// <summary>
+    /// Brightness cap from 0 to 100. 100 leaves the video unchanged. This does not change the volume.
+    /// Missing from an older settings file means full brightness.
+    /// </summary>
+    public int MaxBrightness { get; set; } = 100;
+
+    /// <summary>
+    /// When true, the wallpaper suspends between <see cref="QuietHoursStartMinutes"/> and
+    /// <see cref="QuietHoursEndMinutes"/> in local time. Missing from an older settings file means off.
+    /// </summary>
+    public bool QuietHoursEnabled { get; set; }
+
+    /// <summary>Minutes from local midnight, 0 through 1439. The default window starts at 22:00.</summary>
+    public int QuietHoursStartMinutes { get; set; } = 22 * 60;
+
+    /// <summary>
+    /// Minutes from local midnight, 0 through 1439. The default window ends at 07:00.
+    /// The same minute as the start is an empty window.
+    /// </summary>
+    public int QuietHoursEndMinutes { get; set; } = 7 * 60;
+
     public bool Paused { get; set; }
 
     /// <summary>
@@ -57,7 +78,7 @@ public sealed class AppSettings
     public List<string> PinnedStreamIds { get; set; } = new();
 
     /// <summary>
-    /// Program version that last wrote this file, such as <c>v0.3.0.12</c>.
+    /// Program version that last wrote this file, such as <c>v0.3.0.13</c>.
     /// Missing from an older file means those choices were saved before a version was stored.
     /// </summary>
     public string? AppVersion { get; set; }

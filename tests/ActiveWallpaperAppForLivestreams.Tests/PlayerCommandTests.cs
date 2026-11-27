@@ -43,6 +43,12 @@ public class PlayerCommandTests
     {
         var quiet = WallpaperHost.BuildPlayerStateScript(muted: false, paused: false, volume: 40);
         Assert.Contains("el.volume = 0.4", quiet, StringComparison.Ordinal);
+        Assert.Contains("brightness(1)", quiet, StringComparison.Ordinal);
+        var dim = WallpaperHost.BuildPlayerStateScript(muted: false, paused: false, volume: 40, brightness: 50);
+        Assert.Contains("el.volume = 0.4", dim, StringComparison.Ordinal);
+        Assert.Contains("brightness(0.5)", dim, StringComparison.Ordinal);
+        Assert.Contains("brightness: 0.5", dim, StringComparison.Ordinal);
+        Assert.DoesNotContain("el.volume = 0.5", dim, StringComparison.Ordinal);
         Assert.Contains("args:[40]", quiet, StringComparison.Ordinal);
         Assert.Contains("__wallpaperVolume = 0.4", quiet, StringComparison.Ordinal);
 
@@ -65,6 +71,8 @@ public class PlayerCommandTests
         Assert.Contains("__wallpaperVolume", script, StringComparison.Ordinal);
         Assert.Contains("setVolume", script, StringComparison.Ordinal);
         Assert.Contains("el.volume = 0", script, StringComparison.Ordinal);
+        Assert.Contains("__wallpaperBrightness", script, StringComparison.Ordinal);
+        Assert.Contains("el.style.filter", script, StringComparison.Ordinal);
         Assert.Contains("__wallpaperTimer", script, StringComparison.Ordinal);
         Assert.Contains("pauseVideo", script, StringComparison.Ordinal);
         Assert.Contains("unMute", script, StringComparison.Ordinal);

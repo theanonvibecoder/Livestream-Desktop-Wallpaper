@@ -140,13 +140,16 @@ public sealed class SettingsService
                 }
 
                 settings.Volume = Math.Clamp(settings.Volume, 0, 100);
+                settings.MaxBrightness = WallpaperHost.ClampBrightness(settings.MaxBrightness);
+                settings.QuietHoursStartMinutes = QuietHours.Normalize(settings.QuietHoursStartMinutes);
+                settings.QuietHoursEndMinutes = QuietHours.Normalize(settings.QuietHoursEndMinutes);
                 settings.WallpaperScreenDeviceNames ??= new List<string>();
                 var storedPins = settings.PinnedStreamIds?.Count ?? 0;
                 settings.PinnedStreamIds = new List<string>();
                 NoteLoadedAppVersion(settings);
 
                 AppLog.Info(
-                    $"Loaded settings from {_settingsPath} (appVersion={StreamIdForLog(settings.AppVersion)}, versionState={LoadedAppVersionState}, muted={settings.Muted}, volume={settings.Volume}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, allScreens={settings.WallpaperAllScreens}, clearedPins={storedPins}, noLiveStream={settings.NoLiveStream}, stream={StreamIdForLog(settings.SelectedStreamId)}).");
+                    $"Loaded settings from {_settingsPath} (appVersion={StreamIdForLog(settings.AppVersion)}, versionState={LoadedAppVersionState}, muted={settings.Muted}, volume={settings.Volume}, brightness={settings.MaxBrightness}, quietHours={settings.QuietHoursEnabled}, paused={settings.Paused}, unavailableNotice={settings.ShowUnavailableNotice}, autoFirstAvailable={settings.AutoSwitchToFirstAvailable}, allScreens={settings.WallpaperAllScreens}, clearedPins={storedPins}, noLiveStream={settings.NoLiveStream}, stream={StreamIdForLog(settings.SelectedStreamId)}).");
                 if (storedPins > 0)
                 {
                     // The lock is already held. Write the cleared list without taking it again.

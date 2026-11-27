@@ -94,6 +94,10 @@ public class WallpaperFeatureTests
             toggleAll: false);
         Assert.True(added.AllScreens);
 
+        var primary = TwoScreens()[0];
+        Assert.Equal("On — Primary — 1920×1080", WallpaperScreens.OnOffLabel(primary, true));
+        Assert.Equal("Off — Primary — 1920×1080", WallpaperScreens.OnOffLabel(primary, false));
+
         var oneLeft = WallpaperScreens.Toggle(
             connected,
             new WallpaperChoice(false, new[] { @"\\.\DISPLAY2" }),
@@ -291,6 +295,10 @@ public class WallpaperFeatureTests
             File.WriteAllText(path, """{"muted":true,"volume":400}""");
             var clamped = new SettingsService(path).Load();
             Assert.Equal(100, clamped.Volume);
+            Assert.Equal(100, clamped.MaxBrightness);
+            Assert.False(clamped.QuietHoursEnabled);
+            Assert.Equal(22 * 60, clamped.QuietHoursStartMinutes);
+            Assert.Equal(7 * 60, clamped.QuietHoursEndMinutes);
             Assert.NotNull(clamped.PinnedStreamIds);
             Assert.Empty(clamped.PinnedStreamIds);
             Assert.NotNull(clamped.WallpaperScreenDeviceNames);

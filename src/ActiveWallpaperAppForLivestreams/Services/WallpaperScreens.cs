@@ -30,6 +30,10 @@ internal readonly record struct WallpaperChoice(bool AllScreens, IReadOnlyList<s
 /// </summary>
 internal static class WallpaperScreens
 {
+    /// <summary>Tray label. The checkmark stays, and the words say whether that screen is on.</summary>
+    internal static string OnOffLabel(WallpaperScreen screen, bool on) =>
+        (on ? "On — " : "Off — ") + screen.MenuLabel;
+
     internal static IReadOnlyList<WallpaperScreen> Connected()
     {
         var screens = new List<WallpaperScreen>();

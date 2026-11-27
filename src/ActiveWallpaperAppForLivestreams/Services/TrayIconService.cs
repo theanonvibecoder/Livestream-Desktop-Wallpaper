@@ -15,6 +15,10 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _volumeCaption;
     private readonly TrackBar _volumeTrack;
     private readonly ToolStripControlHost _volumeHost;
+    private readonly ToolStripMenuItem _brightnessCaption;
+    private readonly TrackBar _brightnessTrack;
+    private readonly ToolStripControlHost _brightnessHost;
+    private readonly ToolStripMenuItem _quietHoursItem;
     private readonly ToolStripMenuItem _screensRoot;
     private readonly ToolStripMenuItem _donateItem;
     private readonly ToolStripMenuItem _aboutProjectItem;
@@ -49,6 +53,10 @@ public sealed class TrayIconService : IDisposable
     private int _volume = 100;
     private int _committedVolume = 100;
     private bool _volumeInternal;
+    private int _brightness = 100;
+    private int _committedBrightness = 100;
+    private bool _brightnessInternal;
+    private PlaybackHold.Kind _hold;
     private Font? _donateFont;
     private bool _screensDeferred;
     private IReadOnlyList<WallpaperScreen> _deferredConnectedScreens = Array.Empty<WallpaperScreen>();
@@ -67,6 +75,10 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? MuteToggled;
     public event EventHandler<int>? VolumeChanging;
     public event EventHandler<int>? VolumeChanged;
+    public event EventHandler<int>? BrightnessChanging;
+    public event EventHandler<int>? BrightnessChanged;
+    public event EventHandler? QuietHoursRequested;
+    public event EventHandler? UpdateCheckRequested;
     public event EventHandler? PauseToggled;
     internal event EventHandler<WallpaperChoice>? WallpaperScreensChanged;
     public event EventHandler? DonateRequested;
@@ -154,9 +166,61 @@ public sealed class TrayIconService : IDisposable
         _volumeHost.AccessibleName = "Volume";
         _volumeTrack.AccessibleName = "Volume";
 
+        _brightnessCaption = new ToolStripMenuItem(BrightnessCaption(100))
+        {
+            Enabled = false
+        };
+        _brightnessTrack = new TrackBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            TickFrequency = 25,
+            SmallChange = 5,
+            LargeChange = 10,
+            Value = 100,
+            Width = 168,
+            Height = 32,
+            AutoSize = false
+        };
+        _brightnessTrack.ValueChanged += (_, _) =>
+        {
+            if (_disposed || _brightnessInternal)
+            {
+                return;
+            }
+
+            _brightness = _brightnessTrack.Value;
+            _brightnessCaption.Text = BrightnessCaption(_brightness);
+            BrightnessChanging?.Invoke(this, _brightness);
+        };
+        _brightnessTrack.MouseUp += (_, _) => CommitBrightness();
+        _brightnessTrack.KeyUp += (_, _) => CommitBrightness();
+        _brightnessHost = new ToolStripControlHost(_brightnessTrack)
+        {
+            AutoSize = false,
+            Width = 180,
+            Height = 36,
+            Margin = new Padding(12, 2, 8, 2)
+        };
+        _brightnessHost.ToolTipText = "How bright the video can look. This does not change the volume.";
+        _brightnessHost.AccessibleName = "Brightness";
+        _brightnessTrack.AccessibleName = "Brightness";
+
+        _quietHoursItem = new ToolStripMenuItem(QuietHours.MenuCaption)
+        {
+            ToolTipText = "Pause the wallpaper between two local times. Nothing is scheduled until you turn this on."
+        };
+        _quietHoursItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                QuietHoursRequested?.Invoke(this, EventArgs.Empty);
+            }
+        };
+
         _screensRoot = new ToolStripMenuItem("Screens")
         {
-            ToolTipText = "Choose which screens show the wallpaper. One picture spans the screens you check."
+            ToolTipText = "Turn each screen on or off. One picture spans the screens that are on. The last screen stays on."
         };
 
         _muteItem = new ToolStripMenuItem { CheckOnClick = false };
@@ -234,6 +298,9 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_noticeItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_screensRoot);
+        _menu.Items.Add(_quietHoursItem);
+        _menu.Items.Add(_brightnessCaption);
+        _menu.Items.Add(_brightnessHost);
         _menu.Items.Add(_volumeCaption);
         _menu.Items.Add(_volumeHost);
         _menu.Items.Add(_muteItem);
@@ -242,17 +309,19 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_clearWebViewDataItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
+        _menu.Items.Add(CreateItem(UpdateCheck.MenuCaption, () => UpdateCheckRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("About…", () => AboutRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_catalogRoot);
         _menu.Closing += (_, e) =>
         {
-            if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && VolumeSliderHasPointer())
+            if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && OutputSliderHasPointer())
             {
                 e.Cancel = true;
                 return;
             }
 
             CommitVolume();
+            CommitBrightness();
         };
         _menu.Closed += (_, _) => QueueCatalogRebuild();
         _menu.Renderer = Application.RenderWithVisualStyles
@@ -296,7 +365,12 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
-    public void UpdateStatus(string? streamName, bool muted, bool paused, bool noLiveStream = false)
+    internal void UpdateStatus(
+        string? streamName,
+        bool muted,
+        bool paused,
+        bool noLiveStream = false,
+        PlaybackHold.Kind hold = PlaybackHold.Kind.None)
     {
         if (_disposed)
         {
@@ -306,6 +380,7 @@ public sealed class TrayIconService : IDisposable
         _muted = muted;
         _paused = paused;
         _noLiveStream = noLiveStream;
+        _hold = hold;
         _statusText = string.IsNullOrWhiteSpace(streamName) ? "Custom YouTube URL" : streamName.Trim();
         ApplyPlaybackStatusText();
         ApplyMutePauseLabels();
@@ -346,9 +421,7 @@ public sealed class TrayIconService : IDisposable
             return;
         }
 
-        _statusItem.Text = _paused
-            ? $"Paused: {EscapeMenuText(_statusText)}"
-            : $"Playing: {EscapeMenuText(_statusText)}";
+        _statusItem.Text = PlaybackHold.StatusLine(_hold, _paused, EscapeMenuText(_statusText));
     }
 
     internal void RebuildCatalogMenu(
@@ -692,6 +765,49 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Opens the tray menu with Family Friendly streams and Live now expanded.
+    /// It does not select a stream.
+    /// </summary>
+    internal void OpenLiveNow()
+    {
+        if (_disposed || ShowContextMenuMethod is null)
+        {
+            return;
+        }
+
+        void Expand(object? sender, EventArgs e)
+        {
+            _menu.Opened -= Expand;
+            try
+            {
+                _catalogRoot.ShowDropDown();
+                foreach (ToolStripItem item in _catalogRoot.DropDownItems)
+                {
+                    if (item is ToolStripMenuItem menu
+                        && string.Equals(menu.Text, CatalogMenuLayout.LiveNowFolderName, StringComparison.Ordinal))
+                    {
+                        menu.ShowDropDown();
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Could not open Live now: {ex.Message}");
+            }
+        }
+
+        if (_menu.Visible)
+        {
+            Expand(null, EventArgs.Empty);
+            return;
+        }
+
+        _menu.Opened += Expand;
+        OpenMenu();
+    }
+
     private void OpenMenu()
     {
         if (_disposed)
@@ -961,7 +1077,7 @@ public sealed class TrayIconService : IDisposable
     }
 
     private string BuildTooltip() =>
-        FormatTooltip(_noLiveStream, _statusText, _paused, _muted, _volume);
+        FormatTooltip(_noLiveStream, _statusText, _paused, _muted, _volume, _hold);
 
     /// <summary>
     /// .NET 8 <see cref="NotifyIcon"/> accepts 127 characters. Playback state stays ahead of the
@@ -974,7 +1090,8 @@ public sealed class TrayIconService : IDisposable
         string statusText,
         bool paused,
         bool muted,
-        int volume = 100)
+        int volume = 100,
+        PlaybackHold.Kind hold = PlaybackHold.Kind.None)
     {
         var audio = muted ? "muted" : volume >= 100 ? "sound on" : $"sound {Math.Clamp(volume, 0, 100)}%";
         var prefix = AppVersion.ProductName + " " + AppVersion.Display;
@@ -985,7 +1102,7 @@ public sealed class TrayIconService : IDisposable
         }
         else
         {
-            var play = paused ? "paused" : "playing";
+            var play = PlaybackHold.TooltipWord(hold, paused);
             var name = string.IsNullOrWhiteSpace(statusText) ? "livestream" : statusText.Trim();
             tip = prefix + " — " + play + ", " + audio + " — " + name;
         }
@@ -1117,6 +1234,52 @@ public sealed class TrayIconService : IDisposable
 
     internal static string VolumeCaption(int volume) => $"Volume {Math.Clamp(volume, 0, 100)}%";
 
+    internal static string BrightnessCaption(int brightness) =>
+        $"Brightness {Math.Clamp(brightness, 0, 100)}%";
+
+    public void UpdateBrightness(int brightness)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _brightness = Math.Clamp(brightness, 0, 100);
+        _committedBrightness = _brightness;
+        _brightnessInternal = true;
+        _brightnessTrack.Value = _brightness;
+        _brightnessInternal = false;
+        _brightnessCaption.Text = BrightnessCaption(_brightness);
+    }
+
+    public void UpdateQuietHours(bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _quietHoursItem.Text = QuietHours.Caption(enabled);
+    }
+
+    private void CommitBrightness()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var value = _brightnessTrack.Value;
+        if (value == _committedBrightness)
+        {
+            return;
+        }
+
+        _committedBrightness = value;
+        _brightness = value;
+        BrightnessChanged?.Invoke(this, value);
+    }
+
     private void CommitVolume()
     {
         if (_disposed)
@@ -1135,12 +1298,15 @@ public sealed class TrayIconService : IDisposable
         VolumeChanged?.Invoke(this, value);
     }
 
-    private bool VolumeSliderHasPointer()
+    private bool OutputSliderHasPointer() =>
+        SliderHasPointer(_volumeTrack) || SliderHasPointer(_brightnessTrack);
+
+    private static bool SliderHasPointer(TrackBar track)
     {
         try
         {
-            return _volumeTrack.Capture
-                || _volumeTrack.ClientRectangle.Contains(_volumeTrack.PointToClient(Cursor.Position));
+            return track.Capture
+                || track.ClientRectangle.Contains(track.PointToClient(Cursor.Position));
         }
         catch (ObjectDisposedException)
         {
@@ -1198,11 +1364,12 @@ public sealed class TrayIconService : IDisposable
         foreach (var screen in connected)
         {
             var deviceName = screen.DeviceName;
-            var item = new ToolStripMenuItem(EscapeMenuText(screen.MenuLabel))
+            var on = resolved.Any(chosen =>
+                string.Equals(chosen.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase));
+            var item = new ToolStripMenuItem(EscapeMenuText(WallpaperScreens.OnOffLabel(screen, on)))
             {
-                Checked = resolved.Any(chosen =>
-                    string.Equals(chosen.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase)),
-                ToolTipText = deviceName
+                Checked = on,
+                ToolTipText = "Turn this screen on or off. " + deviceName
             };
             item.Click += (_, _) =>
             {

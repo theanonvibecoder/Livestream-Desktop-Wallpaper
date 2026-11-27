@@ -77,6 +77,41 @@ public class TrayMenuTextTests
         }
 
         Assert.True(quit >= 0 && about > quit && about < captions.Count - 1);
+        Assert.Contains("Quiet hours…", captions);
+        Assert.Contains("Check for updates…", captions);
+        Assert.Contains("Brightness 100%", captions);
+        Assert.DoesNotContain("Live now", captions);
+        var updates = -1;
+        for (var i = 0; i < captions.Count; i++)
+        {
+            if (captions[i] == "Check for updates…")
+            {
+                updates = i;
+            }
+        }
+
+        Assert.True(updates > quit && updates < about);
+    }
+
+    [Fact]
+    public void Tooltip_NamesSleepGameAndQuietHoursWithoutChangingThePauseWord()
+    {
+        var sleep = TrayIconService.FormatTooltip(
+            false, "Wolf", paused: false, muted: true, hold: PlaybackHold.Kind.Sleep);
+        var game = TrayIconService.FormatTooltip(
+            false, "Wolf", paused: true, muted: false, hold: PlaybackHold.Kind.Game);
+        var quiet = TrayIconService.FormatTooltip(
+            false, "Wolf", paused: false, muted: false, volume: 40, hold: PlaybackHold.Kind.QuietHours);
+        Assert.Contains("paused for sleep", sleep, StringComparison.Ordinal);
+        Assert.DoesNotContain("playing", sleep, StringComparison.Ordinal);
+        Assert.Contains("paused for a game", game, StringComparison.Ordinal);
+        Assert.Contains("paused for quiet hours", quiet, StringComparison.Ordinal);
+        Assert.Contains("sound 40%", quiet, StringComparison.Ordinal);
+        Assert.Equal(
+            "Paused for sleep: Wolf",
+            PlaybackHold.StatusLine(PlaybackHold.Kind.Sleep, userPaused: true, "Wolf"));
+        Assert.Equal("Playing: Wolf", PlaybackHold.StatusLine(PlaybackHold.Kind.None, userPaused: false, "Wolf"));
+        Assert.Equal("Paused: Wolf", PlaybackHold.StatusLine(PlaybackHold.Kind.None, userPaused: true, "Wolf"));
     }
 
     [Theory]
