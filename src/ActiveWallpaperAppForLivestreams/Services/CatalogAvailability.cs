@@ -167,6 +167,62 @@ internal static class CatalogAvailability
         return priority;
     }
 
+    /// <summary>
+    /// The due livestreams that should be probed before the Dustups Ranch pre-recorded list,
+    /// and the livestreams that follow that list. Priority ids stay in the order given.
+    /// </summary>
+    internal readonly record struct ProbeGroups(
+        IReadOnlyList<CatalogStream> Priority,
+        IReadOnlyList<CatalogStream> Others);
+
+    internal static ProbeGroups SplitPriority(
+        IReadOnlyList<CatalogStream> orderedDue,
+        IReadOnlyList<string>? priorityIds)
+    {
+        var priority = new List<CatalogStream>();
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (priorityIds is not null)
+        {
+            foreach (var id in priorityIds)
+            {
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    continue;
+                }
+
+                CatalogStream? match = null;
+                foreach (var stream in orderedDue)
+                {
+                    if (string.Equals(stream.Id, id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = stream;
+                        break;
+                    }
+                }
+
+                if (match is null || !taken.Add(match.Id))
+                {
+                    continue;
+                }
+
+                priority.Add(match);
+            }
+        }
+
+        var others = new List<CatalogStream>();
+        foreach (var stream in orderedDue)
+        {
+            if (string.IsNullOrWhiteSpace(stream.Id) || !taken.Add(stream.Id))
+            {
+                continue;
+            }
+
+            others.Add(stream);
+        }
+
+        return new ProbeGroups(priority, others);
+    }
+
     /// <summary>A saved Dustups Ranch episode. Other channels are not pulled ahead of livestreams.</summary>
     internal static bool IsTrackedDustupsRecording(CatalogStream stream) =>
         !string.IsNullOrWhiteSpace(stream.Id)

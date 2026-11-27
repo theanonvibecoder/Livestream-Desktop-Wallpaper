@@ -137,6 +137,36 @@ internal sealed class CheckProgressLog
         }
     }
 
+    /// <summary>
+    /// One line for the Dustups Ranch pre-recorded list check. A single video keeps its title
+    /// so the log names the row the tray menu just gained.
+    /// </summary>
+    internal static string FormatRecordingList(string? channelName, bool completed, int videoCount, string? singleTitle = null)
+    {
+        var name = string.IsNullOrWhiteSpace(channelName) ? "Dustups Ranch" : channelName.Trim();
+        if (!completed)
+        {
+            return "Pre-recorded · " + name + " · unknown";
+        }
+
+        if (videoCount <= 0)
+        {
+            return "Pre-recorded · " + name + " · none";
+        }
+
+        if (videoCount == 1)
+        {
+            var title = string.IsNullOrWhiteSpace(singleTitle)
+                ? null
+                : string.Join(' ', singleTitle.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            return title is null
+                ? "Pre-recorded · " + name + " · 1 video"
+                : "Pre-recorded · " + name + " · " + title;
+        }
+
+        return "Pre-recorded · " + name + " · " + videoCount.ToString(CultureInfo.InvariantCulture) + " videos";
+    }
+
     internal static string FormatResult(string? name, bool? available, string? daylight = null)
     {
         var label = string.IsNullOrWhiteSpace(name) ? "Stream" : name.Trim();

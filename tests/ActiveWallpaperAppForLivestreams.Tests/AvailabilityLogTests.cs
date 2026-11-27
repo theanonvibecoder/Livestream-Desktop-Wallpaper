@@ -139,6 +139,25 @@ public class AvailabilityLogTests
     }
 
     [Fact]
+    public void SplitPriority_KeepsTheSelectedLivestreamAheadOfTheOtherList()
+    {
+        var queued = Stream("queued");
+        var selected = Stream("selected");
+        var live = Stream("live-a");
+        var rest = Stream("rest");
+        var due = new[] { queued, selected, live, rest };
+        var groups = CatalogAvailability.SplitPriority(due, new[] { queued.Id, selected.Id });
+        Assert.Equal(new[] { queued.Id, selected.Id }, groups.Priority.Select(stream => stream.Id).ToArray());
+        Assert.Equal(new[] { live.Id, rest.Id }, groups.Others.Select(stream => stream.Id).ToArray());
+
+        var freshSelected = CatalogAvailability.SplitPriority(
+            new[] { live, rest },
+            new[] { selected.Id });
+        Assert.Empty(freshSelected.Priority);
+        Assert.Equal(new[] { live.Id, rest.Id }, freshSelected.Others.Select(stream => stream.Id).ToArray());
+    }
+
+    [Fact]
     public void SweepSummary_CountsStreamsAndTheGapCadence()
     {
         Assert.Equal(TimeSpan.Zero, CatalogAvailability.ExpectedCheckDuration(0));

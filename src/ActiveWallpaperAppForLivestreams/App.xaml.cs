@@ -1220,7 +1220,7 @@ public partial class App : System.Windows.Application
 
         var delay = CatalogAvailability.DelayUntilNextProbe(
             startup,
-            StreamsForProbeSchedule(),
+            CatalogStreams(),
             _availabilityLog.Find,
             DateTimeOffset.UtcNow);
         if (delay < TimeSpan.FromMilliseconds(1))
@@ -1257,14 +1257,19 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            _ = LookupNextRecordedBroadcastAsync();
+            _ = RefreshDueRecordedListAsync(_liveLookupCts.Token);
         };
         _recordedBroadcastTimer.Start();
     }
 
-    private async Task LookupNextRecordedBroadcastAsync()
+    /// <summary>
+    /// Fetches the Dustups Ranch Streams page when that list is due, writes one progress-log line,
+    /// and rebuilds the tray menu when the saved videos change. Safe to call from the catalog sweep:
+    /// the timer is the one that skips while that sweep is busy.
+    /// </summary>
+    private async Task RefreshDueRecordedListAsync(CancellationToken cancellationToken)
     {
-        if (_quitting || _recordedLog is null || Volatile.Read(ref _catalogProbeBusy) != 0 || _catalogSweepRunning)
+        if (_quitting || _recordedLog is null || cancellationToken.IsCancellationRequested)
         {
             return;
         }
@@ -1285,8 +1290,8 @@ public partial class App : System.Windows.Application
             AppLog.Info($"Pre-recorded list: checking {channel.Name}.");
             var html = await YouTubeUrlHelper.TryFetchDocumentAsync(
                 RecordedBroadcasts.StreamsPageUrl(channel.ChannelId),
-                _liveLookupCts.Token);
-            if (_quitting)
+                cancellationToken);
+            if (_quitting || cancellationToken.IsCancellationRequested)
             {
                 return;
             }
@@ -1296,11 +1301,18 @@ public partial class App : System.Windows.Application
             {
                 _recordedLog.RecordFailure(channel.ChannelId, DateTimeOffset.UtcNow);
                 AppLog.Info($"Pre-recorded list: {channel.Name} could not be checked.");
+                _checkProgress.Write(CheckProgressLog.FormatRecordingList(channel.Name, completed: false, videoCount: 0));
                 return;
             }
 
             var listChanged = _recordedLog.Record(channel.ChannelId, parsed.Videos, DateTimeOffset.UtcNow);
+            var singleTitle = parsed.Videos.Count == 1 ? parsed.Videos[0].Title : null;
             AppLog.Info($"Pre-recorded list: {channel.Name} has {parsed.Videos.Count} completed livestreams.");
+            _checkProgress.Write(CheckProgressLog.FormatRecordingList(
+                channel.Name,
+                completed: true,
+                parsed.Videos.Count,
+                singleTitle));
             if (listChanged)
             {
                 RebuildCatalogMenu();
@@ -1313,6 +1325,7 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             AppLog.Error("Pre-recorded list check failed.", ex);
+            _checkProgress.Write(CheckProgressLog.FormatRecordingList(null, completed: false, videoCount: 0));
         }
         finally
         {
@@ -1344,36 +1357,71 @@ public partial class App : System.Windows.Application
             var streams = CatalogStreams();
             var now = DateTimeOffset.UtcNow;
             var priorityLiveIds = PriorityLiveIds();
-            var recorded = TrackedDustupsRecordings();
             var due = CatalogAvailability.OrderDueStreams(
                 streams,
                 _availabilityLog.Find,
                 now,
-                priorityLiveIds: priorityLiveIds,
-                recordedFirst: recorded);
-            if (due.Count == 0)
-            {
-                AppLog.Info("Catalog availability: no streams are due for a check.");
-                _checkProgress.SetSweepSummary(CatalogAvailability.FormatSweepSummary(0));
-                _checkProgress.Write(CheckProgressLog.NoStreamsDueMessage);
-                FinishCatalogSweep(failed: false);
-                PublishAvailabilityMenu();
-                return;
-            }
-
-            var summary = CatalogAvailability.FormatSweepSummary(due.Count);
-            var recordingCount = due.Count(CatalogAvailability.IsTrackedDustupsRecording);
-            AppLog.Info(
-                $"Catalog availability: {summary} Selected or queued livestream first when due, then {recordingCount} Dustups recording(s), then the other livestreams.");
-            _checkProgress.SetSweepSummary(summary);
-            _checkProgress.Write(CatalogAvailability.FormatSweepLogLine(due.Count));
+                priorityLiveIds: priorityLiveIds);
+            var groups = CatalogAvailability.SplitPriority(due, priorityLiveIds);
             var token = _catalogProbeCts?.Token ?? CancellationToken.None;
+            var livestreams = groups.Priority.Count + groups.Others.Count;
+            _checkProgress.SetSweepSummary(CatalogAvailability.FormatSweepSummary(livestreams));
+            // The selected or queued livestream is probed first. The Dustups Ranch pre-recorded
+            // list is fetched next, which is what inserts that video into the tray menu. The
+            // other livestreams follow and are the list the progress window counts.
             _catalogSweepRunning = true;
             PublishAvailabilityMenu();
-            IReadOnlyDictionary<string, bool> availability;
+            var answers = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                availability = await CatalogAvailability.ProbeAsync(due, token, RecordProbeResult, ReportUnchecked).ConfigureAwait(true);
+                if (groups.Priority.Count > 0)
+                {
+                    var first = await CatalogAvailability.ProbeAsync(
+                        groups.Priority,
+                        token,
+                        RecordProbeResult,
+                        ReportUnchecked).ConfigureAwait(true);
+                    CopyAnswers(answers, first);
+                }
+
+                if (_quitting || token.IsCancellationRequested)
+                {
+                    _checkProgress.Write(CheckProgressLog.CheckStoppedMessage);
+                    return;
+                }
+
+                NoteFreshPriorityLives(streams, priorityLiveIds, groups.Priority);
+                await RefreshDueRecordedListAsync(token).ConfigureAwait(true);
+                if (_quitting || token.IsCancellationRequested)
+                {
+                    _checkProgress.Write(CheckProgressLog.CheckStoppedMessage);
+                    return;
+                }
+
+                if (groups.Others.Count == 0 && groups.Priority.Count == 0)
+                {
+                    _catalogSweepRunning = false;
+                    AppLog.Info("Catalog availability: no streams are due for a check.");
+                    _checkProgress.SetSweepSummary(CatalogAvailability.FormatSweepSummary(0));
+                    _checkProgress.Write(CheckProgressLog.NoStreamsDueMessage);
+                    FinishCatalogSweep(failed: false);
+                    PublishAvailabilityMenu();
+                    return;
+                }
+
+                if (groups.Others.Count > 0)
+                {
+                    var summary = CatalogAvailability.FormatSweepSummary(groups.Others.Count);
+                    AppLog.Info($"Catalog availability: {summary} Other livestreams follow the selected stream and the pre-recorded list.");
+                    _checkProgress.SetSweepSummary(summary);
+                    _checkProgress.Write(CatalogAvailability.FormatSweepLogLine(groups.Others.Count));
+                    var rest = await CatalogAvailability.ProbeAsync(
+                        groups.Others,
+                        token,
+                        RecordProbeResult,
+                        ReportUnchecked).ConfigureAwait(true);
+                    CopyAnswers(answers, rest);
+                }
             }
             finally
             {
@@ -1386,12 +1434,10 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            // A completed episode is not a livestream answer. Counting it as "not live" would
-            // hide a sweep whose livestream checks all failed.
-            var catalogDue = due.Count(stream => !CatalogAvailability.IsTrackedDustupsRecording(stream));
+            var catalogDue = groups.Priority.Count + groups.Others.Count;
             var catalogAnswers = 0;
             var live = 0;
-            foreach (var pair in availability)
+            foreach (var pair in answers)
             {
                 if (pair.Key.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
                 {
@@ -1568,25 +1614,8 @@ public partial class App : System.Windows.Application
         ?? new List<CatalogStream>();
 
     /// <summary>
-    /// Catalog livestreams plus tracked Dustups Ranch episodes, so a due episode can start a sweep
-    /// even when every livestream check is still fresh.
-    /// </summary>
-    private IEnumerable<CatalogStream> StreamsForProbeSchedule()
-    {
-        foreach (var stream in CatalogStreams())
-        {
-            yield return stream;
-        }
-
-        foreach (var recording in TrackedDustupsRecordings())
-        {
-            yield return recording;
-        }
-    }
-
-    /// <summary>
     /// The livestream waiting on a confirm-before-switch, then the one already selected.
-    /// A recording id is not a livestream and stays in the Dustups episode group.
+    /// On a first launch that is Dustups Ranch. A recording id is not a livestream.
     /// </summary>
     private List<string> PriorityLiveIds()
     {
@@ -1608,21 +1637,69 @@ public partial class App : System.Windows.Application
         ids.Add(id);
     }
 
-    private List<CatalogStream> TrackedDustupsRecordings()
+    /// <summary>
+    /// A selected or queued livestream that was checked recently is not asked again.
+    /// The progress log still names that saved result before the pre-recorded list.
+    /// </summary>
+    private void NoteFreshPriorityLives(
+        IReadOnlyList<CatalogStream> streams,
+        IReadOnlyList<string> priorityIds,
+        IReadOnlyList<CatalogStream> probed)
     {
-        var recordings = new List<CatalogStream>();
-        foreach (var channel in CurrentRecordedMenu().Channels)
+        if (_availabilityLog is null)
         {
-            foreach (var recording in channel.Recordings)
+            return;
+        }
+
+        var probedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var stream in probed)
+        {
+            if (!string.IsNullOrWhiteSpace(stream.Id))
             {
-                if (CatalogAvailability.IsTrackedDustupsRecording(recording))
-                {
-                    recordings.Add(recording);
-                }
+                probedIds.Add(stream.Id);
             }
         }
 
-        return recordings;
+        foreach (var id in priorityIds)
+        {
+            if (probedIds.Contains(id))
+            {
+                continue;
+            }
+
+            CatalogStream? stream = null;
+            foreach (var candidate in streams)
+            {
+                if (string.Equals(candidate.Id, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    stream = candidate;
+                    break;
+                }
+            }
+
+            if (stream is null)
+            {
+                continue;
+            }
+
+            var check = _availabilityLog.Find(stream.Id);
+            if (check is not { } saved)
+            {
+                continue;
+            }
+
+            _checkProgress.Write(FormatCheckResult(stream.Name, saved.Available, stream.TimeZone));
+        }
+    }
+
+    private static void CopyAnswers(
+        Dictionary<string, bool> into,
+        IReadOnlyDictionary<string, bool> from)
+    {
+        foreach (var pair in from)
+        {
+            into[pair.Key] = pair.Value;
+        }
     }
 
     /// <summary>

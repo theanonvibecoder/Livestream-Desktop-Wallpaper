@@ -22,6 +22,18 @@ public class CheckProgressLogTests
         Assert.Equal(expected, CheckProgressLog.FormatResult(name, available));
     }
 
+    [Theory]
+    [InlineData("Dustups Ranch (Sierra Blanca, TX, USA)", true, 1, "Morning walk", "Pre-recorded · Dustups Ranch (Sierra Blanca, TX, USA) · Morning walk")]
+    [InlineData("Dustups Ranch", true, 1, "  ", "Pre-recorded · Dustups Ranch · 1 video")]
+    [InlineData("Dustups Ranch", true, 0, null, "Pre-recorded · Dustups Ranch · none")]
+    [InlineData("Dustups Ranch", false, 3, null, "Pre-recorded · Dustups Ranch · unknown")]
+    [InlineData("Dustups Ranch", true, 2, null, "Pre-recorded · Dustups Ranch · 2 videos")]
+    [InlineData("  ", true, 1, "Sunrise", "Pre-recorded · Dustups Ranch · Sunrise")]
+    public void FormatRecordingList_NamesTheDustupsList(string? name, bool completed, int count, string? title, string expected)
+    {
+        Assert.Equal(expected, CheckProgressLog.FormatRecordingList(name, completed, count, title));
+    }
+
     [Fact]
     public void FormatResult_AppendsDaytimeWhenTheZoneIsKnown()
     {
