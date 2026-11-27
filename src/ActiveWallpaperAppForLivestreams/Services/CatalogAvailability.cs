@@ -74,30 +74,80 @@ internal static class CatalogAvailability
 
     /// <summary>
     /// Streams whose last completed check is still inside <see cref="RefreshInterval"/> are not due.
-    /// Due streams that were live on the last saved check come first. The other due streams follow.
-    /// Each of those groups is shuffled. The caller still waits <see cref="ProbeGap"/> between checks.
+    /// A selected or queued livestream that is due is first, in the order given. Tracked Dustups Ranch
+    /// recordings that are due follow, in the saved order. Other due livestreams that were live on the
+    /// last saved check come next, then the remaining due livestreams. Those last two groups are shuffled.
+    /// The caller still waits <see cref="ProbeGap"/> between checks.
     /// </summary>
     internal static IReadOnlyList<CatalogStream> OrderDueStreams(
         IEnumerable<CatalogStream> streams,
         Func<string, AvailabilityLog.Check?> find,
         DateTimeOffset now,
-        Random? random = null)
+        Random? random = null,
+        IReadOnlyList<string>? priorityLiveIds = null,
+        IEnumerable<CatalogStream>? recordedFirst = null)
     {
-        var previouslyLive = new List<CatalogStream>();
-        var rest = new List<CatalogStream>();
+        var byId = new Dictionary<string, CatalogStream>(StringComparer.OrdinalIgnoreCase);
         foreach (var stream in streams)
         {
-            if (string.IsNullOrWhiteSpace(stream.Id))
+            if (!string.IsNullOrWhiteSpace(stream.Id))
             {
+                byId[stream.Id] = stream;
+            }
+        }
+
+        var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var priority = new List<CatalogStream>();
+        var recorded = new List<CatalogStream>();
+        var previouslyLive = new List<CatalogStream>();
+        var rest = new List<CatalogStream>();
+
+        if (priorityLiveIds is not null)
+        {
+            foreach (var id in priorityLiveIds)
+            {
+                if (string.IsNullOrWhiteSpace(id)
+                    || id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal)
+                    || !byId.TryGetValue(id, out var stream)
+                    || !placed.Add(stream.Id)
+                    || !IsDue(stream, find, now))
+                {
+                    continue;
+                }
+
+                priority.Add(stream);
+            }
+        }
+
+        if (recordedFirst is not null)
+        {
+            foreach (var stream in recordedFirst)
+            {
+                if (!IsTrackedDustupsRecording(stream)
+                    || !placed.Add(stream.Id)
+                    || !IsDue(stream, find, now))
+                {
+                    continue;
+                }
+
+                recorded.Add(stream);
+            }
+        }
+
+        foreach (var stream in streams)
+        {
+            if (string.IsNullOrWhiteSpace(stream.Id) || !placed.Add(stream.Id) || !IsDue(stream, find, now))
+            {
+                continue;
+            }
+
+            if (IsTrackedDustupsRecording(stream))
+            {
+                recorded.Add(stream);
                 continue;
             }
 
             var check = find(stream.Id);
-            if (check is { } saved && now - saved.CheckedAt < RefreshInterval)
-            {
-                continue;
-            }
-
             if (check is { Available: true })
             {
                 previouslyLive.Add(stream);
@@ -111,8 +161,22 @@ internal static class CatalogAvailability
         random ??= Random.Shared;
         Shuffle(previouslyLive, random);
         Shuffle(rest, random);
-        previouslyLive.AddRange(rest);
-        return previouslyLive;
+        priority.AddRange(recorded);
+        priority.AddRange(previouslyLive);
+        priority.AddRange(rest);
+        return priority;
+    }
+
+    /// <summary>A saved Dustups Ranch episode. Other channels are not pulled ahead of livestreams.</summary>
+    internal static bool IsTrackedDustupsRecording(CatalogStream stream) =>
+        !string.IsNullOrWhiteSpace(stream.Id)
+        && stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal)
+        && string.Equals(stream.ChannelId, RecordedBroadcasts.DustupsRanchChannelId, StringComparison.Ordinal);
+
+    private static bool IsDue(CatalogStream stream, Func<string, AvailabilityLog.Check?> find, DateTimeOffset now)
+    {
+        var check = find(stream.Id);
+        return check is not { } saved || now - saved.CheckedAt >= RefreshInterval;
     }
 
     /// <summary>

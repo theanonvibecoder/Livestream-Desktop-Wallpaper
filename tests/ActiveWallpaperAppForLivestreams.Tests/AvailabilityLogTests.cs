@@ -80,6 +80,65 @@ public class AvailabilityLogTests
     }
 
     [Fact]
+    public void DueStreams_CheckSelectedOrQueuedLivestreamThenDustupsRecordings()
+    {
+        var queued = Stream("queued");
+        var selected = Stream("selected");
+        var episodeA = Recording("episodeAAAA");
+        var episodeB = Recording("episodeBBBB");
+        var otherChannel = Recording("episodeCCCC");
+        otherChannel.ChannelId = "UCnot-dustups";
+        var liveA = Stream("live-a");
+        var liveB = Stream("live-b");
+        var rest = Stream("rest");
+        var freshEpisode = Recording("episodeDDDD");
+        var log = new Dictionary<string, AvailabilityLog.Check>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["selected"] = new("selected", null, false, Now.AddMinutes(-20)),
+            ["live-a"] = new("live-a", null, true, Now.AddMinutes(-30)),
+            ["live-b"] = new("live-b", null, true, Now.AddMinutes(-30)),
+            [freshEpisode.Id] = new(freshEpisode.Id, freshEpisode.ChannelId, false, Now.AddMinutes(-2))
+        };
+        var streams = new[] { liveB, rest, selected, liveA, queued };
+        var recordings = new[] { episodeB, otherChannel, episodeA, freshEpisode };
+
+        string OrderOf(int seed) =>
+            string.Join(
+                ",",
+                CatalogAvailability.OrderDueStreams(
+                    streams,
+                    id => log.TryGetValue(id, out var check) ? check : null,
+                    Now,
+                    new Random(seed),
+                    new[] { queued.Id, selected.Id, episodeA.Id },
+                    recordings).Select(stream => stream.Id));
+
+        var first = OrderOf(1);
+        Assert.Equal(first, OrderOf(1));
+        var ids = first.Split(',');
+        Assert.Equal(
+            new[] { queued.Id, selected.Id, episodeB.Id, episodeA.Id },
+            ids.Take(4).ToArray());
+        Assert.Equal(new[] { "live-a", "live-b" }, ids.Skip(4).Take(2).OrderBy(id => id, StringComparer.Ordinal).ToArray());
+        Assert.Equal("rest", ids[^1]);
+        Assert.DoesNotContain(otherChannel.Id, ids);
+        Assert.DoesNotContain(freshEpisode.Id, ids);
+        Assert.Equal(7, ids.Length);
+
+        var liveOrders = Enumerable.Range(1, 12)
+            .Select(seed => string.Join(",", OrderOf(seed).Split(',').Skip(4).Take(2)))
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        Assert.True(liveOrders > 1);
+
+        var recordingOrders = Enumerable.Range(1, 12)
+            .Select(seed => string.Join(",", OrderOf(seed).Split(',').Skip(2).Take(2)))
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        Assert.Equal(1, recordingOrders);
+    }
+
+    [Fact]
     public void SweepSummary_CountsStreamsAndTheGapCadence()
     {
         Assert.Equal(TimeSpan.Zero, CatalogAvailability.ExpectedCheckDuration(0));
@@ -282,6 +341,14 @@ public class AvailabilityLogTests
     }
 
     private const string WolfChannel = "UCzWBhqMNwisIbGJx4HJ6Nyg";
+
+    private static CatalogStream Recording(string videoId) => new()
+    {
+        Id = RecordedBroadcasts.IdPrefix + videoId,
+        Name = videoId,
+        Url = RecordedBroadcasts.WatchUrl(videoId),
+        ChannelId = RecordedBroadcasts.DustupsRanchChannelId
+    };
 
     private static CatalogStream Stream(string id) => new()
     {

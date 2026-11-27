@@ -17,7 +17,24 @@ internal static class DonateMenuEmphasis
     /// <summary>Light green used on a dark menu.</summary>
     internal static readonly Color OnDarkBackground = Color.FromArgb(126, 231, 160);
 
-    internal static Color TextColor(Color menuBackground, bool highContrast, Color highContrastColor)
+    /// <summary>Deep blue for the recording-transport row on a light menu. Not the donate green.</summary>
+    internal static readonly Color TransportOnLight = Color.FromArgb(0, 72, 140);
+
+    /// <summary>Light blue for the recording-transport row on a dark menu.</summary>
+    internal static readonly Color TransportOnDark = Color.FromArgb(158, 206, 255);
+
+    internal static Color TextColor(Color menuBackground, bool highContrast, Color highContrastColor) =>
+        ChooseTextColor(OnLightBackground, OnDarkBackground, menuBackground, highContrast, highContrastColor);
+
+    internal static Color TransportTextColor(Color menuBackground, bool highContrast, Color highContrastColor) =>
+        ChooseTextColor(TransportOnLight, TransportOnDark, menuBackground, highContrast, highContrastColor);
+
+    internal static Color ChooseTextColor(
+        Color onLight,
+        Color onDark,
+        Color menuBackground,
+        bool highContrast,
+        Color highContrastColor)
     {
         if (highContrast)
         {
@@ -25,16 +42,16 @@ internal static class DonateMenuEmphasis
         }
 
         var surface = Opaque(menuBackground);
-        var onLight = Contrast(OnLightBackground, surface);
-        var onDark = Contrast(OnDarkBackground, surface);
-        if (onLight >= onDark && onLight >= MinimumContrast)
+        var lightContrast = Contrast(onLight, surface);
+        var darkContrast = Contrast(onDark, surface);
+        if (lightContrast >= darkContrast && lightContrast >= MinimumContrast)
         {
-            return OnLightBackground;
+            return onLight;
         }
 
-        if (onDark >= MinimumContrast)
+        if (darkContrast >= MinimumContrast)
         {
-            return OnDarkBackground;
+            return onDark;
         }
 
         return Contrast(Color.Black, surface) >= Contrast(Color.White, surface)
@@ -73,10 +90,32 @@ internal static class DonateMenuEmphasis
             return;
         }
 
+        PaintEmphasis(e, TextColor);
+    }
+
+    /// <summary>
+    /// True when this paint is the recording-transport row. That row is bold elsewhere and uses a
+    /// blue that is not the donate green. A disabled row keeps the ordinary menu color.
+    /// </summary>
+    internal static bool ApplyTransportText(ToolStripItemTextRenderEventArgs e, ToolStripItem? transportItem)
+    {
+        if (!ReferenceEquals(e.Item, transportItem) || !e.Item.Enabled)
+        {
+            return false;
+        }
+
+        PaintEmphasis(e, TransportTextColor);
+        return true;
+    }
+
+    private static void PaintEmphasis(
+        ToolStripItemTextRenderEventArgs e,
+        Func<Color, bool, Color, Color> colorFor)
+    {
         var surface = e.ToolStrip is null ? SystemColors.Menu : MenuSurface(e.ToolStrip);
         e.TextColor = e.Item.Selected || e.Item.Pressed
             ? SystemColors.HighlightText
-            : TextColor(surface, SystemInformation.HighContrast, SystemColors.HotTrack);
+            : colorFor(surface, SystemInformation.HighContrast, SystemColors.HotTrack);
     }
 
     internal static double Contrast(Color text, Color background)
@@ -101,32 +140,44 @@ internal static class DonateMenuEmphasis
 
     internal sealed class ProfessionalRenderer : ToolStripProfessionalRenderer
     {
+        private readonly ToolStripItem? _transportItem;
         private readonly ToolStripItem[] _projectItems;
 
-        internal ProfessionalRenderer(params ToolStripItem[] projectItems)
+        internal ProfessionalRenderer(ToolStripItem? transportItem, params ToolStripItem[] projectItems)
         {
+            _transportItem = transportItem;
             _projectItems = projectItems;
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            ApplyToText(e, _projectItems);
+            if (!ApplyTransportText(e, _transportItem))
+            {
+                ApplyToText(e, _projectItems);
+            }
+
             base.OnRenderItemText(e);
         }
     }
 
     internal sealed class SystemRenderer : ToolStripSystemRenderer
     {
+        private readonly ToolStripItem? _transportItem;
         private readonly ToolStripItem[] _projectItems;
 
-        internal SystemRenderer(params ToolStripItem[] projectItems)
+        internal SystemRenderer(ToolStripItem? transportItem, params ToolStripItem[] projectItems)
         {
+            _transportItem = transportItem;
             _projectItems = projectItems;
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            ApplyToText(e, _projectItems);
+            if (!ApplyTransportText(e, _transportItem))
+            {
+                ApplyToText(e, _projectItems);
+            }
+
             base.OnRenderItemText(e);
         }
     }

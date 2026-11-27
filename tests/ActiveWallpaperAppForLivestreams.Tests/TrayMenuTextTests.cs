@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Windows.Forms;
 using ActiveWallpaperAppForLivestreams;
 using ActiveWallpaperAppForLivestreams.Services;
@@ -57,11 +58,14 @@ public class TrayMenuTextTests
     }
 
     [Fact]
-    public void FamilyFriendlyStreams_IsTheLastMainMenuRow()
+    public void RecordingTransport_IsTheBottomRowOnlyWhileARecordingIsPlaying()
     {
         using var tray = new TrayIconService();
         var captions = tray.MainMenuCaptions();
+        var transport = RecordingTransport.WindowTitle + "…";
         Assert.Equal("Family Friendly streams", captions[^1]);
+        Assert.DoesNotContain(transport, captions);
+        Assert.True(tray.RecordingTransportIsBottomGroup());
         var quit = -1;
         var about = -1;
         for (var i = 0; i < captions.Count; i++)
@@ -77,8 +81,6 @@ public class TrayMenuTextTests
         }
 
         Assert.True(quit >= 0 && about > quit && about < captions.Count - 1);
-        Assert.Equal(RecordingTransport.WindowTitle + "…", captions[about + 1]);
-        Assert.Equal("Family Friendly streams", captions[about + 2]);
         Assert.Contains("Quiet hours…", captions);
         Assert.Contains("Check for updates…", captions);
         Assert.Contains("Brightness 100%", captions);
@@ -93,6 +95,30 @@ public class TrayMenuTextTests
         }
 
         Assert.True(updates > quit && updates < about);
+
+        tray.UpdateRecordingTransport(true);
+        var shown = tray.MainMenuCaptions();
+        Assert.Equal(transport, shown[^1]);
+        Assert.Equal("Family Friendly streams", shown[^2]);
+        Assert.True(tray.RecordingTransportIsBottomGroup());
+
+        tray.UpdateRecordingTransport(false);
+        Assert.Equal("Family Friendly streams", tray.MainMenuCaptions()[^1]);
+        Assert.True(tray.RecordingTransportIsBottomGroup());
+    }
+
+    [Fact]
+    public void RecordingTransport_UsesAReadableColorDistinctFromDonate()
+    {
+        var light = Color.White;
+        var dark = Color.FromArgb(32, 32, 32);
+        var transportLight = DonateMenuEmphasis.TransportTextColor(light, highContrast: false, Color.Blue);
+        var transportDark = DonateMenuEmphasis.TransportTextColor(dark, highContrast: false, Color.Blue);
+        Assert.NotEqual(DonateMenuEmphasis.TextColor(light, false, Color.Blue), transportLight);
+        Assert.NotEqual(DonateMenuEmphasis.TextColor(dark, false, Color.Blue), transportDark);
+        Assert.True(DonateMenuEmphasis.Contrast(transportLight, light) >= DonateMenuEmphasis.MinimumContrast);
+        Assert.True(DonateMenuEmphasis.Contrast(transportDark, dark) >= DonateMenuEmphasis.MinimumContrast);
+        Assert.Equal(Color.Blue, DonateMenuEmphasis.TransportTextColor(light, highContrast: true, Color.Blue));
     }
 
     [Fact]

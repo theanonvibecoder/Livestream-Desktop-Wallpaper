@@ -29,6 +29,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _autoFirstAvailableItem;
     private readonly ToolStripMenuItem _clearWebViewDataItem;
     private readonly ToolStripMenuItem _transportItem;
+    private readonly ToolStripSeparator _transportSeparator = new() { Visible = false };
     private readonly SynchronizationContext? _ui;
     private Icon? _ownedIcon;
     private int _iconSlot;
@@ -312,8 +313,10 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem(UpdateCheck.MenuCaption, () => UpdateCheckRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("About…", () => AboutRequested?.Invoke(this, EventArgs.Empty)));
-        _menu.Items.Add(_transportItem);
         _menu.Items.Add(_catalogRoot);
+        // Hidden with the transport row, so Family Friendly streams stays the last visible row.
+        _menu.Items.Add(_transportSeparator);
+        _menu.Items.Add(_transportItem);
         _menu.Closing += (_, e) =>
         {
             if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && OutputSliderHasPointer())
@@ -327,8 +330,8 @@ public sealed class TrayIconService : IDisposable
         };
         _menu.Closed += (_, _) => QueueCatalogRebuild();
         _menu.Renderer = Application.RenderWithVisualStyles
-            ? new DonateMenuEmphasis.ProfessionalRenderer(_donateItem, _aboutProjectItem)
-            : new DonateMenuEmphasis.SystemRenderer(_donateItem, _aboutProjectItem);
+            ? new DonateMenuEmphasis.ProfessionalRenderer(_transportItem, _donateItem, _aboutProjectItem)
+            : new DonateMenuEmphasis.SystemRenderer(_transportItem, _donateItem, _aboutProjectItem);
         _menu.Opening += (_, _) => ApplyDonateEmphasis();
         ApplyDonateEmphasis();
 
@@ -817,6 +820,8 @@ public sealed class TrayIconService : IDisposable
             if (_donateFont is not null)
             {
                 _donateItem.Font = _menu.Font;
+                _aboutProjectItem.Font = _menu.Font;
+                _transportItem.Font = _menu.Font;
                 _donateFont.Dispose();
                 _donateFont = null;
             }
@@ -926,6 +931,7 @@ public sealed class TrayIconService : IDisposable
         }
 
         ApplyRecordingTransportMenu(_transportItem, available);
+        _transportSeparator.Visible = available;
     }
 
     /// <summary>
@@ -1048,13 +1054,17 @@ public sealed class TrayIconService : IDisposable
         previous?.Dispose();
     }
 
-    /// <summary>Top-level captions in menu order. Separators are skipped.</summary>
+    /// <summary>
+    /// Top-level captions in menu order. Separators and rows that are not placed on the menu are skipped.
+    /// <see cref="ToolStripItem.Visible"/> is false until the menu itself is open, so this uses
+    /// <see cref="ToolStripItem.Available"/>, which is what hiding a row sets.
+    /// </summary>
     internal IReadOnlyList<string> MainMenuCaptions()
     {
         var captions = new List<string>();
         foreach (ToolStripItem item in _menu.Items)
         {
-            if (item is ToolStripSeparator || string.IsNullOrEmpty(item.Text))
+            if (item is ToolStripSeparator || string.IsNullOrEmpty(item.Text) || !item.Available)
             {
                 continue;
             }
@@ -1063,6 +1073,20 @@ public sealed class TrayIconService : IDisposable
         }
 
         return captions;
+    }
+
+    /// <summary>
+    /// Recording transport is the last main-menu item, with its separator directly above it.
+    /// The separator is placed on the menu only while the row is. The row is bold.
+    /// </summary>
+    internal bool RecordingTransportIsBottomGroup()
+    {
+        var count = _menu.Items.Count;
+        return count >= 2
+            && ReferenceEquals(_menu.Items[count - 1], _transportItem)
+            && ReferenceEquals(_menu.Items[count - 2], _transportSeparator)
+            && _transportSeparator.Available == _transportItem.Available
+            && _transportItem.Font is { Bold: true };
     }
 
     private ToolStripMenuItem CreateFolderItem(
@@ -1267,15 +1291,18 @@ public sealed class TrayIconService : IDisposable
             _donateFont = next;
             _donateItem.Font = next;
             _aboutProjectItem.Font = next;
+            _transportItem.Font = next;
             previous?.Dispose();
         }
 
-        var color = DonateMenuEmphasis.TextColor(
-            DonateMenuEmphasis.MenuSurface(_menu),
-            SystemInformation.HighContrast,
-            SystemColors.HotTrack);
+        var surface = DonateMenuEmphasis.MenuSurface(_menu);
+        var color = DonateMenuEmphasis.TextColor(surface, SystemInformation.HighContrast, SystemColors.HotTrack);
         _donateItem.ForeColor = color;
         _aboutProjectItem.ForeColor = color;
+        _transportItem.ForeColor = DonateMenuEmphasis.TransportTextColor(
+            surface,
+            SystemInformation.HighContrast,
+            SystemColors.HotTrack);
     }
 
     internal void UpdateWallpaperScreens(IReadOnlyList<WallpaperScreen> connected, WallpaperChoice choice)

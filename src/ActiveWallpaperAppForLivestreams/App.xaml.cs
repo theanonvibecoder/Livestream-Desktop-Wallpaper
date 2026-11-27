@@ -85,6 +85,8 @@ public partial class App : System.Windows.Application
     private bool _showingUnavailableDesktop;
     private bool _workingPlayback;
     private int _switchGeneration;
+    /// <summary>Livestream being confirmed while the current picture stays up. Cleared when that check ends.</summary>
+    private string? _queuedLiveStreamId;
     private string? _unavailableFollowUpShown;
     private int _unavailableFollowUpBusy;
     private System.Windows.Threading.DispatcherTimer? _recordedBroadcastTimer;
@@ -1218,7 +1220,7 @@ public partial class App : System.Windows.Application
 
         var delay = CatalogAvailability.DelayUntilNextProbe(
             startup,
-            CatalogStreams(),
+            StreamsForProbeSchedule(),
             _availabilityLog.Find,
             DateTimeOffset.UtcNow);
         if (delay < TimeSpan.FromMilliseconds(1))
@@ -1341,7 +1343,14 @@ public partial class App : System.Windows.Application
         {
             var streams = CatalogStreams();
             var now = DateTimeOffset.UtcNow;
-            var due = CatalogAvailability.OrderDueStreams(streams, _availabilityLog.Find, now);
+            var priorityLiveIds = PriorityLiveIds();
+            var recorded = TrackedDustupsRecordings();
+            var due = CatalogAvailability.OrderDueStreams(
+                streams,
+                _availabilityLog.Find,
+                now,
+                priorityLiveIds: priorityLiveIds,
+                recordedFirst: recorded);
             if (due.Count == 0)
             {
                 AppLog.Info("Catalog availability: no streams are due for a check.");
@@ -1352,9 +1361,10 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            var previouslyLive = due.Count(stream => _availabilityLog.Find(stream.Id) is { Available: true });
             var summary = CatalogAvailability.FormatSweepSummary(due.Count);
-            AppLog.Info($"Catalog availability: {summary} {previouslyLive} previously live are first, in random order.");
+            var recordingCount = due.Count(CatalogAvailability.IsTrackedDustupsRecording);
+            AppLog.Info(
+                $"Catalog availability: {summary} Selected or queued livestream first when due, then {recordingCount} Dustups recording(s), then the other livestreams.");
             _checkProgress.SetSweepSummary(summary);
             _checkProgress.Write(CatalogAvailability.FormatSweepLogLine(due.Count));
             var token = _catalogProbeCts?.Token ?? CancellationToken.None;
@@ -1376,12 +1386,30 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            var live = availability.Count(pair => pair.Value);
-            var unknown = due.Count - availability.Count;
-            AppLog.Info($"Catalog availability: {live} live, {availability.Count - live} offline, {unknown} unknown.");
-            _checkProgress.Write(CheckProgressLog.SweepFinishedMessage(live, availability.Count - live, unknown));
+            // A completed episode is not a livestream answer. Counting it as "not live" would
+            // hide a sweep whose livestream checks all failed.
+            var catalogDue = due.Count(stream => !CatalogAvailability.IsTrackedDustupsRecording(stream));
+            var catalogAnswers = 0;
+            var live = 0;
+            foreach (var pair in availability)
+            {
+                if (pair.Key.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                catalogAnswers++;
+                if (pair.Value)
+                {
+                    live++;
+                }
+            }
+
+            var unknown = catalogDue - catalogAnswers;
+            AppLog.Info($"Catalog availability: {live} live, {catalogAnswers - live} offline, {unknown} unknown.");
+            _checkProgress.Write(CheckProgressLog.SweepFinishedMessage(live, catalogAnswers - live, unknown));
             FinishCatalogSweep(failed: false);
-            PublishAvailabilityMenu(probeLearnedNothing: availability.Count == 0);
+            PublishAvailabilityMenu(probeLearnedNothing: catalogAnswers == 0);
         }
         catch (OperationCanceledException)
         {
@@ -1538,6 +1566,64 @@ public partial class App : System.Windows.Application
     private List<CatalogStream> CatalogStreams() =>
         _catalogService?.FamilyFriendlyCategories.SelectMany(category => category.Streams).ToList()
         ?? new List<CatalogStream>();
+
+    /// <summary>
+    /// Catalog livestreams plus tracked Dustups Ranch episodes, so a due episode can start a sweep
+    /// even when every livestream check is still fresh.
+    /// </summary>
+    private IEnumerable<CatalogStream> StreamsForProbeSchedule()
+    {
+        foreach (var stream in CatalogStreams())
+        {
+            yield return stream;
+        }
+
+        foreach (var recording in TrackedDustupsRecordings())
+        {
+            yield return recording;
+        }
+    }
+
+    /// <summary>
+    /// The livestream waiting on a confirm-before-switch, then the one already selected.
+    /// A recording id is not a livestream and stays in the Dustups episode group.
+    /// </summary>
+    private List<string> PriorityLiveIds()
+    {
+        var ids = new List<string>(2);
+        AddPriorityLive(ids, _queuedLiveStreamId);
+        AddPriorityLive(ids, _settings.SelectedStreamId);
+        return ids;
+    }
+
+    private static void AddPriorityLive(List<string> ids, string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)
+            || id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal)
+            || ids.Exists(existing => string.Equals(existing, id, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        ids.Add(id);
+    }
+
+    private List<CatalogStream> TrackedDustupsRecordings()
+    {
+        var recordings = new List<CatalogStream>();
+        foreach (var channel in CurrentRecordedMenu().Channels)
+        {
+            foreach (var recording in channel.Recordings)
+            {
+                if (CatalogAvailability.IsTrackedDustupsRecording(recording))
+                {
+                    recordings.Add(recording);
+                }
+            }
+        }
+
+        return recordings;
+    }
 
     /// <summary>
     /// A channel broadcast id changes when the stream starts or the next one replaces it.
@@ -1840,6 +1926,22 @@ public partial class App : System.Windows.Application
     }
 
     private async Task ConfirmCatalogSwitchAsync(CatalogStream stream, string? kind, int generation)
+    {
+        _queuedLiveStreamId = stream.Id;
+        try
+        {
+            await ConfirmCatalogSwitchCoreAsync(stream, kind, generation);
+        }
+        finally
+        {
+            if (string.Equals(_queuedLiveStreamId, stream.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                _queuedLiveStreamId = null;
+            }
+        }
+    }
+
+    private async Task ConfirmCatalogSwitchCoreAsync(CatalogStream stream, string? kind, int generation)
     {
         var channel = YouTubeUrlHelper.ChannelIdForLiveLookup(
             stream.Url,
