@@ -126,7 +126,6 @@ public class StreamDaylightTests
             ["channel-islands-nps"] = "America/Los_Angeles",
             ["yellowstone-nps"] = "America/Denver",
             ["glacier-nps"] = "America/Denver",
-            ["namibiacam"] = "Africa/Windhoek",
             ["phillip-island-nature-parks"] = "Australia/Melbourne",
             ["sea-eagle-cam"] = "Australia/Sydney",
             ["falconcam-project"] = "Australia/Sydney",

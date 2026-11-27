@@ -241,7 +241,7 @@ public class WallpaperFeatureTests
         Assert.Null(streams.Single(stream => stream.Id == "san-diego-zoo").AboutUrl);
         Assert.Null(streams.Single(stream => stream.Id == "australian-wildlife-cam-queensland").AboutUrl);
         Assert.Null(streams.Single(stream => stream.Id == "dustups-texas").AboutUrl);
-        Assert.Equal(20, streams.Count(stream => stream.AboutUrl is not null));
+        Assert.Equal(19, streams.Count(stream => stream.AboutUrl is not null));
         Assert.All(streams.Where(stream => stream.AboutUrl is not null), stream =>
         {
             Assert.Null(stream.DonationUrl);

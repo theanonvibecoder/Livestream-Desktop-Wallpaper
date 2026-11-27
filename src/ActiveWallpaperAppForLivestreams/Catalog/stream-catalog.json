@@ -173,15 +173,6 @@
           "aboutUrl": "https://africam.com/africam-story/"
         },
         {
-          "id": "namibiacam",
-          "name": "NamibiaCam",
-          "url": "https://www.youtube.com/@NamibiaCam/live",
-          "channelId": "UC9X6gGKDv2yhMoofoeS7-Gg",
-          "notes": "Gondwana Collection Namibia — 24/7 waterhole cameras in the Namib, Kalahari, Kwando, and Etosha.",
-          "timeZone": "Africa/Windhoek",
-          "aboutUrl": "https://gondwana-collection.com/namibiacam"
-        },
-        {
           "id": "wildearth",
           "name": "WildEarth",
           "url": "https://www.youtube.com/@WildEarth/live",

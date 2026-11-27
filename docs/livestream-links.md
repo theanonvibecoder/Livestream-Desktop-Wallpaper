@@ -29,7 +29,6 @@ The tray **Pre-recorded** folder lists recent completed livestreams from Dustups
 - Yellowstone National Park (`yellowstone-nps`) — https://www.youtube.com/@yellowstonenps/live
 - Glacier National Park (`glacier-nps`) — https://www.youtube.com/@glaciernps/live
 - Africam (`africam`) — https://www.youtube.com/@Africamvideos/live
-- NamibiaCam (`namibiacam`) — https://www.youtube.com/@NamibiaCam/live
 - WildEarth (`wildearth`) — https://www.youtube.com/@WildEarth/live
 - American Eagle Foundation (`american-eagle-foundation`) — https://www.youtube.com/@AmericanEagleFoundation/live
 - Phillip Island Nature Parks (`phillip-island-nature-parks`) — https://www.youtube.com/@PIPenguinParade/live
@@ -115,7 +114,7 @@ The tray **Pre-recorded** folder lists recent completed livestreams from Dustups
 - Kansas City Zoo & Aquarium — https://kansascityzoo.org/support-us/donate-to-the-zoo
 - WWF International — https://wwf.panda.org/support_wwf/
 
-explore.org's public donate page says it cannot accept a direct donation, so the explore.org channels have no donation item. U.S. Fish & Wildlife Service, Channel Islands, and Yellowstone National Park stay without a donation link: no non-expiring donate page for that stream was verified. Yellowstone Forever's seasonal campaign page was not used. Other streams stay without a donation link until a public page for that project is checked.
+NamibiaCam is not listed. Its connection is unreliable. explore.org's public donate page says it cannot accept a direct donation, so the explore.org channels have no donation item. U.S. Fish & Wildlife Service, Channel Islands, and Yellowstone National Park stay without a donation link: no non-expiring donate page for that stream was verified. Yellowstone Forever's seasonal campaign page was not used. Other streams stay without a donation link until a public page for that project is checked.
 
 `aboutUrl` is optional and uses the same address rules. The tray shows **About {name}** only while that catalog livestream is playing, donations are compiled in, and Donate is hidden. A Store build that defines `STORE_BUILD` leaves both items out. San Diego Zoo and Australian Wildlife Cam (Queensland) have no verified about page, so they show neither item.
 
@@ -123,7 +122,6 @@ explore.org's public donate page says it cannot accept a direct donation, so the
 - Channel Islands National Park — https://www.nps.gov/chis/learn/index.htm
 - Yellowstone National Park — https://www.nps.gov/yell/index.htm
 - Africam — https://africam.com/africam-story/
-- NamibiaCam — https://gondwana-collection.com/namibiacam
 - WildEarth — https://wildearth.tv/about
 - Phillip Island Nature Parks — https://www.penguins.org.au/about/
 - Ōamaru Penguins — https://www.penguins.co.nz/our-story/
