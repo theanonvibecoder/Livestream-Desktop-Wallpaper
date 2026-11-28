@@ -16,6 +16,14 @@ internal static class CatalogMenuLayout
     internal const string PreRecordedFolderName = "Pre-recorded";
     internal const string PreRecordedLookingMessage = "Looking for pre-recorded streams…";
     internal const string PreRecordedNoneMessage = "No pre-recorded streams found yet";
+
+    /// <summary>
+    /// This many recordings or fewer are rows of Pre-recorded.
+    /// A longer list keeps a category folder and a channel folder.
+    /// One channel stores at most <see cref="RecordedBroadcasts.MaxPerChannel"/> recordings,
+    /// so that channel's list stays one menu.
+    /// </summary>
+    internal const int ShortPreRecordedList = RecordedBroadcasts.MaxPerChannel;
     internal const string NoLiveStreamLabel = "None (No Live Stream)";
     internal const string NoLiveStreamToolTip =
         "Clear the wallpaper livestream. The app stays in the tray until you pick a stream.";
@@ -300,25 +308,41 @@ internal static class CatalogMenuLayout
 
     private static Folder PreRecordedFolder(RecordedBroadcasts.Menu recorded, string? selectedRecordingUrl)
     {
+        var rows = new List<Row>();
         var categories = new List<Folder>();
         foreach (var group in recorded.Channels.GroupBy(channel => channel.CategoryName))
         {
-            var channels = group
-                .Select(channel => new Folder(channel.ChannelName, RecordingRows(channel, selectedRecordingUrl)))
-                .ToList();
+            var channels = new List<Folder>();
+            foreach (var channel in group)
+            {
+                var recordings = RecordingRows(channel, selectedRecordingUrl);
+                if (recordings.Count == 0)
+                {
+                    continue;
+                }
+
+                rows.AddRange(recordings);
+                channels.Add(new Folder(channel.ChannelName, recordings));
+            }
+
             if (channels.Count > 0)
             {
                 categories.Add(new Folder(group.Key, Array.Empty<Row>()) { Children = channels });
             }
         }
 
-        if (categories.Count > 0)
+        if (rows.Count == 0)
         {
-            return new Folder(PreRecordedFolderName, Array.Empty<Row>()) { Children = categories };
+            var message = recorded.ScanFinished ? PreRecordedNoneMessage : PreRecordedLookingMessage;
+            return new Folder(PreRecordedFolderName, new[] { new Row(message, null, message) });
         }
 
-        var message = recorded.ScanFinished ? PreRecordedNoneMessage : PreRecordedLookingMessage;
-        return new Folder(PreRecordedFolderName, new[] { new Row(message, null, message) });
+        if (rows.Count <= ShortPreRecordedList)
+        {
+            return new Folder(PreRecordedFolderName, rows);
+        }
+
+        return new Folder(PreRecordedFolderName, Array.Empty<Row>()) { Children = categories };
     }
 
     private static IReadOnlyList<Row> RecordingRows(RecordedBroadcasts.MenuChannel channel, string? selectedRecordingUrl)

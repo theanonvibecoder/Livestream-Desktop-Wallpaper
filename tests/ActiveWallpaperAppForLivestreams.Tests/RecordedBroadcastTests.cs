@@ -382,11 +382,11 @@ public class RecordedBroadcastTests
     }
 
     [Fact]
-    public void Build_NestsPreRecordedLinksUnderTheChannel()
+    public void Build_ListsAShortPreRecordedListUnderTheFolder()
     {
-        var recording = RecordedBroadcasts.ToStream(
-            Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dustups Ranch (Sierra Blanca, TX, USA)", 0),
-            new RecordedBroadcasts.Video("ccccccccccc", "Ranch morning"));
+        var slot = Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dustups Ranch (Sierra Blanca, TX, USA)", 0);
+        var current = RecordedBroadcasts.ToStream(slot, new RecordedBroadcasts.Video("ccccccccccc", "Ranch morning"));
+        var later = RecordedBroadcasts.ToStream(slot, new RecordedBroadcasts.Video("ddddddddddd", "Evening"));
         var menu = new RecordedBroadcasts.Menu
         {
             ScanFinished = true,
@@ -396,7 +396,7 @@ public class RecordedBroadcastTests
                 {
                     CategoryName = "Wildlife & Habitat Restoration",
                     ChannelName = "Dustups Ranch (Sierra Blanca, TX, USA)",
-                    Recordings = new[] { recording }
+                    Recordings = new[] { current, later }
                 }
             }
         };
@@ -406,18 +406,59 @@ public class RecordedBroadcastTests
             selectedStreamId: null,
             availability: null,
             recorded: menu,
-            selectedRecordingUrl: recording.Url);
+            selectedRecordingUrl: current.Url);
 
         Assert.Equal("Habitat", folders[1].Name);
         var pre = folders[^1];
         Assert.Equal(CatalogMenuLayout.PreRecordedFolderName, pre.Name);
+        Assert.Empty(pre.Children);
+        Assert.Equal(2, pre.Rows.Count);
+        Assert.Contains("(current)", pre.Rows[0].Label);
+        Assert.Equal(current.Url, pre.Rows[0].Stream?.Url);
+        Assert.Equal("Evening", pre.Rows[1].Label);
+        Assert.Equal(later.Url, pre.Rows[1].Stream?.Url);
+    }
+
+    [Fact]
+    public void Build_NestsALongPreRecordedListUnderTheChannel()
+    {
+        var slot = Slot(RecordedBroadcasts.DustupsRanchChannelId, "Dustups Ranch (Sierra Blanca, TX, USA)", 0);
+        var recordings = Enumerable.Range(0, CatalogMenuLayout.ShortPreRecordedList + 1)
+            .Select(index => RecordedBroadcasts.ToStream(
+                slot,
+                new RecordedBroadcasts.Video(index.ToString("x11"), "Episode " + index.ToString())))
+            .ToArray();
+        var menu = new RecordedBroadcasts.Menu
+        {
+            ScanFinished = true,
+            Channels = new[]
+            {
+                new RecordedBroadcasts.MenuChannel
+                {
+                    CategoryName = "Wildlife & Habitat Restoration",
+                    ChannelName = "Dustups Ranch (Sierra Blanca, TX, USA)",
+                    Recordings = recordings
+                }
+            }
+        };
+
+        var folders = CatalogMenuLayout.Build(
+            new[] { Category() },
+            selectedStreamId: null,
+            availability: null,
+            recorded: menu,
+            selectedRecordingUrl: recordings[0].Url);
+
+        var pre = folders[^1];
+        Assert.Equal(CatalogMenuLayout.PreRecordedFolderName, pre.Name);
+        Assert.Empty(pre.Rows);
         var habitat = Assert.Single(pre.Children);
         Assert.Equal("Wildlife & Habitat Restoration", habitat.Name);
         var channel = Assert.Single(habitat.Children);
         Assert.Equal("Dustups Ranch (Sierra Blanca, TX, USA)", channel.Name);
-        var row = Assert.Single(channel.Rows);
-        Assert.Contains("(current)", row.Label);
-        Assert.Equal(recording.Url, row.Stream?.Url);
+        Assert.Equal(recordings.Length, channel.Rows.Count);
+        Assert.Contains("(current)", channel.Rows[0].Label);
+        Assert.Equal(recordings[^1].Url, channel.Rows[^1].Stream?.Url);
     }
 
     [Fact]
