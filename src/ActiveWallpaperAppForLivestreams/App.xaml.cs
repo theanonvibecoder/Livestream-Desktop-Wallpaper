@@ -2707,6 +2707,8 @@ public partial class App : System.Windows.Application
     private int _liveChatRefresh;
     private string? _chatLookupFailedChannel;
     private DateTimeOffset? _chatLookupFailedAt;
+    private string? _chatLastKnownChannel;
+    private string? _chatLastKnownVideoId;
 
     private async Task RefreshLiveChatAsync()
     {
@@ -2722,6 +2724,14 @@ public partial class App : System.Windows.Application
             _showingUnavailableDesktop,
             _followedVideoId,
             _settings.LastUrl);
+        if (videoId is not null
+            && LiveChatPolicy.IsPlayableVideoId(_followedVideoId)
+            && !string.IsNullOrEmpty(_followedChannelId))
+        {
+            _chatLastKnownChannel = _followedChannelId;
+            _chatLastKnownVideoId = _followedVideoId;
+        }
+
         if (videoId is null)
         {
             var channelId = LiveChatPolicy.ChannelIdForChatLookup(
@@ -2733,9 +2743,10 @@ public partial class App : System.Windows.Application
                 _channelIdHint,
                 _settings.Muted,
                 _settings.Paused);
-            if (!string.IsNullOrEmpty(channelId)
-                && !(string.Equals(channelId, _chatLookupFailedChannel, StringComparison.Ordinal)
-                    && !LiveChatPolicy.ShouldRetryChatLookup(_chatLookupFailedAt, DateTimeOffset.UtcNow)))
+            var waitingAfterFailure = !string.IsNullOrEmpty(channelId)
+                && string.Equals(channelId, _chatLookupFailedChannel, StringComparison.Ordinal)
+                && !LiveChatPolicy.ShouldRetryChatLookup(_chatLookupFailedAt, DateTimeOffset.UtcNow);
+            if (!string.IsNullOrEmpty(channelId) && !waitingAfterFailure)
             {
                 var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId, _liveLookupCts.Token);
                 if (refresh != _liveChatRefresh || !_liveChatVisible || !ReferenceEquals(_liveChatWindow, window) || _quitting)
@@ -2746,6 +2757,8 @@ public partial class App : System.Windows.Application
                 if (lookup.Completed && LiveChatPolicy.IsPlayableVideoId(lookup.VideoId))
                 {
                     videoId = lookup.VideoId;
+                    _chatLastKnownChannel = channelId;
+                    _chatLastKnownVideoId = lookup.VideoId;
                     _chatLookupFailedChannel = null;
                     _chatLookupFailedAt = null;
                 }
@@ -2753,7 +2766,17 @@ public partial class App : System.Windows.Application
                 {
                     _chatLookupFailedChannel = channelId;
                     _chatLookupFailedAt = DateTimeOffset.UtcNow;
+                    videoId = LiveChatPolicy.LastKnownChatVideoId(channelId, _chatLastKnownChannel, _chatLastKnownVideoId);
                 }
+                else if (string.Equals(channelId, _chatLastKnownChannel, StringComparison.Ordinal))
+                {
+                    _chatLastKnownChannel = null;
+                    _chatLastKnownVideoId = null;
+                }
+            }
+            else if (waitingAfterFailure)
+            {
+                videoId = LiveChatPolicy.LastKnownChatVideoId(channelId, _chatLastKnownChannel, _chatLastKnownVideoId);
             }
         }
 

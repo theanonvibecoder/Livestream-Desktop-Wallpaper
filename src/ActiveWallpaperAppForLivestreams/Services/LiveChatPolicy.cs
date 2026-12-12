@@ -50,6 +50,128 @@ internal static partial class LiveChatPolicy
     internal static bool AcceptsChatCompletion(ulong? pendingNavigationId, ulong completedNavigationId) =>
         pendingNavigationId is ulong pending && pending == completedNavigationId;
 
+    /// <summary>
+    /// Remember a completion that belongs to the current allowed load, including a redirect
+    /// whose navigation id differs from the id last recorded. An older load is left out.
+    /// </summary>
+    internal static bool AcceptsCurrentChatCompletion(
+        int pendingRequest,
+        int currentRequest,
+        ulong completedNavigationId,
+        IReadOnlyCollection<ulong> startedNavigationIds,
+        ulong? firstNavigationId,
+        string? pendingUrl,
+        string? completedSource)
+    {
+        if (!IsCurrentChatRequest(pendingRequest, currentRequest) || string.IsNullOrEmpty(pendingUrl))
+        {
+            return false;
+        }
+
+        if (startedNavigationIds.Contains(completedNavigationId))
+        {
+            return true;
+        }
+
+        return firstNavigationId is ulong first
+            && completedNavigationId >= first
+            && IsRedirectOfPendingChat(pendingUrl, completedSource);
+    }
+
+    /// <summary>
+    /// True when a starting navigation is the current chat URL or an allowed continuation of it.
+    /// </summary>
+    internal static bool BelongsToPendingChatLoad(string? pendingUrl, string? startingUri)
+    {
+        if (string.IsNullOrEmpty(pendingUrl) || string.IsNullOrEmpty(startingUri))
+        {
+            return false;
+        }
+
+        if (string.Equals(startingUri, pendingUrl, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return IsRedirectOfPendingChat(pendingUrl, startingUri);
+    }
+
+    /// <summary>
+    /// Last live video for this channel, used while a failed lookup waits to retry.
+    /// </summary>
+    internal static string? LastKnownChatVideoId(
+        string? channelId,
+        string? lastKnownChannelId,
+        string? lastKnownVideoId)
+    {
+        if (string.IsNullOrEmpty(channelId)
+            || !string.Equals(channelId, lastKnownChannelId, StringComparison.Ordinal)
+            || !IsPlayableVideoId(lastKnownVideoId))
+        {
+            return null;
+        }
+
+        return lastKnownVideoId;
+    }
+
+    private static bool IsRedirectOfPendingChat(string pendingUrl, string? candidate)
+    {
+        if (!IsAllowedNavigation(candidate)
+            || string.Equals(candidate, "about:blank", StringComparison.OrdinalIgnoreCase)
+            || !Uri.TryCreate(pendingUrl, UriKind.Absolute, out var pending)
+            || !Uri.TryCreate(candidate, UriKind.Absolute, out var current))
+        {
+            return false;
+        }
+
+        if (!string.Equals(ChatPath(pending.AbsolutePath), ChatPath(current.AbsolutePath), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var pendingVideo = QueryVideoId(pending.Query);
+        var currentVideo = QueryVideoId(current.Query);
+        return currentVideo is null
+            || pendingVideo is null
+            || string.Equals(pendingVideo, currentVideo, StringComparison.Ordinal);
+    }
+
+    private static string ChatPath(string path)
+    {
+        if (path.EndsWith("/", StringComparison.Ordinal) && path.Length > 1)
+        {
+            return path[..^1];
+        }
+
+        return path;
+    }
+
+    private static string? QueryVideoId(string query)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return null;
+        }
+
+        var trimmed = query.StartsWith('?') ? query[1..] : query;
+        foreach (var part in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            var name = eq >= 0 ? part[..eq] : part;
+            if (!TryDecode(name, out var decodedName)
+                || !string.Equals(decodedName, "v", StringComparison.OrdinalIgnoreCase)
+                || eq < 0
+                || !TryDecode(part[(eq + 1)..], out var value))
+            {
+                continue;
+            }
+
+            return value;
+        }
+
+        return null;
+    }
+
     internal static bool ShouldRetryChatLookup(DateTimeOffset? failedAt, DateTimeOffset now) =>
         failedAt is null || now - failedAt.Value >= ChatLookupRetryDelay;
 

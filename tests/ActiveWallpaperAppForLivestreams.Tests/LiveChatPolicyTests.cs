@@ -206,6 +206,42 @@ public class LiveChatPolicyTests
     }
 
     [Fact]
+    public void ChatCompletion_RemembersARedirectedCurrentLoadAndIgnoresAnOlderLoad()
+    {
+        var pending = "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1";
+        var redirected = "https://www.youtube.com/live_chat?v=" + VideoId;
+        var started = new HashSet<ulong> { 4 };
+        Assert.True(LiveChatPolicy.AcceptsCurrentChatCompletion(2, 2, 4, started, 4, pending, redirected));
+        Assert.True(LiveChatPolicy.AcceptsCurrentChatCompletion(2, 2, 5, started, 4, pending, redirected));
+        Assert.True(LiveChatPolicy.BelongsToPendingChatLoad(pending, redirected));
+        Assert.False(LiveChatPolicy.AcceptsCurrentChatCompletion(2, 2, 3, started, 4, pending, redirected));
+        Assert.False(LiveChatPolicy.AcceptsCurrentChatCompletion(1, 2, 4, started, 4, pending, redirected));
+        Assert.False(LiveChatPolicy.AcceptsCurrentChatCompletion(
+            2,
+            2,
+            5,
+            started,
+            4,
+            pending,
+            "https://www.youtube.com/live_chat?v=aaaaaaaaaaa"));
+        Assert.False(LiveChatPolicy.BelongsToPendingChatLoad(
+            pending,
+            "https://www.youtube.com/live_chat?v=aaaaaaaaaaa"));
+        Assert.False(LiveChatPolicy.AcceptsCurrentChatCompletion(2, 2, 5, started, 4, pending, "about:blank"));
+    }
+
+    [Fact]
+    public void ChatLookup_KeepsTheLastKnownVideoForTheSameChannel()
+    {
+        const string channel = "UCabcdefghijklmnopqrstuv";
+        Assert.Equal(VideoId, LiveChatPolicy.LastKnownChatVideoId(channel, channel, VideoId));
+        Assert.Null(LiveChatPolicy.LastKnownChatVideoId(channel, "UCotherchannelid000000", VideoId));
+        Assert.Null(LiveChatPolicy.LastKnownChatVideoId(channel, channel, null));
+        Assert.Null(LiveChatPolicy.LastKnownChatVideoId(null, channel, VideoId));
+        Assert.Null(LiveChatPolicy.LastKnownChatVideoId(channel, channel, "live_stream"));
+    }
+
+    [Fact]
     public void ChatLookup_WaitsBeforeRetryingAFailedChannelLookup()
     {
         var failedAt = new DateTimeOffset(2026, 12, 12, 22, 0, 0, TimeSpan.Zero);

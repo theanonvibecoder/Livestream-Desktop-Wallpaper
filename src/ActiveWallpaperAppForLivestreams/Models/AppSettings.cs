@@ -78,7 +78,7 @@ public sealed class AppSettings
     public List<string> PinnedStreamIds { get; set; } = new();
 
     /// <summary>
-    /// Program version that last wrote this file, such as <c>v0.4.0.1</c>.
+    /// Program version that last wrote this file, such as <c>v0.4.0.2</c>.
     /// Missing from an older file means those choices were saved before a version was stored.
     /// </summary>
     public string? AppVersion { get; set; }

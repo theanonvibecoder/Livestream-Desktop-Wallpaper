@@ -19,6 +19,8 @@ public partial class LiveChatWindow : Window
     private int _chatRequest;
     private int _pendingRequest;
     private ulong? _pendingNavigationId;
+    private ulong? _firstNavigationId;
+    private readonly HashSet<ulong> _pendingNavigationIds = [];
     private Task? _initTask;
 
     internal event EventHandler? ClosedByUser;
@@ -50,6 +52,9 @@ public partial class LiveChatWindow : Window
 
             _shownUrl = null;
             _pendingUrl = null;
+            _pendingNavigationId = null;
+            _firstNavigationId = null;
+            _pendingNavigationIds.Clear();
             StatusText.Text = "Live chat needs the current stream's video. It opens here when that video is known.";
             if (_ready && ChatView.CoreWebView2 is not null)
             {
@@ -90,6 +95,8 @@ public partial class LiveChatWindow : Window
         _pendingUrl = url;
         _pendingRequest = request;
         _pendingNavigationId = null;
+        _firstNavigationId = null;
+        _pendingNavigationIds.Clear();
         StatusText.Text = replay
             ? "YouTube chat replay for the current video. Links and new windows stay closed."
             : "YouTube live chat for the current stream. Links and new windows stay closed.";
@@ -294,10 +301,11 @@ public partial class LiveChatWindow : Window
     {
         if (_pendingUrl is not null
             && LiveChatPolicy.IsCurrentChatRequest(_pendingRequest, _chatRequest)
-            && (string.Equals(e.Uri, _pendingUrl, StringComparison.Ordinal)
-                || LiveChatPolicy.IsAllowedNavigation(e.Uri)))
+            && LiveChatPolicy.BelongsToPendingChatLoad(_pendingUrl, e.Uri))
         {
             _pendingNavigationId = e.NavigationId;
+            _firstNavigationId ??= e.NavigationId;
+            _pendingNavigationIds.Add(e.NavigationId);
         }
     }
 
@@ -380,12 +388,14 @@ public partial class LiveChatWindow : Window
             return;
         }
 
-        if (!LiveChatPolicy.AcceptsChatCompletion(_pendingNavigationId, e.NavigationId))
-        {
-            return;
-        }
-
-        if (!LiveChatPolicy.IsCurrentChatRequest(_pendingRequest, _chatRequest))
+        if (!LiveChatPolicy.AcceptsCurrentChatCompletion(
+                _pendingRequest,
+                _chatRequest,
+                e.NavigationId,
+                _pendingNavigationIds,
+                _firstNavigationId,
+                _pendingUrl,
+                (sender as CoreWebView2)?.Source))
         {
             return;
         }
