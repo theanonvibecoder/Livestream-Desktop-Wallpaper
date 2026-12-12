@@ -28,6 +28,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _firstAvailableItem;
     private readonly ToolStripMenuItem _autoFirstAvailableItem;
     private readonly ToolStripMenuItem _clearWebViewDataItem;
+    private readonly ToolStripMenuItem _liveChatItem;
     private readonly ToolStripMenuItem _transportItem;
     private readonly ToolStripSeparator _transportSeparator = new() { Visible = false };
     private readonly SynchronizationContext? _ui;
@@ -91,6 +92,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? FirstAvailableRequested;
     public event EventHandler? AutoFirstAvailableToggled;
     public event EventHandler? ClearWebViewDataToggled;
+    public event EventHandler? LiveChatToggled;
     public event EventHandler? UnavailableNoticeToggled;
     public event EventHandler? ReloadRequested;
     public event EventHandler? AboutRequested;
@@ -280,6 +282,20 @@ public sealed class TrayIconService : IDisposable
         };
         ApplyClearWebViewDataMenu(_clearWebViewDataItem, armed: false);
 
+        _liveChatItem = new ToolStripMenuItem(LiveChatPolicy.MenuCaption)
+        {
+            CheckOnClick = false,
+            Checked = false,
+            ToolTipText = "Show YouTube's live chat for the current stream. Chat stays off until you turn it on."
+        };
+        _liveChatItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                LiveChatToggled?.Invoke(this, EventArgs.Empty);
+            }
+        };
+
         _menu = new ContextMenuStrip
         {
             ShowCheckMargin = true,
@@ -309,6 +325,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_pauseItem);
         _menu.Items.Add(CreateItem("Reload stream", () => ReloadRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_clearWebViewDataItem);
+        _menu.Items.Add(_liveChatItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Quit " + AppVersion.ProductName, () => QuitRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem(UpdateCheck.MenuCaption, () => UpdateCheckRequested?.Invoke(this, EventArgs.Empty)));
@@ -1059,6 +1076,17 @@ public sealed class TrayIconService : IDisposable
     /// <see cref="ToolStripItem.Visible"/> is false until the menu itself is open, so this uses
     /// <see cref="ToolStripItem.Available"/>, which is what hiding a row sets.
     /// </summary>
+    internal void UpdateLiveChat(bool shown)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _liveChatItem.Checked = shown;
+        _liveChatItem.Text = LiveChatPolicy.MenuCaption;
+    }
+
     internal IReadOnlyList<string> MainMenuCaptions()
     {
         var captions = new List<string>();

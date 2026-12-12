@@ -71,6 +71,8 @@ public partial class App : System.Windows.Application
     private readonly CheckProgressLog _checkProgress = new();
     private CheckProgressWindow? _checksWindow;
     private RecordingTransportWindow? _transportWindow;
+    private LiveChatWindow? _liveChatWindow;
+    private bool _liveChatVisible;
     private System.Windows.Threading.DispatcherTimer? _transportTimer;
     private RecordingTransport.PlaybackSample _transportSample;
     private DateTime _transportHoldPositionUntil;
@@ -307,6 +309,8 @@ public partial class App : System.Windows.Application
             _tray.FirstAvailableRequested += (_, _) => QueueUi(SwitchToFirstAvailableAsync);
             _tray.AutoFirstAvailableToggled += (_, _) => QueueUi(ToggleAutoFirstAvailableAsync);
             _tray.ClearWebViewDataToggled += (_, _) => QueueUi(ToggleClearWebViewDataAsync);
+            _tray.LiveChatToggled += (_, _) => QueueUi(ToggleLiveChatAsync);
+            _tray.UpdateLiveChat(false);
             _tray.MuteToggled += (_, _) => QueueUi(ToggleMuteAsync);
             _tray.VolumeChanging += (_, volume) => QueueUi(() => PreviewVolumeAsync(volume));
             _tray.VolumeChanged += (_, volume) => QueueUi(() => CommitVolumeAsync(volume));
@@ -1041,6 +1045,8 @@ public partial class App : System.Windows.Application
             _workingPlayback = !_showingUnavailableDesktop && YouTubeUrlHelper.ShouldUsePlayerShell(target.Url);
         }
 
+        SyncLiveChat();
+
         if (!started && !wasLoading)
         {
             EndLoad();
@@ -1126,6 +1132,7 @@ public partial class App : System.Windows.Application
             _settings.Muted,
             _settings.Paused,
             force);
+        SyncLiveChat();
     }
 
     private async Task ClearLiveStreamAsync()
@@ -2632,6 +2639,84 @@ public partial class App : System.Windows.Application
         window.Show();
     }
 
+    private Task ToggleLiveChatAsync()
+    {
+        if (_quitting)
+        {
+            return Task.CompletedTask;
+        }
+
+        _liveChatVisible = !_liveChatVisible;
+        _tray?.UpdateLiveChat(_liveChatVisible);
+        if (!_liveChatVisible)
+        {
+            CloseLiveChatWindow();
+            return Task.CompletedTask;
+        }
+
+        return ShowLiveChatWindowAsync();
+    }
+
+    private async Task ShowLiveChatWindowAsync()
+    {
+        if (_quitting || !_liveChatVisible)
+        {
+            return;
+        }
+
+        if (_liveChatWindow is null)
+        {
+            var window = new LiveChatWindow();
+            window.ClosedByUser += (_, _) =>
+            {
+                if (!ReferenceEquals(_liveChatWindow, window))
+                {
+                    return;
+                }
+
+                _liveChatWindow = null;
+                _liveChatVisible = false;
+                _tray?.UpdateLiveChat(false);
+            };
+            _liveChatWindow = window;
+            window.Show();
+        }
+
+        await RefreshLiveChatAsync();
+    }
+
+    private Task RefreshLiveChatAsync()
+    {
+        if (!_liveChatVisible || _liveChatWindow is null || _quitting)
+        {
+            return Task.CompletedTask;
+        }
+
+        var videoId = LiveChatPolicy.ResolveChatVideoId(
+            _settings.NoLiveStream,
+            _showingUnavailableDesktop,
+            _followedVideoId,
+            _settings.LastUrl);
+        return _liveChatWindow.ShowChatAsync(videoId, IsRecordingPlayback());
+    }
+
+    private void SyncLiveChat()
+    {
+        if (!_liveChatVisible || _liveChatWindow is null || _quitting)
+        {
+            return;
+        }
+
+        _ = RefreshLiveChatAsync();
+    }
+
+    private void CloseLiveChatWindow()
+    {
+        var window = _liveChatWindow;
+        _liveChatWindow = null;
+        window?.CloseFromApp();
+    }
+
     private void ShowTransportWindow()
     {
         if (_quitting || !RecordingTransportMenuAvailable())
@@ -3267,6 +3352,15 @@ public partial class App : System.Windows.Application
             catch (Exception ex)
             {
                 AppLog.Warn($"Player drain on quit: {ex.Message}");
+            }
+
+            try
+            {
+                CloseLiveChatWindow();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Live chat close on quit: {ex.Message}");
             }
 
             try
