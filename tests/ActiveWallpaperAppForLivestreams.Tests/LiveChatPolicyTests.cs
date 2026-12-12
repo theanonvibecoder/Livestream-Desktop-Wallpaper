@@ -109,4 +109,91 @@ public class LiveChatPolicyTests
         tray.UpdateLiveChat(false);
         Assert.Contains(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
     }
+
+    [Fact]
+    public void ChatCreationProperties_UseTheChatFolderAndProfile()
+    {
+        var properties = LiveChatPolicy.CreateChatCreationProperties();
+        Assert.Equal(LiveChatPolicy.UserDataFolder(), properties.UserDataFolder);
+        Assert.Equal(LiveChatPolicy.ProfileName, properties.ProfileName);
+        Assert.False(properties.IsInPrivateModeEnabled);
+        Assert.EndsWith(LiveChatPolicy.UserDataFolderName, properties.UserDataFolder, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ChatLoad_IgnoresARequestThatIsNoLongerCurrent()
+    {
+        Assert.True(LiveChatPolicy.IsCurrentChatRequest(3, 3));
+        Assert.False(LiveChatPolicy.IsCurrentChatRequest(2, 3));
+    }
+
+    [Fact]
+    public void ChatLoad_RemembersTheUrlOnlyAfterASuccessfulAllowedLoad()
+    {
+        Assert.True(LiveChatPolicy.ShouldRememberShownUrl(true, "https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.False(LiveChatPolicy.ShouldRememberShownUrl(false, "https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.False(LiveChatPolicy.ShouldRememberShownUrl(true, "about:blank"));
+        Assert.False(LiveChatPolicy.ShouldRememberShownUrl(true, null));
+        Assert.True(LiveChatPolicy.ShouldSkipChatNavigation(
+            "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1",
+            "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1"));
+        Assert.False(LiveChatPolicy.ShouldSkipChatNavigation(null, "https://www.youtube.com/live_chat?v=" + VideoId));
+    }
+
+    [Fact]
+    public void ChatLoad_BlanksOnlyACompletedOffListNavigation()
+    {
+        Assert.True(LiveChatPolicy.ShouldBlankAfterNavigation(true, "https://www.youtube.com/watch?v=" + VideoId));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(false, "https://www.youtube.com/watch?v=" + VideoId));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(true, null));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(true, ""));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(false, null));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(true, "https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(true, "about:blank"));
+    }
+
+    [Fact]
+    public void ChatLookup_AsksForTheChannelWhenTheVideoIdIsUnknown()
+    {
+        Assert.Equal(
+            "UCabcdefghijklmnopqrstuv",
+            LiveChatPolicy.ChannelIdForChatLookup(
+                false,
+                false,
+                null,
+                "UCabcdefghijklmnopqrstuv",
+                "https://www.youtube.com/@dustupstexas/live",
+                null,
+                muted: true,
+                paused: false));
+        Assert.Null(LiveChatPolicy.ChannelIdForChatLookup(
+            false,
+            false,
+            VideoId,
+            "UCabcdefghijklmnopqrstuv",
+            "https://www.youtube.com/@dustupstexas/live",
+            null,
+            muted: true,
+            paused: false));
+        Assert.Null(LiveChatPolicy.ChannelIdForChatLookup(
+            true,
+            false,
+            null,
+            "UCabcdefghijklmnopqrstuv",
+            null,
+            null,
+            muted: true,
+            paused: false));
+    }
+
+    [Theory]
+    [InlineData("https://www.youtube.com/watch?v=dQw4w9WgXcQ")]
+    [InlineData("https://www.youtube.com/embed/dQw4w9WgXcQ")]
+    [InlineData("https://www.youtube.com/live_chat_frame?v=dQw4w9WgXcQ")]
+    public void FrameNavigation_StaysLimitedToTheChatPaths(string uri)
+    {
+        Assert.False(LiveChatPolicy.IsAllowedNavigation(uri));
+        Assert.True(LiveChatPolicy.IsAllowedNavigation("https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.True(LiveChatPolicy.IsAllowedNavigation("https://www.youtube.com/live_chat_replay?v=" + VideoId));
+    }
 }

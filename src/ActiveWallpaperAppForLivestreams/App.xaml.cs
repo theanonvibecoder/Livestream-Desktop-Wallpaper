@@ -216,7 +216,10 @@ public partial class App : System.Windows.Application
 
             if (_settings.ClearWebViewDataOnNextStart)
             {
-                if (WebViewProfile.TryDeleteUserData(WallpaperHost.WebViewUserDataFolder(), out var cleared))
+                if (WebViewProfile.TryClearBrowserData(
+                        WallpaperHost.WebViewUserDataFolder(),
+                        LiveChatPolicy.UserDataFolder(),
+                        out var cleared))
                 {
                     AppLog.Info(cleared);
                     _settings.ClearWebViewDataOnNextStart = false;
@@ -589,11 +592,19 @@ public partial class App : System.Windows.Application
             if (hold)
             {
                 await _host.TrySuspendAsync();
+                if (_liveChatWindow is not null)
+                {
+                    await _liveChatWindow.SetPlaybackHeldAsync(true);
+                }
             }
             else
             {
                 await _host.ResumeAsync();
                 _desktop?.EnsureAttached(reason);
+                if (_liveChatWindow is not null && _liveChatVisible)
+                {
+                    await _liveChatWindow.SetPlaybackHeldAsync(false);
+                }
             }
 
             _playbackHeld = hold;
@@ -2680,24 +2691,63 @@ public partial class App : System.Windows.Application
             };
             _liveChatWindow = window;
             window.Show();
+            if (_playbackHeld)
+            {
+                await window.SetPlaybackHeldAsync(true);
+            }
         }
 
         await RefreshLiveChatAsync();
     }
 
-    private Task RefreshLiveChatAsync()
+    private int _liveChatRefresh;
+
+    private async Task RefreshLiveChatAsync()
     {
         if (!_liveChatVisible || _liveChatWindow is null || _quitting)
         {
-            return Task.CompletedTask;
+            return;
         }
 
+        var refresh = ++_liveChatRefresh;
+        var window = _liveChatWindow;
         var videoId = LiveChatPolicy.ResolveChatVideoId(
             _settings.NoLiveStream,
             _showingUnavailableDesktop,
             _followedVideoId,
             _settings.LastUrl);
-        return _liveChatWindow.ShowChatAsync(videoId, IsRecordingPlayback());
+        if (videoId is null)
+        {
+            var channelId = LiveChatPolicy.ChannelIdForChatLookup(
+                _settings.NoLiveStream,
+                _showingUnavailableDesktop,
+                _followedVideoId,
+                _followedChannelId,
+                _settings.LastUrl,
+                _channelIdHint,
+                _settings.Muted,
+                _settings.Paused);
+            if (!string.IsNullOrEmpty(channelId))
+            {
+                var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId, _liveLookupCts.Token);
+                if (refresh != _liveChatRefresh || !_liveChatVisible || !ReferenceEquals(_liveChatWindow, window) || _quitting)
+                {
+                    return;
+                }
+
+                if (lookup.Completed && LiveChatPolicy.IsPlayableVideoId(lookup.VideoId))
+                {
+                    videoId = lookup.VideoId;
+                }
+            }
+        }
+
+        if (refresh != _liveChatRefresh || !_liveChatVisible || !ReferenceEquals(_liveChatWindow, window) || _quitting)
+        {
+            return;
+        }
+
+        await window.ShowChatAsync(videoId, IsRecordingPlayback());
     }
 
     private void SyncLiveChat()
@@ -3093,14 +3143,25 @@ public partial class App : System.Windows.Application
             DonationLinks.PrivateNetworkDetail);
     }
 
-    private Task OpenAboutProjectAsync()
+    private async Task OpenAboutProjectAsync()
     {
         var stream = PlayingCatalogStream();
         if (DonationLinks.AboutMenuText(stream, _settings.NoLiveStream) is null
             || !DonationLinks.TryNormalize(stream?.AboutUrl, out var url))
         {
             _tray?.UpdateAboutProject(null, null);
-            return Task.CompletedTask;
+            return;
+        }
+
+        if (await DonationLinks.HasNonGlobalAddressAsync(url))
+        {
+            NotePrivateDonation(url);
+            return;
+        }
+
+        if (_quitting)
+        {
+            return;
         }
 
         try
@@ -3114,8 +3175,6 @@ public partial class App : System.Windows.Application
         {
             AppLog.Warn($"Could not open the project about page: {ex.Message}");
         }
-
-        return Task.CompletedTask;
     }
 
     private string ResolveCurrentStreamName()

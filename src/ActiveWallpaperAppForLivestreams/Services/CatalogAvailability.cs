@@ -331,13 +331,15 @@ internal static class CatalogAvailability
     }
 
     /// <summary>
-    /// Menu marks from checks that are still fresh. Null when nothing has been checked inside that window.
+    /// Menu marks from the last finished check. A mark stays until the next probe finishes and replaces it.
+    /// Null when nothing has been checked yet.
     /// </summary>
     internal static IReadOnlyDictionary<string, bool>? MenuAvailability(
         IEnumerable<CatalogStream> streams,
         Func<string, AvailabilityLog.Check?> find,
         DateTimeOffset now)
     {
+        _ = now;
         Dictionary<string, bool>? map = null;
         foreach (var stream in streams)
         {
@@ -347,7 +349,7 @@ internal static class CatalogAvailability
             }
 
             var check = find(stream.Id);
-            if (check is not { } saved || now - saved.CheckedAt >= DisplayFreshness)
+            if (check is not { } saved)
             {
                 continue;
             }
@@ -361,7 +363,7 @@ internal static class CatalogAvailability
 
     /// <summary>
     /// Live now is rebuilt after every finished probe, including when the live/offline flag did not change.
-    /// The menu omits a check older than <see cref="DisplayFreshness"/>. A later probe that finds the same
+    /// The menu keeps the last finished mark until the next probe finishes. A later probe that finds the same
     /// answer has to put that stream back before the rest of the catalog is checked.
     /// </summary>
     internal static bool ShouldRefreshMenuAfterProbe(bool availableFlagChanged)

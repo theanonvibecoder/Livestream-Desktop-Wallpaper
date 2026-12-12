@@ -27,6 +27,79 @@ internal static partial class LiveChatPolicy
             "ActiveWallpaperAppForLivestreams",
             UserDataFolderName);
 
+    /// <summary>
+    /// Creation properties for the chat control. Apply these before the window is shown
+    /// so an implicit initialization uses the chat folder and the LiveChat profile.
+    /// </summary>
+    internal static Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties CreateChatCreationProperties()
+    {
+        var folder = UserDataFolder();
+        Directory.CreateDirectory(folder);
+        return new Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
+        {
+            UserDataFolder = folder,
+            ProfileName = ProfileName,
+            IsInPrivateModeEnabled = false
+        };
+    }
+
+    internal static bool IsCurrentChatRequest(int request, int current) => request == current;
+
+    internal static bool ShouldSkipChatNavigation(string? shownUrl, string? requestedUrl) =>
+        !string.IsNullOrEmpty(shownUrl)
+        && string.Equals(shownUrl, requestedUrl, StringComparison.Ordinal);
+
+    internal static bool ShouldRememberShownUrl(bool navigationSucceeded, string? source) =>
+        navigationSucceeded
+        && !string.IsNullOrWhiteSpace(source)
+        && !string.Equals(source, "about:blank", StringComparison.OrdinalIgnoreCase)
+        && IsAllowedNavigation(source);
+
+    /// <summary>
+    /// Blank only a completed navigation that left the allow-list.
+    /// A failed load or an empty source leaves the current page alone.
+    /// </summary>
+    internal static bool ShouldBlankAfterNavigation(bool navigationSucceeded, string? source)
+    {
+        if (!navigationSucceeded || string.IsNullOrWhiteSpace(source))
+        {
+            return false;
+        }
+
+        if (string.Equals(source, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return !IsAllowedNavigation(source);
+    }
+
+    /// <summary>
+    /// Channel id to look up when chat has no video id yet. Null when playback is not a channel live.
+    /// </summary>
+    internal static string? ChannelIdForChatLookup(
+        bool noLiveStream,
+        bool unavailable,
+        string? followedVideoId,
+        string? followedChannelId,
+        string? lastUrl,
+        string? channelIdHint,
+        bool muted,
+        bool paused)
+    {
+        if (noLiveStream || unavailable || IsPlayableVideoId(followedVideoId))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(followedChannelId) && YouTubeUrlHelper.IsCatalogChannelId(followedChannelId))
+        {
+            return followedChannelId;
+        }
+
+        return YouTubeUrlHelper.ChannelIdForLiveLookup(lastUrl, channelIdHint, muted, paused);
+    }
+
     internal static bool IsPlayableVideoId(string? id) =>
         !string.IsNullOrWhiteSpace(id)
         && VideoIdPattern().IsMatch(id)

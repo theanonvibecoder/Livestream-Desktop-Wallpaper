@@ -14,13 +14,28 @@ internal static class WebViewProfile
 
     internal const string ClearCueTitle = "Browser data";
 
-    internal const string ClearCueDetail = "It will be cleared the next time the app starts.";
+    internal const string ClearCueDetail = "Playback data and live chat data will be cleared the next time the app starts.";
+
+    /// <summary>
+    /// Delete the wallpaper WebView2 folder and the live chat WebView2Chat folder.
+    /// Both must clear before the next-start flag can be turned off.
+    /// </summary>
+    internal static bool TryClearBrowserData(string? wallpaperFolder, string? chatFolder, out string detail)
+    {
+        var wallpaperCleared = TryDeleteUserData(wallpaperFolder, out var wallpaperDetail);
+        var chatCleared = TryDeleteNamedUserData(chatFolder, LiveChatPolicy.UserDataFolderName, out var chatDetail);
+        detail = wallpaperDetail + " " + chatDetail;
+        return wallpaperCleared && chatCleared;
+    }
 
     /// <summary>
     /// Delete <paramref name="folder"/> when it is the WebView2 directory and not a link.
     /// A missing folder counts as already cleared.
     /// </summary>
-    internal static bool TryDeleteUserData(string? folder, out string detail)
+    internal static bool TryDeleteUserData(string? folder, out string detail) =>
+        TryDeleteNamedUserData(folder, FolderName, out detail);
+
+    private static bool TryDeleteNamedUserData(string? folder, string expectedName, out string detail)
     {
         if (string.IsNullOrWhiteSpace(folder))
         {
@@ -39,9 +54,9 @@ internal static class WebViewProfile
             return false;
         }
 
-        if (!string.Equals(Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), FolderName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), expectedName, StringComparison.OrdinalIgnoreCase))
         {
-            detail = "Refusing to delete a folder that is not WebView2.";
+            detail = "Refusing to delete a folder that is not " + expectedName + ".";
             return false;
         }
 

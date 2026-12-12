@@ -12,10 +12,10 @@ public static class AppVersion
     public const string LicenseLine = "Apache License 2.0. See the LICENSE file next to the app.";
 
     public const string BrowserDataLine =
-        "YouTube playback data stays in the WebView2 folder under Local AppData. Clear browser data on next start in the tray removes that folder the next time the app opens.";
+        "YouTube playback data stays in the WebView2 folder under Local AppData. Live chat data stays in the WebView2Chat folder. Clear browser data on next start in the tray removes both folders the next time the app opens. Show live chat stays off until you turn it on from the leaf tray menu.";
 
     public const string DonationSafetyLine =
-        "A donation link that points at a private network is left closed.";
+        "A donation link or project About page that points at a private network, or whose name cannot be looked up, is left closed.";
 
     public const string AboutTitle = "About " + ProductName;
 }

@@ -221,7 +221,7 @@ public class AvailabilityLogTests
     }
 
     [Fact]
-    public void Menu_ShowsFreshResultsAndDropsStaleOnes()
+    public void Menu_KeepsTheLastMarkUntilTheNextProbeFinishes()
     {
         var streams = new[] { Stream("live"), Stream("old"), Stream("off") };
         var log = new Dictionary<string, AvailabilityLog.Check>(StringComparer.OrdinalIgnoreCase)
@@ -239,7 +239,14 @@ public class AvailabilityLogTests
         Assert.NotNull(menu);
         Assert.True(menu!["live"]);
         Assert.False(menu["off"]);
-        Assert.False(menu.ContainsKey("old"));
+        Assert.True(menu["old"]);
+
+        log["old"] = new("old", "UC-old", false, Now);
+        var afterProbe = CatalogAvailability.MenuAvailability(
+            streams,
+            id => log.TryGetValue(id, out var check) ? check : null,
+            Now);
+        Assert.False(afterProbe!["old"]);
 
         Assert.Null(CatalogAvailability.MenuAvailability(streams, _ => null, Now));
     }

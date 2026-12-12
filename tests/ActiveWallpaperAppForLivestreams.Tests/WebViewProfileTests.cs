@@ -35,6 +35,55 @@ public class WebViewProfileTests
     }
 
     [Fact]
+    public void TryClearBrowserData_RemovesTheChatFolderToo()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "aw-webview-both-" + Guid.NewGuid().ToString("N"));
+        var wallpaper = Path.Combine(root, WebViewProfile.FolderName);
+        var chat = Path.Combine(root, LiveChatPolicy.UserDataFolderName);
+        Directory.CreateDirectory(wallpaper);
+        Directory.CreateDirectory(chat);
+        File.WriteAllText(Path.Combine(wallpaper, "cache.bin"), "cache");
+        File.WriteAllText(Path.Combine(chat, "cookies.bin"), "cookies");
+        try
+        {
+            Assert.True(WebViewProfile.TryClearBrowserData(wallpaper, chat, out var detail));
+            Assert.Contains("Cleared", detail, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(wallpaper));
+            Assert.False(Directory.Exists(chat));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void TryClearBrowserData_RefusesAChatFolderWithTheWrongName()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "aw-webview-chat-other-" + Guid.NewGuid().ToString("N"));
+        var wallpaper = Path.Combine(root, WebViewProfile.FolderName);
+        var chat = Path.Combine(root, "OtherChat");
+        Directory.CreateDirectory(wallpaper);
+        Directory.CreateDirectory(chat);
+        try
+        {
+            Assert.False(WebViewProfile.TryClearBrowserData(wallpaper, chat, out var detail));
+            Assert.Contains("WebView2Chat", detail, StringComparison.Ordinal);
+            Assert.True(Directory.Exists(chat));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void TryDeleteUserData_RefusesAFolderThatIsNotWebView2()
     {
         var folder = Path.Combine(Path.GetTempPath(), "aw-webview-other-" + Guid.NewGuid().ToString("N"));

@@ -238,5 +238,11 @@ public class DonationLandingTests
         Assert.False(await DonationLinks.HasNonGlobalAddressAsync(
             "https://1.1.1.1/donate"));
         Assert.True(await DonationLinks.HasNonGlobalAddressAsync("https://10.2.3.4/donate"));
+        Assert.True(await DonationLinks.HasNonGlobalAddressAsync(
+            "https://donate.example/give",
+            (_, _) => throw new System.Net.Sockets.SocketException()));
+        Assert.True(await DonationLinks.HasNonGlobalAddressAsync(
+            "https://donate.example/give",
+            (_, _) => Task.FromResult(Array.Empty<IPAddress>())));
     }
 }

@@ -512,9 +512,8 @@ internal static class DonationLinks
     }
 
     /// <summary>
-    /// True when this host resolved and at least one address is not global.
+    /// True when this host must stay closed: a private address, a mixed answer, or a lookup that failed.
     /// The browser picks its own address, so a mixed answer is not opened.
-    /// A lookup that fails returns false so the original https URL can still open.
     /// </summary>
     internal static Task<bool> HasNonGlobalAddressAsync(string url, CancellationToken cancellationToken = default) =>
         HasNonGlobalAddressAsync(url, ResolveHostAddressesAsync, cancellationToken);
@@ -532,11 +531,11 @@ internal static class DonationLinks
         try
         {
             var addresses = await resolve(uri.IdnHost, cancellationToken).ConfigureAwait(false);
-            return addresses.Length > 0 && addresses.Any(IsNonPublicAddress);
+            return addresses.Length == 0 || addresses.Any(IsNonPublicAddress);
         }
         catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException)
         {
-            return false;
+            return true;
         }
     }
 

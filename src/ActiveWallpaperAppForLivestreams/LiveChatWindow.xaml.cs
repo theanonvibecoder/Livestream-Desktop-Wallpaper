@@ -12,7 +12,13 @@ public partial class LiveChatWindow : Window
 {
     private bool _ready;
     private bool _closed;
+    private bool _guardsAttached;
+    private bool _held;
     private string? _shownUrl;
+    private string? _pendingUrl;
+    private int _chatRequest;
+    private int _pendingRequest;
+    private ulong? _pendingNavigationId;
     private Task? _initTask;
 
     internal event EventHandler? ClosedByUser;
@@ -21,6 +27,7 @@ public partial class LiveChatWindow : Window
     {
         ShowActivated = false;
         InitializeComponent();
+        ChatView.CreationProperties = LiveChatPolicy.CreateChatCreationProperties();
         PlaceNearTray();
         Closed += OnClosed;
     }
@@ -32,10 +39,17 @@ public partial class LiveChatWindow : Window
             return;
         }
 
+        var request = ++_chatRequest;
         var url = LiveChatPolicy.BuildChatUrl(videoId, replay);
         if (url is null || !LiveChatPolicy.IsAllowedNavigation(url))
         {
+            if (!LiveChatPolicy.IsCurrentChatRequest(request, _chatRequest))
+            {
+                return;
+            }
+
             _shownUrl = null;
+            _pendingUrl = null;
             StatusText.Text = "Live chat needs the current stream's video. It opens here when that video is known.";
             if (_ready && ChatView.CoreWebView2 is not null)
             {
@@ -52,25 +66,84 @@ public partial class LiveChatWindow : Window
         catch (Exception ex)
         {
             AppLog.Error("Live chat WebView2 failed to initialize.", ex);
-            StatusText.Text = "Live chat could not start. The WebView2 Runtime may be missing.";
+            if (LiveChatPolicy.IsCurrentChatRequest(request, _chatRequest))
+            {
+                StatusText.Text = "Live chat could not start. The WebView2 Runtime may be missing.";
+            }
+
             return;
         }
 
-        if (_closed || ChatView.CoreWebView2 is null)
+        if (_closed
+            || ChatView.CoreWebView2 is null
+            || !LiveChatPolicy.IsCurrentChatRequest(request, _chatRequest))
         {
             return;
         }
 
-        if (string.Equals(_shownUrl, url, StringComparison.Ordinal))
+        if (LiveChatPolicy.ShouldSkipChatNavigation(_shownUrl, url))
         {
             return;
         }
 
-        _shownUrl = url;
+        // A stream change loads the new chat URL. The page has no smaller update that stays within the no-script limit.
+        _pendingUrl = url;
+        _pendingRequest = request;
+        _pendingNavigationId = null;
         StatusText.Text = replay
             ? "YouTube chat replay for the current video. Links and new windows stay closed."
             : "YouTube live chat for the current stream. Links and new windows stay closed.";
         ChatView.CoreWebView2.Navigate(url);
+    }
+
+    internal async Task SetPlaybackHeldAsync(bool held)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        _held = held;
+        if (held)
+        {
+            if (IsVisible)
+            {
+                Hide();
+            }
+
+            try
+            {
+                if (_ready && ChatView.CoreWebView2 is not null)
+                {
+                    ChatView.Visibility = Visibility.Collapsed;
+                    if (!ChatView.CoreWebView2.IsSuspended)
+                    {
+                        await ChatView.CoreWebView2.TrySuspendAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Live chat suspend failed: " + ex.Message);
+            }
+
+            return;
+        }
+
+        try
+        {
+            ChatView.Visibility = Visibility.Visible;
+            ChatView.CoreWebView2?.Resume();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Live chat resume failed: " + ex.Message);
+        }
+
+        if (!_closed && !_held && !IsVisible)
+        {
+            Show();
+        }
     }
 
     internal void CloseFromApp()
@@ -92,7 +165,16 @@ public partial class LiveChatWindow : Window
         }
 
         _initTask ??= InitializeAsync();
-        await _initTask;
+        try
+        {
+            await _initTask;
+        }
+        catch
+        {
+            _initTask = null;
+            _ready = false;
+            throw;
+        }
     }
 
     private async Task InitializeAsync()
@@ -134,8 +216,21 @@ public partial class LiveChatWindow : Window
                    ?? throw new InvalidOperationException("Live chat WebView2 core missing after init.");
 
         ApplyLockedSettings(core);
-        AttachGuards(core);
+        if (!_guardsAttached)
+        {
+            AttachGuards(core);
+            _guardsAttached = true;
+        }
+
         _ready = true;
+        if (_held)
+        {
+            ChatView.Visibility = Visibility.Collapsed;
+            if (IsVisible)
+            {
+                Hide();
+            }
+        }
         AppLog.Info(
             "Live chat WebView2 initialized in "
             + LiveChatPolicy.UserDataFolderName
@@ -175,6 +270,7 @@ public partial class LiveChatWindow : Window
     private void AttachGuards(CoreWebView2 core)
     {
         core.NavigationStarting += OnNavigationStarting;
+        core.NavigationStarting += OnChatNavigationStarting;
         core.FrameNavigationStarting += OnFrameNavigationStarting;
         core.NewWindowRequested += OnNewWindowRequested;
         core.PermissionRequested += OnPermissionRequested;
@@ -195,6 +291,17 @@ public partial class LiveChatWindow : Window
         {
             e.Cancel = true;
             AppLog.Warn("Blocked live chat navigation to " + YouTubeUrlHelper.HostForLog(e.Uri) + ".");
+        }
+    }
+
+    private void OnChatNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (_pendingUrl is not null
+            && LiveChatPolicy.IsCurrentChatRequest(_pendingRequest, _chatRequest)
+            && (string.Equals(e.Uri, _pendingUrl, StringComparison.Ordinal)
+                || LiveChatPolicy.IsAllowedNavigation(e.Uri)))
+        {
+            _pendingNavigationId = e.NavigationId;
         }
     }
 
@@ -277,11 +384,27 @@ public partial class LiveChatWindow : Window
             return;
         }
 
+        if (_pendingNavigationId is ulong pendingId && e.NavigationId != pendingId)
+        {
+            return;
+        }
+
+        if (!LiveChatPolicy.IsCurrentChatRequest(_pendingRequest, _chatRequest))
+        {
+            return;
+        }
+
         var current = core.Source;
-        if (!LiveChatPolicy.IsAllowedNavigation(current)
-            && !string.Equals(current, "about:blank", StringComparison.OrdinalIgnoreCase))
+        if (LiveChatPolicy.ShouldRememberShownUrl(e.IsSuccess, current))
+        {
+            _shownUrl = _pendingUrl;
+            return;
+        }
+
+        if (LiveChatPolicy.ShouldBlankAfterNavigation(e.IsSuccess, current))
         {
             AppLog.Warn("Live chat left the allow-list; returning to a blank page.");
+            _shownUrl = null;
             core.Navigate("about:blank");
         }
     }

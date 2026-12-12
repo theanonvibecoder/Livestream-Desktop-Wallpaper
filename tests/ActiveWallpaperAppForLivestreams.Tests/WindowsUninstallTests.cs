@@ -54,8 +54,11 @@ public class WindowsUninstallTests
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("WebView2", AppVersion.BrowserDataLine, StringComparison.Ordinal);
+        Assert.Contains("WebView2Chat", AppVersion.BrowserDataLine, StringComparison.Ordinal);
+        Assert.Contains("Show live chat", AppVersion.BrowserDataLine, StringComparison.Ordinal);
         Assert.Contains("Clear browser data on next start", AppVersion.BrowserDataLine, StringComparison.Ordinal);
         Assert.Contains("private network", AppVersion.DonationSafetyLine, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("cannot be looked up", AppVersion.DonationSafetyLine, StringComparison.Ordinal);
         Assert.DoesNotContain("http", AppVersion.BrowserDataLine, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("http", AppVersion.DonationSafetyLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("LICENSE", AppVersion.LicenseLine, StringComparison.Ordinal);
