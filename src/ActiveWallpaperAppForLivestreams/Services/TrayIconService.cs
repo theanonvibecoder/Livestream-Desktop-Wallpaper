@@ -1102,7 +1102,7 @@ public sealed class TrayIconService : IDisposable
         }
 
         _liveChatItem.Checked = shown;
-        _liveChatItem.Text = LiveChatPolicy.MenuCaption;
+        _liveChatItem.Text = LiveChatPolicy.MenuCaptionFor(shown);
     }
 
     internal IReadOnlyList<string> MainMenuCaptions()

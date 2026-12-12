@@ -99,6 +99,9 @@ public class LiveChatPolicyTests
             LiveChatPolicy.UserDataFolder() + Path.DirectorySeparatorChar,
             StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Show live chat", LiveChatPolicy.MenuCaption);
+        Assert.Equal("Hide live chat", LiveChatPolicy.MenuCaptionFor(true));
+        Assert.Equal("Show live chat", LiveChatPolicy.MenuCaptionFor(false));
+        Assert.Equal("Live chat could not load.", LiveChatPolicy.ChatLoadFailedStatus);
     }
 
     [Fact]
@@ -108,6 +111,12 @@ public class LiveChatPolicyTests
         Assert.Contains(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
         tray.UpdateLiveChat(false);
         Assert.Contains(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
+        tray.UpdateLiveChat(true);
+        Assert.Contains(LiveChatPolicy.HideMenuCaption, tray.MainMenuCaptions());
+        Assert.DoesNotContain(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
+        tray.UpdateLiveChat(false);
+        Assert.Contains(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
+        Assert.DoesNotContain(LiveChatPolicy.HideMenuCaption, tray.MainMenuCaptions());
         Assert.Contains(DonationLinks.UnexpectedHostOverrideCaption, tray.MainMenuCaptions());
     }
 

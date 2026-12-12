@@ -151,15 +151,44 @@ internal static class DonationLinks
 
     internal const string PrivateNetworkTitle = "Donation page stayed closed";
 
+    internal const string AboutPrivateNetworkTitle = "About page stayed closed";
+
     internal const string PrivateNetworkDetail = "That link points at a private network.";
 
     internal const string LookupFailedTitle = "Donation page stayed closed";
+
+    internal const string AboutLookupFailedTitle = "About page stayed closed";
 
     internal const string LookupFailedDetail = "That name could not be looked up.";
 
     internal const string UnexpectedHostTitle = "Donation page stayed closed";
 
+    internal const string AboutUnexpectedHostTitle = "About page stayed closed";
+
     internal const string UnexpectedHostDetail = "That link is not on a catalog host.";
+
+    internal const string ProbeFailedTitle = "Donation page stayed closed";
+
+    internal const string ProbeFailedDetail = "That donation page could not be checked.";
+
+    internal const string TooManyRedirectsTitle = "Donation page stayed closed";
+
+    internal const string TooManyRedirectsDetail = "That link redirected too many times.";
+
+    internal const string InvalidRedirectTitle = "Donation page stayed closed";
+
+    internal const string InvalidRedirectDetail = "That redirect could not be opened.";
+
+    /// <summary>Small limit so a donation redirect loop cannot continue without end.</summary>
+    internal const int MaxDonationRedirects = 8;
+
+    internal static string BlockedOpenTitle(bool aboutPage, PublicAddressCheck check) =>
+        check == PublicAddressCheck.LookupFailed
+            ? (aboutPage ? AboutLookupFailedTitle : LookupFailedTitle)
+            : (aboutPage ? AboutPrivateNetworkTitle : PrivateNetworkTitle);
+
+    internal static string UnexpectedHostTitleFor(bool aboutPage) =>
+        aboutPage ? AboutUnexpectedHostTitle : UnexpectedHostTitle;
 
     internal const string UnexpectedHostOverrideCaption = "Allow unexpected donation hosts";
 
@@ -637,7 +666,36 @@ internal static class DonationLinks
 
     internal readonly record struct AboutRedirectResult(string Url, PublicAddressCheck Check);
 
-    internal readonly record struct DonationOpenResult(string Url, PublicAddressCheck Check, bool HostRefused);
+    internal enum DonationOpenRefusal
+    {
+        None,
+        Private,
+        LookupFailed,
+        UnexpectedHost,
+        ProbeFailed,
+        TooManyRedirects,
+        InvalidRedirect
+    }
+
+    internal readonly record struct DonationOpenResult(
+        string Url,
+        PublicAddressCheck Check,
+        bool HostRefused,
+        DonationOpenRefusal Refusal = DonationOpenRefusal.None);
+
+    internal static (string Title, string Detail) DonationRefusalMessage(DonationOpenResult result) =>
+        result.Refusal switch
+        {
+            DonationOpenRefusal.UnexpectedHost => (UnexpectedHostTitle, UnexpectedHostDetail),
+            DonationOpenRefusal.LookupFailed => (LookupFailedTitle, LookupFailedDetail),
+            DonationOpenRefusal.ProbeFailed => (ProbeFailedTitle, ProbeFailedDetail),
+            DonationOpenRefusal.TooManyRedirects => (TooManyRedirectsTitle, TooManyRedirectsDetail),
+            DonationOpenRefusal.InvalidRedirect => (InvalidRedirectTitle, InvalidRedirectDetail),
+            DonationOpenRefusal.Private => (PrivateNetworkTitle, PrivateNetworkDetail),
+            _ when result.Check == PublicAddressCheck.LookupFailed => (LookupFailedTitle, LookupFailedDetail),
+            _ when result.Check == PublicAddressCheck.Private => (PrivateNetworkTitle, PrivateNetworkDetail),
+            _ => (ProbeFailedTitle, ProbeFailedDetail)
+        };
 
     /// <summary>
     /// Follow donation redirects in the app. Every hop must resolve only to public addresses,
@@ -664,20 +722,35 @@ internal static class DonationLinks
     {
         if (!TryNormalize(donationUrl, out var current))
         {
-            return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
+            return new DonationOpenResult(
+                string.Empty,
+                PublicAddressCheck.Private,
+                false,
+                DonationOpenRefusal.InvalidRedirect);
         }
 
-        for (var hop = 0; hop < 5; hop++)
+        var redirects = 0;
+        while (true)
         {
             if (!hostMayOpen(current))
             {
-                return new DonationOpenResult(string.Empty, PublicAddressCheck.Public, true);
+                return new DonationOpenResult(
+                    string.Empty,
+                    PublicAddressCheck.Public,
+                    true,
+                    DonationOpenRefusal.UnexpectedHost);
             }
 
             var check = await classify(current, cancellationToken).ConfigureAwait(false);
             if (check != PublicAddressCheck.Public)
             {
-                return new DonationOpenResult(string.Empty, check, false);
+                return new DonationOpenResult(
+                    string.Empty,
+                    check,
+                    false,
+                    check == PublicAddressCheck.LookupFailed
+                        ? DonationOpenRefusal.LookupFailed
+                        : DonationOpenRefusal.Private);
             }
 
             AboutRedirectHop response;
@@ -689,10 +762,18 @@ internal static class DonationLinks
             {
                 if (ContainsPrivateAddress(ex))
                 {
-                    return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
+                    return new DonationOpenResult(
+                        string.Empty,
+                        PublicAddressCheck.Private,
+                        false,
+                        DonationOpenRefusal.Private);
                 }
 
-                return new DonationOpenResult(current, PublicAddressCheck.Public, false);
+                return new DonationOpenResult(
+                    string.Empty,
+                    PublicAddressCheck.Public,
+                    false,
+                    DonationOpenRefusal.ProbeFailed);
             }
 
             if (response.Status is not (301 or 302 or 303 or 307 or 308) || string.IsNullOrWhiteSpace(response.Location))
@@ -700,18 +781,43 @@ internal static class DonationLinks
                 return new DonationOpenResult(current, PublicAddressCheck.Public, false);
             }
 
-            if (!Uri.TryCreate(response.Location, UriKind.Absolute, out var next))
+            if (redirects >= MaxDonationRedirects)
             {
-                next = new Uri(new Uri(current), response.Location);
+                return new DonationOpenResult(
+                    string.Empty,
+                    PublicAddressCheck.Public,
+                    false,
+                    DonationOpenRefusal.TooManyRedirects);
+            }
+
+            redirects++;
+
+            Uri next;
+            try
+            {
+                if (!Uri.TryCreate(response.Location, UriKind.Absolute, out next!))
+                {
+                    next = new Uri(new Uri(current), response.Location);
+                }
+            }
+            catch (UriFormatException)
+            {
+                return new DonationOpenResult(
+                    string.Empty,
+                    PublicAddressCheck.Public,
+                    false,
+                    DonationOpenRefusal.InvalidRedirect);
             }
 
             if (!TryNormalize(next.AbsoluteUri, out current))
             {
-                return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
+                return new DonationOpenResult(
+                    string.Empty,
+                    PublicAddressCheck.Public,
+                    false,
+                    DonationOpenRefusal.InvalidRedirect);
             }
         }
-
-        return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
     }
 
     internal readonly record struct AboutRedirectHop(int Status, string? Location);

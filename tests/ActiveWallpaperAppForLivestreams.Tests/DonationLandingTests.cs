@@ -361,6 +361,7 @@ public class DonationLandingTests
 
         Assert.Equal(string.Empty, result.Url);
         Assert.True(result.HostRefused);
+        Assert.Equal(DonationLinks.DonationOpenRefusal.UnexpectedHost, result.Refusal);
         Assert.Equal(new[] { "https://project.example/give" }, hops);
     }
 
@@ -379,6 +380,8 @@ public class DonationLandingTests
 
         Assert.Equal(string.Empty, result.Url);
         Assert.Equal(DonationLinks.PublicAddressCheck.Private, result.Check);
+        Assert.Equal(DonationLinks.DonationOpenRefusal.Private, result.Refusal);
+        Assert.Equal(DonationLinks.PrivateNetworkDetail, DonationLinks.DonationRefusalMessage(result).Detail);
         Assert.False(result.HostRefused);
     }
 
@@ -388,5 +391,108 @@ public class DonationLandingTests
         var hosts = DonationLinks.KnownCatalogHosts(["https://explore.org/about-us"]);
         Assert.Contains("explore.org", hosts);
         Assert.Empty(DonationLinks.ObservedAboutRedirectHosts);
+    }
+
+    [Fact]
+    public async Task DonationRedirects_RefuseWhenTheProbeCannotCheckThePage()
+    {
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (_, _) => throw new System.Net.Http.HttpRequestException("blocked"),
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            _ => true,
+            CancellationToken.None);
+
+        Assert.Equal(string.Empty, result.Url);
+        Assert.Equal(DonationLinks.DonationOpenRefusal.ProbeFailed, result.Refusal);
+        var message = DonationLinks.DonationRefusalMessage(result);
+        Assert.Equal(DonationLinks.ProbeFailedDetail, message.Detail);
+        Assert.NotEqual(DonationLinks.PrivateNetworkDetail, message.Detail);
+    }
+
+    [Fact]
+    public async Task DonationRedirects_FinishWhenTheFifthResponseIsStillARedirect()
+    {
+        var hops = 0;
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (_, _) =>
+            {
+                hops++;
+                return Task.FromResult(
+                    hops <= 5
+                        ? new DonationLinks.AboutRedirectHop(302, "https://project.example/step-" + hops)
+                        : new DonationLinks.AboutRedirectHop(200, null));
+            },
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            _ => true,
+            CancellationToken.None);
+
+        Assert.Equal("https://project.example/step-5", result.Url);
+        Assert.Equal(DonationLinks.PublicAddressCheck.Public, result.Check);
+        Assert.Equal(DonationLinks.DonationOpenRefusal.None, result.Refusal);
+        Assert.Equal(6, hops);
+    }
+
+    [Fact]
+    public async Task DonationRedirects_RefuseALoopWithoutCallingItPrivate()
+    {
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (_, _) => Task.FromResult(new DonationLinks.AboutRedirectHop(302, "https://project.example/give")),
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            _ => true,
+            CancellationToken.None);
+
+        Assert.Equal(string.Empty, result.Url);
+        Assert.Equal(DonationLinks.DonationOpenRefusal.TooManyRedirects, result.Refusal);
+        var message = DonationLinks.DonationRefusalMessage(result);
+        Assert.Equal(DonationLinks.TooManyRedirectsDetail, message.Detail);
+        Assert.DoesNotContain("private network", message.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DonationRedirects_NameAFailedLookup()
+    {
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (_, _) => Task.FromResult(new DonationLinks.AboutRedirectHop(200, null)),
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.LookupFailed),
+            _ => true,
+            CancellationToken.None);
+
+        Assert.Equal(DonationLinks.DonationOpenRefusal.LookupFailed, result.Refusal);
+        Assert.Equal(DonationLinks.LookupFailedDetail, DonationLinks.DonationRefusalMessage(result).Detail);
+    }
+
+    [Fact]
+    public async Task DonationRedirects_NameAnUnexpectedHost()
+    {
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (_, _) => Task.FromResult(new DonationLinks.AboutRedirectHop(302, "https://other.example/donate")),
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            url => url.StartsWith("https://project.example/", StringComparison.Ordinal),
+            CancellationToken.None);
+
+        Assert.True(result.HostRefused);
+        Assert.Equal(DonationLinks.DonationOpenRefusal.UnexpectedHost, result.Refusal);
+        Assert.Equal(DonationLinks.UnexpectedHostDetail, DonationLinks.DonationRefusalMessage(result).Detail);
+    }
+
+    [Fact]
+    public void AboutRefusal_SaysTheAboutPageStayedClosed()
+    {
+        Assert.Equal(
+            "About page stayed closed",
+            DonationLinks.BlockedOpenTitle(aboutPage: true, DonationLinks.PublicAddressCheck.Private));
+        Assert.Equal(
+            "About page stayed closed",
+            DonationLinks.BlockedOpenTitle(aboutPage: true, DonationLinks.PublicAddressCheck.LookupFailed));
+        Assert.Equal("About page stayed closed", DonationLinks.UnexpectedHostTitleFor(aboutPage: true));
+        Assert.Equal("Donation page stayed closed", DonationLinks.UnexpectedHostTitleFor(aboutPage: false));
+        Assert.Equal("That link points at a private network.", DonationLinks.PrivateNetworkDetail);
+        Assert.Equal("That name could not be looked up.", DonationLinks.LookupFailedDetail);
+        Assert.Equal("That link is not on a catalog host.", DonationLinks.UnexpectedHostDetail);
     }
 }

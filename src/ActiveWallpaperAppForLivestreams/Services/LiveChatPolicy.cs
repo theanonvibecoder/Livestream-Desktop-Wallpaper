@@ -16,6 +16,12 @@ internal static partial class LiveChatPolicy
 
     internal const string MenuCaption = "Show live chat";
 
+    internal const string HideMenuCaption = "Hide live chat";
+
+    internal static string MenuCaptionFor(bool shown) => shown ? HideMenuCaption : MenuCaption;
+
+    internal const string ChatLoadFailedStatus = "Live chat could not load.";
+
     internal const string WindowTitle = "Live chat";
 
     /// <summary>

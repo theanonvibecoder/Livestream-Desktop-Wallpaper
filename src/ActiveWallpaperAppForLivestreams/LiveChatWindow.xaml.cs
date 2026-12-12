@@ -400,6 +400,13 @@ public partial class LiveChatWindow : Window
             return;
         }
 
+        if (!e.IsSuccess)
+        {
+            StatusText.Text = LiveChatPolicy.ChatLoadFailedStatus;
+            LiveChatPolicy.DropCompletedNavigationIds(_pendingNavigationIds, e.NavigationId);
+            return;
+        }
+
         var current = core.Source;
         if (LiveChatPolicy.ShouldRememberShownUrl(e.IsSuccess, current))
         {

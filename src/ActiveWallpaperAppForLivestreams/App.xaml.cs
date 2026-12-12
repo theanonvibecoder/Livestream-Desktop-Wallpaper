@@ -2857,12 +2857,12 @@ public partial class App : System.Windows.Application
         return DonationLinks.HostMayOpen(url, hosts, _settings.AllowUnexpectedDonationHosts);
     }
 
-    private void NoteUnexpectedDonationHost(string url)
+    private void NoteUnexpectedDonationHost(string url, bool aboutPage)
     {
         AppLog.Warn($"Link for {YouTubeUrlHelper.HostForLog(url)} is not a catalog host; not opening it.");
         CloseTrayPointer();
         _trayPointer = TrayPointerWindow.TryShow(
-            DonationLinks.UnexpectedHostTitle,
+            DonationLinks.UnexpectedHostTitleFor(aboutPage),
             DonationLinks.UnexpectedHostDetail);
     }
 
@@ -3231,17 +3231,17 @@ public partial class App : System.Windows.Application
         }
 
         var followed = await DonationLinks.ResolveDonationRedirectsAsync(open, DonationHostMayOpen);
-        if (followed.HostRefused)
+        if (followed.HostRefused || followed.Refusal == DonationLinks.DonationOpenRefusal.UnexpectedHost)
         {
-            NoteUnexpectedDonationHost(open);
+            NoteUnexpectedDonationHost(open, aboutPage: false);
             return;
         }
 
-        if (followed.Check != DonationLinks.PublicAddressCheck.Public || string.IsNullOrEmpty(followed.Url))
+        if (followed.Check != DonationLinks.PublicAddressCheck.Public
+            || string.IsNullOrEmpty(followed.Url)
+            || followed.Refusal != DonationLinks.DonationOpenRefusal.None)
         {
-            NoteBlockedOpen(open, followed.Check == DonationLinks.PublicAddressCheck.Public
-                ? DonationLinks.PublicAddressCheck.Private
-                : followed.Check);
+            NoteDonationRefusal(open, followed);
             return;
         }
 
@@ -3256,7 +3256,7 @@ public partial class App : System.Windows.Application
 
         if (!DonationHostMayOpen(open))
         {
-            NoteUnexpectedDonationHost(open);
+            NoteUnexpectedDonationHost(open, aboutPage: false);
             return;
         }
 
@@ -3281,9 +3281,17 @@ public partial class App : System.Windows.Application
     }
 
     private void NotePrivateDonation(string url) =>
-        NoteBlockedOpen(url, DonationLinks.PublicAddressCheck.Private);
+        NoteBlockedOpen(url, DonationLinks.PublicAddressCheck.Private, aboutPage: false);
 
-    private void NoteBlockedOpen(string url, DonationLinks.PublicAddressCheck check)
+    private void NoteDonationRefusal(string url, DonationLinks.DonationOpenResult result)
+    {
+        var message = DonationLinks.DonationRefusalMessage(result);
+        AppLog.Warn($"Link for {YouTubeUrlHelper.HostForLog(url)} stayed closed: {message.Detail}");
+        CloseTrayPointer();
+        _trayPointer = TrayPointerWindow.TryShow(message.Title, message.Detail);
+    }
+
+    private void NoteBlockedOpen(string url, DonationLinks.PublicAddressCheck check, bool aboutPage = false)
     {
         var lookupFailed = check == DonationLinks.PublicAddressCheck.LookupFailed;
         AppLog.Warn(
@@ -3292,7 +3300,7 @@ public partial class App : System.Windows.Application
                 : $"Link for {YouTubeUrlHelper.HostForLog(url)} points at a private network; not opening it.");
         CloseTrayPointer();
         _trayPointer = TrayPointerWindow.TryShow(
-            lookupFailed ? DonationLinks.LookupFailedTitle : DonationLinks.PrivateNetworkTitle,
+            DonationLinks.BlockedOpenTitle(aboutPage, check),
             lookupFailed ? DonationLinks.LookupFailedDetail : DonationLinks.PrivateNetworkDetail);
     }
 
@@ -3309,9 +3317,12 @@ public partial class App : System.Windows.Application
         var about = await DonationLinks.ResolveAboutBrowserUrlAsync(url);
         if (about.Check != DonationLinks.PublicAddressCheck.Public || string.IsNullOrEmpty(about.Url))
         {
-            NoteBlockedOpen(url, about.Check == DonationLinks.PublicAddressCheck.Public
-                ? DonationLinks.PublicAddressCheck.Private
-                : about.Check);
+            NoteBlockedOpen(
+                url,
+                about.Check == DonationLinks.PublicAddressCheck.Public
+                    ? DonationLinks.PublicAddressCheck.Private
+                    : about.Check,
+                aboutPage: true);
             return;
         }
 
@@ -3322,14 +3333,14 @@ public partial class App : System.Windows.Application
 
         if (!DonationHostMayOpen(about.Url))
         {
-            NoteUnexpectedDonationHost(about.Url);
+            NoteUnexpectedDonationHost(about.Url, aboutPage: true);
             return;
         }
 
         var aboutRecheck = await DonationLinks.ClassifyPublicAddressAsync(about.Url);
         if (aboutRecheck != DonationLinks.PublicAddressCheck.Public)
         {
-            NoteBlockedOpen(about.Url, aboutRecheck);
+            NoteBlockedOpen(about.Url, aboutRecheck, aboutPage: true);
             return;
         }
 
