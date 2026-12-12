@@ -325,4 +325,68 @@ public class DonationLandingTests
         Assert.Equal("https://project.example/about-us", result.Url);
         Assert.Equal(DonationLinks.PublicAddressCheck.Public, result.Check);
     }
+
+    [Fact]
+    public async Task DonationRedirects_OpenTheFinalPublicCatalogHop()
+    {
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (url, _) => Task.FromResult(
+                url.EndsWith("/give", StringComparison.Ordinal)
+                    ? new DonationLinks.AboutRedirectHop(302, "https://project.example/donate")
+                    : new DonationLinks.AboutRedirectHop(200, null)),
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            url => url.StartsWith("https://project.example/", StringComparison.Ordinal),
+            CancellationToken.None);
+
+        Assert.Equal("https://project.example/donate", result.Url);
+        Assert.Equal(DonationLinks.PublicAddressCheck.Public, result.Check);
+        Assert.False(result.HostRefused);
+    }
+
+    [Fact]
+    public async Task DonationRedirects_RefuseAHopOutsideTheKnownHosts()
+    {
+        var hops = new List<string>();
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (url, _) =>
+            {
+                hops.Add(url);
+                return Task.FromResult(new DonationLinks.AboutRedirectHop(302, "https://other.example/donate"));
+            },
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            url => url.StartsWith("https://project.example/", StringComparison.Ordinal),
+            CancellationToken.None);
+
+        Assert.Equal(string.Empty, result.Url);
+        Assert.True(result.HostRefused);
+        Assert.Equal(new[] { "https://project.example/give" }, hops);
+    }
+
+    [Fact]
+    public async Task DonationRedirects_RefuseAPrivateHop()
+    {
+        var result = await DonationLinks.ResolveDonationRedirectsAsync(
+            "https://project.example/give",
+            (_, _) => Task.FromResult(new DonationLinks.AboutRedirectHop(302, "https://project.example/next")),
+            (url, _) => Task.FromResult(
+                url.EndsWith("/next", StringComparison.Ordinal)
+                    ? DonationLinks.PublicAddressCheck.Private
+                    : DonationLinks.PublicAddressCheck.Public),
+            _ => true,
+            CancellationToken.None);
+
+        Assert.Equal(string.Empty, result.Url);
+        Assert.Equal(DonationLinks.PublicAddressCheck.Private, result.Check);
+        Assert.False(result.HostRefused);
+    }
+
+    [Fact]
+    public void KnownCatalogHosts_IncludeOnlyObservedAboutRedirectHosts()
+    {
+        var hosts = DonationLinks.KnownCatalogHosts(["https://explore.org/about-us"]);
+        Assert.Contains("explore.org", hosts);
+        Assert.Empty(DonationLinks.ObservedAboutRedirectHosts);
+    }
 }

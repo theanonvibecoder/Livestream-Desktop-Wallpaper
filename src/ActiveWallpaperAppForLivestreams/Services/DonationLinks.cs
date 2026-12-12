@@ -167,6 +167,12 @@ internal static class DonationLinks
         "Opening donation and About pages on hosts that are not in the catalog is advised against, because an unexpected host can be opened. Turn this on anyway?";
 
     /// <summary>
+    /// Hosts observed when a catalog About page redirected to another host of the same project.
+    /// The live check on 12 Dec 2026 found no such redirect, so this list stays empty.
+    /// </summary>
+    internal static readonly string[] ObservedAboutRedirectHosts = [];
+
+    /// <summary>
     /// Hosts named by catalog donation and About links. A page may open on one of these hosts
     /// unless the user has allowed unexpected hosts.
     /// </summary>
@@ -181,6 +187,14 @@ internal static class DonationLinks
             }
 
             hosts.Add(uri.IdnHost);
+        }
+
+        foreach (var host in ObservedAboutRedirectHosts)
+        {
+            if (!string.IsNullOrWhiteSpace(host))
+            {
+                hosts.Add(host.Trim());
+            }
         }
 
         return hosts;
@@ -622,6 +636,83 @@ internal static class DonationLinks
     }
 
     internal readonly record struct AboutRedirectResult(string Url, PublicAddressCheck Check);
+
+    internal readonly record struct DonationOpenResult(string Url, PublicAddressCheck Check, bool HostRefused);
+
+    /// <summary>
+    /// Follow donation redirects in the app. Every hop must resolve only to public addresses,
+    /// and every hop must stay on a known catalog host unless unexpected hosts are allowed.
+    /// The returned URL is the final hop that passed those checks.
+    /// </summary>
+    internal static Task<DonationOpenResult> ResolveDonationRedirectsAsync(
+        string? donationUrl,
+        Func<string, bool> hostMayOpen,
+        CancellationToken cancellationToken = default) =>
+        ResolveDonationRedirectsAsync(
+            donationUrl,
+            FetchAboutHopAsync,
+            ClassifyPublicAddressAsync,
+            hostMayOpen,
+            cancellationToken);
+
+    internal static async Task<DonationOpenResult> ResolveDonationRedirectsAsync(
+        string? donationUrl,
+        Func<string, CancellationToken, Task<AboutRedirectHop>> fetchHop,
+        Func<string, CancellationToken, Task<PublicAddressCheck>> classify,
+        Func<string, bool> hostMayOpen,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryNormalize(donationUrl, out var current))
+        {
+            return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
+        }
+
+        for (var hop = 0; hop < 5; hop++)
+        {
+            if (!hostMayOpen(current))
+            {
+                return new DonationOpenResult(string.Empty, PublicAddressCheck.Public, true);
+            }
+
+            var check = await classify(current, cancellationToken).ConfigureAwait(false);
+            if (check != PublicAddressCheck.Public)
+            {
+                return new DonationOpenResult(string.Empty, check, false);
+            }
+
+            AboutRedirectHop response;
+            try
+            {
+                response = await fetchHop(current, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
+            {
+                if (ContainsPrivateAddress(ex))
+                {
+                    return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
+                }
+
+                return new DonationOpenResult(current, PublicAddressCheck.Public, false);
+            }
+
+            if (response.Status is not (301 or 302 or 303 or 307 or 308) || string.IsNullOrWhiteSpace(response.Location))
+            {
+                return new DonationOpenResult(current, PublicAddressCheck.Public, false);
+            }
+
+            if (!Uri.TryCreate(response.Location, UriKind.Absolute, out var next))
+            {
+                next = new Uri(new Uri(current), response.Location);
+            }
+
+            if (!TryNormalize(next.AbsoluteUri, out current))
+            {
+                return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
+            }
+        }
+
+        return new DonationOpenResult(string.Empty, PublicAddressCheck.Private, false);
+    }
 
     internal readonly record struct AboutRedirectHop(int Status, string? Location);
 

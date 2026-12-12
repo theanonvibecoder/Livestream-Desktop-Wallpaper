@@ -268,7 +268,7 @@ public class LiveChatPolicyTests
     {
         var started = new HashSet<ulong> { 4, 5, 6 };
         LiveChatPolicy.DropCompletedNavigationIds(started, 5);
-        Assert.DoesNotContain(4UL, started);
+        Assert.Contains(4UL, started);
         Assert.DoesNotContain(5UL, started);
         Assert.Contains(6UL, started);
     }

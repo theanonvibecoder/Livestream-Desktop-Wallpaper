@@ -130,15 +130,9 @@ internal static partial class LiveChatPolicy
     internal static bool ReplayForKeptChatVideo(bool kept, bool rememberedReplay, bool currentReplay) =>
         kept ? rememberedReplay : currentReplay;
 
-    /// <summary>Drop a completed navigation id, and earlier ids from the same load.</summary>
-    internal static void DropCompletedNavigationIds(ISet<ulong> startedNavigationIds, ulong completedNavigationId)
-    {
+    /// <summary>Remove only the completed navigation id. Other unfinished ids for this load stay.</summary>
+    internal static void DropCompletedNavigationIds(ISet<ulong> startedNavigationIds, ulong completedNavigationId) =>
         startedNavigationIds.Remove(completedNavigationId);
-        foreach (var id in startedNavigationIds.Where(id => id < completedNavigationId).ToList())
-        {
-            startedNavigationIds.Remove(id);
-        }
-    }
 
     private static bool IsRedirectOfPendingChat(string pendingUrl, string? candidate)
     {

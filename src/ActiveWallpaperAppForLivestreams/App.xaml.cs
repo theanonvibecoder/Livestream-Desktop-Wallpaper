@@ -3230,6 +3230,23 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        var followed = await DonationLinks.ResolveDonationRedirectsAsync(open, DonationHostMayOpen);
+        if (followed.HostRefused)
+        {
+            NoteUnexpectedDonationHost(open);
+            return;
+        }
+
+        if (followed.Check != DonationLinks.PublicAddressCheck.Public || string.IsNullOrEmpty(followed.Url))
+        {
+            NoteBlockedOpen(open, followed.Check == DonationLinks.PublicAddressCheck.Public
+                ? DonationLinks.PublicAddressCheck.Private
+                : followed.Check);
+            return;
+        }
+
+        open = followed.Url;
+
         var donationCheck = await DonationLinks.ClassifyPublicAddressAsync(open);
         if (donationCheck != DonationLinks.PublicAddressCheck.Public)
         {
