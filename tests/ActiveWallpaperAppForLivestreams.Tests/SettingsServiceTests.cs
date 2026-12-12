@@ -72,6 +72,7 @@ public class SettingsServiceTests
             Assert.Contains("dQw4w9WgXcQ", loaded.LastUrl, StringComparison.Ordinal);
             Assert.True(loaded.ShowUnavailableNotice);
             Assert.True(loaded.AutoSwitchToFirstAvailable);
+            Assert.False(loaded.AllowUnexpectedDonationHosts);
         }
         finally
         {
@@ -109,6 +110,12 @@ public class SettingsServiceTests
             Assert.True(blank.NoLiveStream);
             Assert.Contains("\"noLiveStream\": true", File.ReadAllText(path), StringComparison.Ordinal);
             Assert.True(blank.AutoSwitchToFirstAvailable);
+            Assert.False(blank.AllowUnexpectedDonationHosts);
+            blank.AllowUnexpectedDonationHosts = true;
+            service.Save(blank);
+            var hosts = new SettingsService(path).Load();
+            Assert.True(hosts.AllowUnexpectedDonationHosts);
+            Assert.Contains("\"allowUnexpectedDonationHosts\": true", File.ReadAllText(path), StringComparison.Ordinal);
         }
         finally
         {

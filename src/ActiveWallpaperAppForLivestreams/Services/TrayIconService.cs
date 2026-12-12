@@ -22,6 +22,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _screensRoot;
     private readonly ToolStripMenuItem _donateItem;
     private readonly ToolStripMenuItem _aboutProjectItem;
+    private readonly ToolStripMenuItem _unexpectedHostItem;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _noticeItem;
     private readonly ToolStripMenuItem _catalogRoot;
@@ -87,6 +88,7 @@ public sealed class TrayIconService : IDisposable
     internal event EventHandler<WallpaperChoice>? WallpaperScreensChanged;
     public event EventHandler? DonateRequested;
     public event EventHandler? AboutProjectRequested;
+    public event EventHandler? UnexpectedDonationHostsToggled;
     public event EventHandler? ChecksRequested;
     public event EventHandler? TransportRequested;
     public event EventHandler? FirstAvailableRequested;
@@ -128,6 +130,21 @@ public sealed class TrayIconService : IDisposable
             if (!_disposed && _aboutProjectUrl is not null)
             {
                 AboutProjectRequested?.Invoke(this, EventArgs.Empty);
+            }
+        };
+
+        _unexpectedHostItem = new ToolStripMenuItem(DonationLinks.UnexpectedHostOverrideCaption)
+        {
+            CheckOnClick = false,
+            Checked = false,
+            Visible = PackageFeatures.DonationsEnabled,
+            ToolTipText = "Off. Donation and About pages open only on catalog hosts."
+        };
+        _unexpectedHostItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                UnexpectedDonationHostsToggled?.Invoke(this, EventArgs.Empty);
             }
         };
 
@@ -304,6 +321,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(_statusItem);
         _menu.Items.Add(_donateItem);
         _menu.Items.Add(_aboutProjectItem);
+        _menu.Items.Add(_unexpectedHostItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
@@ -1274,6 +1292,20 @@ public sealed class TrayIconService : IDisposable
         _donateItem.ToolTipText = "Opens this project's donation page.";
         ApplyDonateEmphasis();
         _donateItem.Visible = true;
+    }
+
+    public void UpdateUnexpectedDonationHosts(bool allowed)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _unexpectedHostItem.Checked = allowed;
+        _unexpectedHostItem.Text = DonationLinks.UnexpectedHostOverrideCaption;
+        _unexpectedHostItem.ToolTipText = allowed
+            ? "On. This is advised against, because an unexpected host can be opened."
+            : "Off. Donation and About pages open only on catalog hosts.";
     }
 
     public void UpdateAboutProject(string? label, string? url)

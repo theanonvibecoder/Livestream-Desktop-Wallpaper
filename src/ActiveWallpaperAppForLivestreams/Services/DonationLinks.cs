@@ -157,6 +157,60 @@ internal static class DonationLinks
 
     internal const string LookupFailedDetail = "That name could not be looked up.";
 
+    internal const string UnexpectedHostTitle = "Donation page stayed closed";
+
+    internal const string UnexpectedHostDetail = "That link is not on a catalog host.";
+
+    internal const string UnexpectedHostOverrideCaption = "Allow unexpected donation hosts";
+
+    internal const string UnexpectedHostOverrideWarning =
+        "Opening donation and About pages on hosts that are not in the catalog is advised against, because an unexpected host can be opened. Turn this on anyway?";
+
+    /// <summary>
+    /// Hosts named by catalog donation and About links. A page may open on one of these hosts
+    /// unless the user has allowed unexpected hosts.
+    /// </summary>
+    internal static HashSet<string> KnownCatalogHosts(IEnumerable<string?> urls)
+    {
+        var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var url in urls)
+        {
+            if (!TryNormalize(url, out var normalized) || !Uri.TryCreate(normalized, UriKind.Absolute, out var uri))
+            {
+                continue;
+            }
+
+            hosts.Add(uri.IdnHost);
+        }
+
+        return hosts;
+    }
+
+    /// <summary>
+    /// True when this URL may be opened. Unexpected hosts stay closed unless the override is on.
+    /// </summary>
+    internal static bool HostMayOpen(string? url, IReadOnlySet<string> knownHosts, bool allowUnexpectedHosts)
+    {
+        if (!TryNormalize(url, out var normalized) || !Uri.TryCreate(normalized, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (allowUnexpectedHosts)
+        {
+            return true;
+        }
+
+        var host = uri.IdnHost;
+        if (knownHosts.Contains(host))
+        {
+            return true;
+        }
+
+        var bare = host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : "www." + host;
+        return knownHosts.Contains(bare);
+    }
+
     internal enum PublicAddressCheck
     {
         Public,

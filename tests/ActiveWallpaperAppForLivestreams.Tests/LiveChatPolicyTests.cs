@@ -108,6 +108,7 @@ public class LiveChatPolicyTests
         Assert.Contains(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
         tray.UpdateLiveChat(false);
         Assert.Contains(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
+        Assert.Contains(DonationLinks.UnexpectedHostOverrideCaption, tray.MainMenuCaptions());
     }
 
     [Fact]
@@ -239,6 +240,37 @@ public class LiveChatPolicyTests
         Assert.Null(LiveChatPolicy.LastKnownChatVideoId(channel, channel, null));
         Assert.Null(LiveChatPolicy.LastKnownChatVideoId(null, channel, VideoId));
         Assert.Null(LiveChatPolicy.LastKnownChatVideoId(channel, channel, "live_stream"));
+        var playback = LiveChatPolicy.ChatPlaybackKey("dustups-texas", "https://www.youtube.com/@dustupstexas/live", channel);
+        Assert.Equal(
+            VideoId,
+            LiveChatPolicy.LastKnownChatVideoId(channel, channel, VideoId, playback, playback));
+        Assert.Null(LiveChatPolicy.LastKnownChatVideoId(
+            channel,
+            channel,
+            VideoId,
+            playback,
+            LiveChatPolicy.ChatPlaybackKey("wolf", "https://www.youtube.com/@intlwolfcenter/live", channel)));
+        Assert.Equal("aaaaaaaaaaa", LiveChatPolicy.LastKnownChatVideoId(channel, channel, "aaaaaaaaaaa", playback, playback));
+    }
+
+    [Fact]
+    public void ChatLookup_OpensTheRememberedLiveOrReplayPageForAKeptVideo()
+    {
+        Assert.True(LiveChatPolicy.ReplayForKeptChatVideo(kept: true, rememberedReplay: true, currentReplay: false));
+        Assert.False(LiveChatPolicy.ReplayForKeptChatVideo(kept: true, rememberedReplay: false, currentReplay: true));
+        Assert.True(LiveChatPolicy.ReplayForKeptChatVideo(kept: false, rememberedReplay: false, currentReplay: true));
+        Assert.Contains("live_chat_replay", LiveChatPolicy.BuildChatUrl(VideoId, replay: true), StringComparison.Ordinal);
+        Assert.Contains("/live_chat?", LiveChatPolicy.BuildChatUrl(VideoId, replay: false), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChatLoad_DropsCompletedNavigationIds()
+    {
+        var started = new HashSet<ulong> { 4, 5, 6 };
+        LiveChatPolicy.DropCompletedNavigationIds(started, 5);
+        Assert.DoesNotContain(4UL, started);
+        Assert.DoesNotContain(5UL, started);
+        Assert.Contains(6UL, started);
     }
 
     [Fact]

@@ -9,6 +9,26 @@ public class DonationLandingTests
     private const string Donate = "https://www.rspb.org.uk/donate/make-a-donation";
 
     [Fact]
+    public void HostMayOpen_AllowsCatalogHostsAndKeepsUnexpectedHostsClosed()
+    {
+        var hosts = DonationLinks.KnownCatalogHosts(
+        [
+            "https://wolf.org/support/",
+            "https://www.rspb.org.uk/donate/make-a-donation",
+            "https://explore.org/about-us"
+        ]);
+        Assert.True(DonationLinks.HostMayOpen("https://wolf.org/support/", hosts, allowUnexpectedHosts: false));
+        Assert.True(DonationLinks.HostMayOpen("https://www.wolf.org/support/", hosts, allowUnexpectedHosts: false));
+        Assert.True(DonationLinks.HostMayOpen("https://www.rspb.org.uk/", hosts, allowUnexpectedHosts: false));
+        Assert.False(DonationLinks.HostMayOpen("https://example.org/donate", hosts, allowUnexpectedHosts: false));
+        Assert.True(DonationLinks.HostMayOpen("https://example.org/donate", hosts, allowUnexpectedHosts: true));
+        Assert.False(DonationLinks.HostMayOpen("http://wolf.org/support/", hosts, allowUnexpectedHosts: true));
+        Assert.False(new Models.AppSettings().AllowUnexpectedDonationHosts);
+        Assert.Contains("advised against", DonationLinks.UnexpectedHostOverrideWarning, StringComparison.Ordinal);
+        Assert.Contains("unexpected host", DonationLinks.UnexpectedHostOverrideWarning, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LandingCandidates_PreferSameSiteAboutThenHomeThenParent()
     {
         var candidates = DonationLinks.LandingCandidates(

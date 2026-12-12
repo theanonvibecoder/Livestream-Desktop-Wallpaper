@@ -324,6 +324,8 @@ public partial class App : System.Windows.Application
             _tray.WallpaperScreensChanged += (_, choice) => QueueUi(() => SetWallpaperScreensAsync(choice));
             _tray.DonateRequested += (_, _) => QueueUi(OpenDonationAsync);
             _tray.AboutProjectRequested += (_, _) => QueueUi(OpenAboutProjectAsync);
+            _tray.UnexpectedDonationHostsToggled += (_, _) => QueueUi(ToggleUnexpectedDonationHostsAsync);
+            _tray.UpdateUnexpectedDonationHosts(_settings.AllowUnexpectedDonationHosts);
             _tray.PauseToggled += (_, _) => QueueUi(TogglePauseAsync);
             _tray.ChecksRequested += (_, _) => QueueUi(() =>
             {
@@ -2709,6 +2711,9 @@ public partial class App : System.Windows.Application
     private DateTimeOffset? _chatLookupFailedAt;
     private string? _chatLastKnownChannel;
     private string? _chatLastKnownVideoId;
+    private string? _chatLastKnownPlayback;
+    private bool _chatLastKnownReplay;
+    private bool _chatShowingKeptVideo;
 
     private async Task RefreshLiveChatAsync()
     {
@@ -2724,12 +2729,16 @@ public partial class App : System.Windows.Application
             _showingUnavailableDesktop,
             _followedVideoId,
             _settings.LastUrl);
+        _chatShowingKeptVideo = false;
+        var playbackKey = LiveChatPolicy.ChatPlaybackKey(
+            _settings.SelectedStreamId,
+            _settings.LastUrl,
+            _followedChannelId);
         if (videoId is not null
             && LiveChatPolicy.IsPlayableVideoId(_followedVideoId)
             && !string.IsNullOrEmpty(_followedChannelId))
         {
-            _chatLastKnownChannel = _followedChannelId;
-            _chatLastKnownVideoId = _followedVideoId;
+            RememberChatVideo(_followedChannelId, _followedVideoId, playbackKey, IsRecordingPlayback());
         }
 
         if (videoId is null)
@@ -2757,8 +2766,7 @@ public partial class App : System.Windows.Application
                 if (lookup.Completed && LiveChatPolicy.IsPlayableVideoId(lookup.VideoId))
                 {
                     videoId = lookup.VideoId;
-                    _chatLastKnownChannel = channelId;
-                    _chatLastKnownVideoId = lookup.VideoId;
+                    RememberChatVideo(channelId, lookup.VideoId, playbackKey, IsRecordingPlayback());
                     _chatLookupFailedChannel = null;
                     _chatLookupFailedAt = null;
                 }
@@ -2766,17 +2774,18 @@ public partial class App : System.Windows.Application
                 {
                     _chatLookupFailedChannel = channelId;
                     _chatLookupFailedAt = DateTimeOffset.UtcNow;
-                    videoId = LiveChatPolicy.LastKnownChatVideoId(channelId, _chatLastKnownChannel, _chatLastKnownVideoId);
+                    videoId = KeptChatVideo(channelId, playbackKey);
                 }
                 else if (string.Equals(channelId, _chatLastKnownChannel, StringComparison.Ordinal))
                 {
                     _chatLastKnownChannel = null;
                     _chatLastKnownVideoId = null;
+                    _chatLastKnownPlayback = null;
                 }
             }
             else if (waitingAfterFailure)
             {
-                videoId = LiveChatPolicy.LastKnownChatVideoId(channelId, _chatLastKnownChannel, _chatLastKnownVideoId);
+                videoId = KeptChatVideo(channelId, playbackKey);
             }
         }
 
@@ -2785,7 +2794,76 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        await window.ShowChatAsync(videoId, IsRecordingPlayback());
+        await window.ShowChatAsync(
+            videoId,
+            LiveChatPolicy.ReplayForKeptChatVideo(_chatShowingKeptVideo, _chatLastKnownReplay, IsRecordingPlayback()));
+    }
+
+    private void RememberChatVideo(string? channelId, string? videoId, string playbackKey, bool replay)
+    {
+        _chatLastKnownChannel = channelId;
+        _chatLastKnownVideoId = videoId;
+        _chatLastKnownPlayback = playbackKey;
+        _chatLastKnownReplay = replay;
+    }
+
+    private string? KeptChatVideo(string? channelId, string playbackKey)
+    {
+        var kept = LiveChatPolicy.LastKnownChatVideoId(
+            channelId,
+            _chatLastKnownChannel,
+            _chatLastKnownVideoId,
+            playbackKey,
+            _chatLastKnownPlayback);
+        _chatShowingKeptVideo = kept is not null;
+        return kept;
+    }
+
+    private Task ToggleUnexpectedDonationHostsAsync()
+    {
+        if (_quitting || _settingsService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (!_settings.AllowUnexpectedDonationHosts)
+        {
+            var answer = System.Windows.MessageBox.Show(
+                DonationLinks.UnexpectedHostOverrideWarning,
+                AppVersion.ProductName,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes)
+            {
+                _tray?.UpdateUnexpectedDonationHosts(false);
+                return Task.CompletedTask;
+            }
+        }
+
+        _settings.AllowUnexpectedDonationHosts = !_settings.AllowUnexpectedDonationHosts;
+        _settingsService.Save(_settings);
+        _tray?.UpdateUnexpectedDonationHosts(_settings.AllowUnexpectedDonationHosts);
+        return Task.CompletedTask;
+    }
+
+    private bool DonationHostMayOpen(string url)
+    {
+        var hosts = DonationLinks.KnownCatalogHosts(
+            _catalogService?.FamilyFriendlyCategories
+                .SelectMany(category => category.Streams)
+                .SelectMany(stream => new[] { stream.DonationUrl, stream.AboutUrl })
+            ?? []);
+        return DonationLinks.HostMayOpen(url, hosts, _settings.AllowUnexpectedDonationHosts);
+    }
+
+    private void NoteUnexpectedDonationHost(string url)
+    {
+        AppLog.Warn($"Link for {YouTubeUrlHelper.HostForLog(url)} is not a catalog host; not opening it.");
+        CloseTrayPointer();
+        _trayPointer = TrayPointerWindow.TryShow(
+            DonationLinks.UnexpectedHostTitle,
+            DonationLinks.UnexpectedHostDetail);
     }
 
     private void SyncLiveChat()
@@ -3159,6 +3237,19 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (!DonationHostMayOpen(open))
+        {
+            NoteUnexpectedDonationHost(open);
+            return;
+        }
+
+        var donationRecheck = await DonationLinks.ClassifyPublicAddressAsync(open);
+        if (donationRecheck != DonationLinks.PublicAddressCheck.Public)
+        {
+            NoteBlockedOpen(open, donationRecheck);
+            return;
+        }
+
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(open)
@@ -3209,6 +3300,19 @@ public partial class App : System.Windows.Application
 
         if (_quitting)
         {
+            return;
+        }
+
+        if (!DonationHostMayOpen(about.Url))
+        {
+            NoteUnexpectedDonationHost(about.Url);
+            return;
+        }
+
+        var aboutRecheck = await DonationLinks.ClassifyPublicAddressAsync(about.Url);
+        if (aboutRecheck != DonationLinks.PublicAddressCheck.Public)
+        {
+            NoteBlockedOpen(about.Url, aboutRecheck);
             return;
         }
 

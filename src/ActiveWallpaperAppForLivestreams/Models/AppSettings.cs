@@ -58,6 +58,12 @@ public sealed class AppSettings
     public bool AutoSwitchToFirstAvailable { get; set; } = true;
 
     /// <summary>
+    /// When true, a donation or About page may open on a host that is not in the catalog.
+    /// Missing from an older settings file keeps this off. Turning it on is advised against.
+    /// </summary>
+    public bool AllowUnexpectedDonationHosts { get; set; }
+
+    /// <summary>
     /// When true, the next start deletes the WebView2 folder under Local AppData, then clears this flag.
     /// That folder holds YouTube playback data on this PC. It is not deleted until the browser has exited.
     /// </summary>
@@ -78,7 +84,7 @@ public sealed class AppSettings
     public List<string> PinnedStreamIds { get; set; } = new();
 
     /// <summary>
-    /// Program version that last wrote this file, such as <c>v0.4.0.2</c>.
+    /// Program version that last wrote this file, such as <c>v0.4.0.3</c>.
     /// Missing from an older file means those choices were saved before a version was stored.
     /// </summary>
     public string? AppVersion { get; set; }

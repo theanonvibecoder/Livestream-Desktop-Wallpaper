@@ -404,6 +404,7 @@ public partial class LiveChatWindow : Window
         if (LiveChatPolicy.ShouldRememberShownUrl(e.IsSuccess, current))
         {
             _shownUrl = _pendingUrl;
+            LiveChatPolicy.DropCompletedNavigationIds(_pendingNavigationIds, e.NavigationId);
             return;
         }
 
@@ -411,8 +412,12 @@ public partial class LiveChatWindow : Window
         {
             AppLog.Warn("Live chat left the allow-list; returning to a blank page.");
             _shownUrl = null;
+            LiveChatPolicy.DropCompletedNavigationIds(_pendingNavigationIds, e.NavigationId);
             core.Navigate("about:blank");
+            return;
         }
+
+        LiveChatPolicy.DropCompletedNavigationIds(_pendingNavigationIds, e.NavigationId);
     }
 
     private void PlaceNearTray()

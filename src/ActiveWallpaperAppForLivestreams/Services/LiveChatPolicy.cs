@@ -97,12 +97,14 @@ internal static partial class LiveChatPolicy
     }
 
     /// <summary>
-    /// Last live video for this channel, used while a failed lookup waits to retry.
+    /// Last live video for this channel and playback, used while a failed lookup waits to retry.
     /// </summary>
     internal static string? LastKnownChatVideoId(
         string? channelId,
         string? lastKnownChannelId,
-        string? lastKnownVideoId)
+        string? lastKnownVideoId,
+        string? playbackKey = null,
+        string? lastKnownPlaybackKey = null)
     {
         if (string.IsNullOrEmpty(channelId)
             || !string.Equals(channelId, lastKnownChannelId, StringComparison.Ordinal)
@@ -111,7 +113,31 @@ internal static partial class LiveChatPolicy
             return null;
         }
 
+        if (playbackKey is not null
+            && !string.Equals(playbackKey, lastKnownPlaybackKey, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         return lastKnownVideoId;
+    }
+
+    /// <summary>Playback identity used with a kept chat video.</summary>
+    internal static string ChatPlaybackKey(string? selectedStreamId, string? lastUrl, string? followedChannelId) =>
+        (selectedStreamId ?? string.Empty) + "\n" + (lastUrl ?? string.Empty) + "\n" + (followedChannelId ?? string.Empty);
+
+    /// <summary>The live or replay page remembered with a kept video.</summary>
+    internal static bool ReplayForKeptChatVideo(bool kept, bool rememberedReplay, bool currentReplay) =>
+        kept ? rememberedReplay : currentReplay;
+
+    /// <summary>Drop a completed navigation id, and earlier ids from the same load.</summary>
+    internal static void DropCompletedNavigationIds(ISet<ulong> startedNavigationIds, ulong completedNavigationId)
+    {
+        startedNavigationIds.Remove(completedNavigationId);
+        foreach (var id in startedNavigationIds.Where(id => id < completedNavigationId).ToList())
+        {
+            startedNavigationIds.Remove(id);
+        }
     }
 
     private static bool IsRedirectOfPendingChat(string pendingUrl, string? candidate)
