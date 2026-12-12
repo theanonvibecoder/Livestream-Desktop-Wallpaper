@@ -163,7 +163,7 @@ function Remove-LogonShortcut {
 function Start-AppIfNeeded {
     $running = @(Get-AppProcesses)
     if ($running.Count -gt 0) {
-        Write-Host "Already running (PID(s): $($running.Id -join ', ')). Idempotent — nothing to start."
+        Write-Host "Already running (PID(s): $($running.Id -join ', ')). Idempotent - nothing to start."
         return
     }
 
@@ -191,7 +191,7 @@ function Stop-AppGracefully {
     }
 
     Write-Step "Stop wallpaper process (graceful)"
-    # Named quit event — App tears down WorkerW/WebView/tray cleanly (CloseMainWindow is unreliable for tray hosts).
+    # Named quit event - App tears down WorkerW/WebView/tray cleanly (CloseMainWindow is unreliable for tray hosts).
     try {
         $quit = [System.Threading.EventWaitHandle]::new(
             $false,
