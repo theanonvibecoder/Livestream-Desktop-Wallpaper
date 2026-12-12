@@ -45,6 +45,14 @@ internal static partial class LiveChatPolicy
 
     internal static bool IsCurrentChatRequest(int request, int current) => request == current;
 
+    internal static readonly TimeSpan ChatLookupRetryDelay = TimeSpan.FromSeconds(30);
+
+    internal static bool AcceptsChatCompletion(ulong? pendingNavigationId, ulong completedNavigationId) =>
+        pendingNavigationId is ulong pending && pending == completedNavigationId;
+
+    internal static bool ShouldRetryChatLookup(DateTimeOffset? failedAt, DateTimeOffset now) =>
+        failedAt is null || now - failedAt.Value >= ChatLookupRetryDelay;
+
     internal static bool ShouldSkipChatNavigation(string? shownUrl, string? requestedUrl) =>
         !string.IsNullOrEmpty(shownUrl)
         && string.Equals(shownUrl, requestedUrl, StringComparison.Ordinal);

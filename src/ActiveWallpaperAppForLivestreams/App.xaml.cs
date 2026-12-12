@@ -591,6 +591,7 @@ public partial class App : System.Windows.Application
 
             if (hold)
             {
+                _playbackHeld = true;
                 await _host.TrySuspendAsync();
                 if (_liveChatWindow is not null)
                 {
@@ -607,7 +608,10 @@ public partial class App : System.Windows.Application
                 }
             }
 
-            _playbackHeld = hold;
+            if (!hold)
+            {
+                _playbackHeld = false;
+            }
         }
         catch (Exception ex)
         {
@@ -2691,7 +2695,7 @@ public partial class App : System.Windows.Application
             };
             _liveChatWindow = window;
             window.Show();
-            if (_playbackHeld)
+            if (_playbackHeld || _sessionLocked || _demandHold || _quietHold)
             {
                 await window.SetPlaybackHeldAsync(true);
             }
@@ -2701,6 +2705,8 @@ public partial class App : System.Windows.Application
     }
 
     private int _liveChatRefresh;
+    private string? _chatLookupFailedChannel;
+    private DateTimeOffset? _chatLookupFailedAt;
 
     private async Task RefreshLiveChatAsync()
     {
@@ -2727,7 +2733,9 @@ public partial class App : System.Windows.Application
                 _channelIdHint,
                 _settings.Muted,
                 _settings.Paused);
-            if (!string.IsNullOrEmpty(channelId))
+            if (!string.IsNullOrEmpty(channelId)
+                && !(string.Equals(channelId, _chatLookupFailedChannel, StringComparison.Ordinal)
+                    && !LiveChatPolicy.ShouldRetryChatLookup(_chatLookupFailedAt, DateTimeOffset.UtcNow)))
             {
                 var lookup = await YouTubeUrlHelper.LookupActiveLiveBroadcastAsync(channelId, _liveLookupCts.Token);
                 if (refresh != _liveChatRefresh || !_liveChatVisible || !ReferenceEquals(_liveChatWindow, window) || _quitting)
@@ -2738,6 +2746,13 @@ public partial class App : System.Windows.Application
                 if (lookup.Completed && LiveChatPolicy.IsPlayableVideoId(lookup.VideoId))
                 {
                     videoId = lookup.VideoId;
+                    _chatLookupFailedChannel = null;
+                    _chatLookupFailedAt = null;
+                }
+                else if (!lookup.Completed)
+                {
+                    _chatLookupFailedChannel = channelId;
+                    _chatLookupFailedAt = DateTimeOffset.UtcNow;
                 }
             }
         }
@@ -3114,9 +3129,10 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (await DonationLinks.HasNonGlobalAddressAsync(open))
+        var donationCheck = await DonationLinks.ClassifyPublicAddressAsync(open);
+        if (donationCheck != DonationLinks.PublicAddressCheck.Public)
         {
-            NotePrivateDonation(open);
+            NoteBlockedOpen(open, donationCheck);
             return;
         }
 
@@ -3133,14 +3149,20 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void NotePrivateDonation(string url)
+    private void NotePrivateDonation(string url) =>
+        NoteBlockedOpen(url, DonationLinks.PublicAddressCheck.Private);
+
+    private void NoteBlockedOpen(string url, DonationLinks.PublicAddressCheck check)
     {
+        var lookupFailed = check == DonationLinks.PublicAddressCheck.LookupFailed;
         AppLog.Warn(
-            $"Donation link for {YouTubeUrlHelper.HostForLog(url)} points at a private network; not opening it.");
+            lookupFailed
+                ? $"Link for {YouTubeUrlHelper.HostForLog(url)} could not be looked up; not opening it."
+                : $"Link for {YouTubeUrlHelper.HostForLog(url)} points at a private network; not opening it.");
         CloseTrayPointer();
         _trayPointer = TrayPointerWindow.TryShow(
-            DonationLinks.PrivateNetworkTitle,
-            DonationLinks.PrivateNetworkDetail);
+            lookupFailed ? DonationLinks.LookupFailedTitle : DonationLinks.PrivateNetworkTitle,
+            lookupFailed ? DonationLinks.LookupFailedDetail : DonationLinks.PrivateNetworkDetail);
     }
 
     private async Task OpenAboutProjectAsync()
@@ -3153,9 +3175,12 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (await DonationLinks.HasNonGlobalAddressAsync(url))
+        var about = await DonationLinks.ResolveAboutBrowserUrlAsync(url);
+        if (about.Check != DonationLinks.PublicAddressCheck.Public || string.IsNullOrEmpty(about.Url))
         {
-            NotePrivateDonation(url);
+            NoteBlockedOpen(url, about.Check == DonationLinks.PublicAddressCheck.Public
+                ? DonationLinks.PublicAddressCheck.Private
+                : about.Check);
             return;
         }
 
@@ -3166,7 +3191,7 @@ public partial class App : System.Windows.Application
 
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(about.Url)
             {
                 UseShellExecute = true
             });

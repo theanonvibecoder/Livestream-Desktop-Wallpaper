@@ -196,4 +196,21 @@ public class LiveChatPolicyTests
         Assert.True(LiveChatPolicy.IsAllowedNavigation("https://www.youtube.com/live_chat?v=" + VideoId));
         Assert.True(LiveChatPolicy.IsAllowedNavigation("https://www.youtube.com/live_chat_replay?v=" + VideoId));
     }
+
+    [Fact]
+    public void ChatCompletion_RequiresTheCurrentNavigationId()
+    {
+        Assert.True(LiveChatPolicy.AcceptsChatCompletion(7, 7));
+        Assert.False(LiveChatPolicy.AcceptsChatCompletion(7, 8));
+        Assert.False(LiveChatPolicy.AcceptsChatCompletion(null, 7));
+    }
+
+    [Fact]
+    public void ChatLookup_WaitsBeforeRetryingAFailedChannelLookup()
+    {
+        var failedAt = new DateTimeOffset(2026, 12, 12, 22, 0, 0, TimeSpan.Zero);
+        Assert.True(LiveChatPolicy.ShouldRetryChatLookup(null, failedAt));
+        Assert.False(LiveChatPolicy.ShouldRetryChatLookup(failedAt, failedAt.AddSeconds(10)));
+        Assert.True(LiveChatPolicy.ShouldRetryChatLookup(failedAt, failedAt + LiveChatPolicy.ChatLookupRetryDelay));
+    }
 }

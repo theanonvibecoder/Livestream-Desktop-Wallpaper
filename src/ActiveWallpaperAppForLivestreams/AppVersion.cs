@@ -5,7 +5,7 @@ public static class AppVersion
 {
     public const string ProductName = "Livestream Desktop Wallpaper";
 
-    public const string Display = "v0.4.0.0";
+    public const string Display = "v0.4.0.1";
 
     public const string PriceLine = "This app is free.";
 
@@ -15,7 +15,7 @@ public static class AppVersion
         "YouTube playback data stays in the WebView2 folder under Local AppData. Live chat data stays in the WebView2Chat folder. Clear browser data on next start in the tray removes both folders the next time the app opens. Show live chat stays off until you turn it on from the leaf tray menu.";
 
     public const string DonationSafetyLine =
-        "A donation link or project About page that points at a private network, or whose name cannot be looked up, is left closed.";
+        "A donation link or project About page that points at a private network is left closed. A name that could not be looked up is left closed with its own message.";
 
     public const string AboutTitle = "About " + ProductName;
 }

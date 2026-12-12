@@ -153,6 +153,17 @@ internal static class DonationLinks
 
     internal const string PrivateNetworkDetail = "That link points at a private network.";
 
+    internal const string LookupFailedTitle = "Donation page stayed closed";
+
+    internal const string LookupFailedDetail = "That name could not be looked up.";
+
+    internal enum PublicAddressCheck
+    {
+        Public,
+        Private,
+        LookupFailed
+    }
+
     /// <summary>Menu caption for the stream that is playing. Null hides the item.</summary>
     internal static string? MenuText(Models.CatalogStream? stream, bool noLiveStream) =>
         DonateMenuText(PackageFeatures.DonationsEnabled, stream, noLiveStream);
@@ -521,22 +532,111 @@ internal static class DonationLinks
     internal static async Task<bool> HasNonGlobalAddressAsync(
         string url,
         Func<string, CancellationToken, Task<IPAddress[]>> resolve,
+        CancellationToken cancellationToken = default) =>
+        await ClassifyPublicAddressAsync(url, resolve, cancellationToken).ConfigureAwait(false)
+        != PublicAddressCheck.Public;
+
+    internal static Task<PublicAddressCheck> ClassifyPublicAddressAsync(
+        string url,
+        CancellationToken cancellationToken = default) =>
+        ClassifyPublicAddressAsync(url, ResolveHostAddressesAsync, cancellationToken);
+
+    internal static async Task<PublicAddressCheck> ClassifyPublicAddressAsync(
+        string url,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
         CancellationToken cancellationToken = default)
     {
         if (!TryNormalize(url, out var normalized) || !Uri.TryCreate(normalized, UriKind.Absolute, out var uri))
         {
-            return true;
+            return PublicAddressCheck.Private;
         }
 
         try
         {
             var addresses = await resolve(uri.IdnHost, cancellationToken).ConfigureAwait(false);
-            return addresses.Length == 0 || addresses.Any(IsNonPublicAddress);
+            if (addresses.Length == 0)
+            {
+                return PublicAddressCheck.LookupFailed;
+            }
+
+            return addresses.Any(IsNonPublicAddress) ? PublicAddressCheck.Private : PublicAddressCheck.Public;
         }
         catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException)
         {
-            return true;
+            return PublicAddressCheck.LookupFailed;
         }
+    }
+
+    internal readonly record struct AboutRedirectResult(string Url, PublicAddressCheck Check);
+
+    internal readonly record struct AboutRedirectHop(int Status, string? Location);
+
+    /// <summary>
+    /// Follow About redirects the same way a donation probe does, and recheck each hop.
+    /// An empty URL means a hop was refused.
+    /// </summary>
+    internal static Task<AboutRedirectResult> ResolveAboutBrowserUrlAsync(
+        string? aboutUrl,
+        CancellationToken cancellationToken = default) =>
+        ResolveAboutBrowserUrlAsync(aboutUrl, FetchAboutHopAsync, ClassifyPublicAddressAsync, cancellationToken);
+
+    internal static async Task<AboutRedirectResult> ResolveAboutBrowserUrlAsync(
+        string? aboutUrl,
+        Func<string, CancellationToken, Task<AboutRedirectHop>> fetchHop,
+        Func<string, CancellationToken, Task<PublicAddressCheck>> classify,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryNormalize(aboutUrl, out var current))
+        {
+            return new AboutRedirectResult(string.Empty, PublicAddressCheck.Private);
+        }
+
+        for (var hop = 0; hop < 5; hop++)
+        {
+            var check = await classify(current, cancellationToken).ConfigureAwait(false);
+            if (check != PublicAddressCheck.Public)
+            {
+                return new AboutRedirectResult(string.Empty, check);
+            }
+
+            AboutRedirectHop response;
+            try
+            {
+                response = await fetchHop(current, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
+            {
+                return new AboutRedirectResult(
+                    ContainsPrivateAddress(ex) ? string.Empty : current,
+                    ContainsPrivateAddress(ex) ? PublicAddressCheck.Private : PublicAddressCheck.Public);
+            }
+
+            if (response.Status is not (301 or 302 or 303 or 307 or 308) || string.IsNullOrWhiteSpace(response.Location))
+            {
+                return new AboutRedirectResult(current, PublicAddressCheck.Public);
+            }
+
+            if (!Uri.TryCreate(response.Location, UriKind.Absolute, out var next))
+            {
+                next = new Uri(new Uri(current), response.Location);
+            }
+
+            if (!TryNormalize(next.AbsoluteUri, out current))
+            {
+                return new AboutRedirectResult(string.Empty, PublicAddressCheck.Private);
+            }
+        }
+
+        return new AboutRedirectResult(string.Empty, PublicAddressCheck.Private);
+    }
+
+    private static async Task<AboutRedirectHop> FetchAboutHopAsync(string url, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await ProbeHttp
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        return new AboutRedirectHop((int)response.StatusCode, response.Headers.Location?.ToString());
     }
 
     private static async ValueTask<Stream> ConnectPublicAsync(

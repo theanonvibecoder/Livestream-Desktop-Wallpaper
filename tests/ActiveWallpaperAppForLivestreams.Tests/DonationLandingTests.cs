@@ -244,5 +244,65 @@ public class DonationLandingTests
         Assert.True(await DonationLinks.HasNonGlobalAddressAsync(
             "https://donate.example/give",
             (_, _) => Task.FromResult(Array.Empty<IPAddress>())));
+        Assert.Equal(
+            DonationLinks.PublicAddressCheck.LookupFailed,
+            await DonationLinks.ClassifyPublicAddressAsync(
+                "https://donate.example/give",
+                (_, _) => throw new System.Net.Sockets.SocketException()));
+        Assert.Equal(
+            DonationLinks.PublicAddressCheck.Private,
+            await DonationLinks.ClassifyPublicAddressAsync(
+                "https://donate.example/give",
+                (_, _) => Task.FromResult(new[] { IPAddress.Parse("10.0.0.8") })));
+        Assert.Equal(
+            DonationLinks.PublicAddressCheck.Public,
+            await DonationLinks.ClassifyPublicAddressAsync(
+                "https://donate.example/give",
+                (_, _) => Task.FromResult(new[] { IPAddress.Parse("1.1.1.1") })));
+        Assert.Equal("That name could not be looked up.", DonationLinks.LookupFailedDetail);
+        Assert.NotEqual(DonationLinks.PrivateNetworkDetail, DonationLinks.LookupFailedDetail);
+    }
+
+    [Fact]
+    public async Task AboutRedirects_RecheckEachHopAndRefuseAPrivateHop()
+    {
+        var hops = new List<string>();
+        var result = await DonationLinks.ResolveAboutBrowserUrlAsync(
+            "https://project.example/about",
+            (url, _) =>
+            {
+                hops.Add(url);
+                if (url == "https://project.example/about")
+                {
+                    return Task.FromResult(new DonationLinks.AboutRedirectHop(302, "https://project.example/about-us"));
+                }
+
+                return Task.FromResult(new DonationLinks.AboutRedirectHop(200, null));
+            },
+            (url, _) => Task.FromResult(
+                url.Contains("about-us", StringComparison.Ordinal)
+                    ? DonationLinks.PublicAddressCheck.Private
+                    : DonationLinks.PublicAddressCheck.Public),
+            CancellationToken.None);
+
+        Assert.Equal(string.Empty, result.Url);
+        Assert.Equal(DonationLinks.PublicAddressCheck.Private, result.Check);
+        Assert.Equal(new[] { "https://project.example/about" }, hops);
+    }
+
+    [Fact]
+    public async Task AboutRedirects_OpenTheFinalPublicHop()
+    {
+        var result = await DonationLinks.ResolveAboutBrowserUrlAsync(
+            "https://project.example/about",
+            (url, _) => Task.FromResult(
+                url.EndsWith("/about", StringComparison.Ordinal)
+                    ? new DonationLinks.AboutRedirectHop(302, "/about-us")
+                    : new DonationLinks.AboutRedirectHop(200, null)),
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            CancellationToken.None);
+
+        Assert.Equal("https://project.example/about-us", result.Url);
+        Assert.Equal(DonationLinks.PublicAddressCheck.Public, result.Check);
     }
 }

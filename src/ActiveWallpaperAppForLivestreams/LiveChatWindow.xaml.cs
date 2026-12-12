@@ -225,11 +225,7 @@ public partial class LiveChatWindow : Window
         _ready = true;
         if (_held)
         {
-            ChatView.Visibility = Visibility.Collapsed;
-            if (IsVisible)
-            {
-                Hide();
-            }
+            await SetPlaybackHeldAsync(true);
         }
         AppLog.Info(
             "Live chat WebView2 initialized in "
@@ -384,7 +380,7 @@ public partial class LiveChatWindow : Window
             return;
         }
 
-        if (_pendingNavigationId is ulong pendingId && e.NavigationId != pendingId)
+        if (!LiveChatPolicy.AcceptsChatCompletion(_pendingNavigationId, e.NavigationId))
         {
             return;
         }
