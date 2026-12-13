@@ -201,9 +201,48 @@ internal static partial class LiveChatPolicy
     internal static bool ShouldRetryChatLookup(DateTimeOffset? failedAt, DateTimeOffset now) =>
         failedAt is null || now - failedAt.Value >= ChatLookupRetryDelay;
 
-    internal static bool ShouldSkipChatNavigation(string? shownUrl, string? requestedUrl) =>
-        !string.IsNullOrEmpty(shownUrl)
-        && string.Equals(shownUrl, requestedUrl, StringComparison.Ordinal);
+    internal static bool ShouldSkipChatNavigation(string? shownUrl, string? requestedUrl)
+    {
+        if (string.IsNullOrEmpty(shownUrl) || string.IsNullOrEmpty(requestedUrl))
+        {
+            return false;
+        }
+
+        if (string.Equals(shownUrl, requestedUrl, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return SameChatVideo(shownUrl, requestedUrl);
+    }
+
+    /// <summary>
+    /// The same chat video is already showing, even if a redirect changed the query.
+    /// A different video still loads its own chat document.
+    /// </summary>
+    internal static bool SameChatVideo(string? shownUrl, string? requestedUrl)
+    {
+        if (!IsAllowedNavigation(shownUrl)
+            || !IsAllowedNavigation(requestedUrl)
+            || string.Equals(shownUrl, "about:blank", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(requestedUrl, "about:blank", StringComparison.OrdinalIgnoreCase)
+            || !Uri.TryCreate(shownUrl, UriKind.Absolute, out var shown)
+            || !Uri.TryCreate(requestedUrl, UriKind.Absolute, out var requested))
+        {
+            return false;
+        }
+
+        if (!string.Equals(ChatPath(shown.AbsolutePath), ChatPath(requested.AbsolutePath), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var shownVideo = QueryVideoId(shown.Query);
+        var requestedVideo = QueryVideoId(requested.Query);
+        return shownVideo is not null
+            && requestedVideo is not null
+            && string.Equals(shownVideo, requestedVideo, StringComparison.Ordinal);
+    }
 
     internal static bool ShouldRememberShownUrl(bool navigationSucceeded, string? source) =>
         navigationSucceeded
@@ -316,6 +355,12 @@ internal static partial class LiveChatPolicy
 
         return YouTubeUrlHelper.TryExtractVideoId(uri, out var id) && IsPlayableVideoId(id) ? id : null;
     }
+
+    /// <summary>
+    /// Child frames stay on the same chat paths as the chat document.
+    /// Other YouTube or Google paths stay closed.
+    /// </summary>
+    internal static bool IsAllowedFrameNavigation(string? uriString) => IsAllowedNavigation(uriString);
 
     /// <summary>
     /// HTTPS only, on youtube.com or www.youtube.com, and only the live chat paths.

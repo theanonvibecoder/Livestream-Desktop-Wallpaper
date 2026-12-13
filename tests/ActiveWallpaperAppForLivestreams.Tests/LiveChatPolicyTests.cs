@@ -273,6 +273,33 @@ public class LiveChatPolicyTests
     }
 
     [Fact]
+    public void ChatFrames_StayOnTheTwoChatPaths()
+    {
+        Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("about:blank"));
+        Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/live_chat_replay?v=" + VideoId));
+        Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/embed/" + VideoId));
+        Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/watch?v=" + VideoId));
+        Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://accounts.google.com/"));
+        Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/iframe_api"));
+        Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube-nocookie.com/live_chat?v=" + VideoId));
+    }
+
+    [Fact]
+    public void ChatLoad_SkipsAReloadWhenTheSameVideoIsAlreadyShowing()
+    {
+        Assert.True(LiveChatPolicy.ShouldSkipChatNavigation(
+            "https://www.youtube.com/live_chat?v=" + VideoId,
+            "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1"));
+        Assert.False(LiveChatPolicy.ShouldSkipChatNavigation(
+            "https://www.youtube.com/live_chat?v=" + VideoId,
+            "https://www.youtube.com/live_chat?v=aaaaaaaaaaa&is_popout=1"));
+        Assert.False(LiveChatPolicy.ShouldSkipChatNavigation(
+            "https://www.youtube.com/live_chat?v=" + VideoId,
+            "https://www.youtube.com/live_chat_replay?v=" + VideoId + "&is_popout=1"));
+    }
+
+    [Fact]
     public void ChatLoad_DropsCompletedNavigationIds()
     {
         var started = new HashSet<ulong> { 4, 5, 6 };

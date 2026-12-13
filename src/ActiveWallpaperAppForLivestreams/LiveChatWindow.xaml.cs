@@ -349,7 +349,7 @@ public partial class LiveChatWindow : Window
 
     private static void OnFrameNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!LiveChatPolicy.IsAllowedNavigation(e.Uri))
+        if (!LiveChatPolicy.IsAllowedFrameNavigation(e.Uri))
         {
             e.Cancel = true;
             AppLog.Warn("Blocked live chat frame navigation to " + YouTubeUrlHelper.HostForLog(e.Uri) + ".");
