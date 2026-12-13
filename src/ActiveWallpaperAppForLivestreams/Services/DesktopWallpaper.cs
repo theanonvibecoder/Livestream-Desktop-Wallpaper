@@ -516,6 +516,13 @@ public sealed class DesktopWallpaper : IDisposable
 
     internal static double ScaleFromDpi(uint dpi) => dpi >= 96 ? dpi / 96.0 : 1.0;
 
+    /// <summary>Effective scale of the monitor that contains this screen's center.</summary>
+    internal static double ScaleForScreen(WallpaperScreen screen) =>
+        DpiScaleForMonitorPoint(
+            screen.Left + Math.Max(screen.Width, 1) / 2,
+            screen.Top + Math.Max(screen.Height, 1) / 2,
+            IntPtr.Zero);
+
     private void OnWindowDpiChanged(object sender, System.Windows.DpiChangedEventArgs e)
     {
         if (_disposed || _inPosition)

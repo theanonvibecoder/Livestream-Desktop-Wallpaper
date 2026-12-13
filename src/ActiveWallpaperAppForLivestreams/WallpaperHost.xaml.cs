@@ -995,6 +995,61 @@ public partial class WallpaperHost : Window
         }
     }
 
+    internal string? LastNavigationDestination { get; private set; }
+
+    internal bool DesiredPaused
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _desiredPaused;
+            }
+        }
+    }
+
+    internal int DesiredBrightness
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _desiredBrightness;
+            }
+        }
+    }
+
+    internal bool PlaybackSuspended
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _webviewSuspended;
+            }
+        }
+    }
+
+    /// <summary>Show this screen's slice of the spanning picture, drawn at this screen's scale.</summary>
+    internal void ApplyScreenSlice(Services.WallpaperScreenLayout.SliceLayout slice)
+    {
+        ClipToBounds = true;
+        WebView.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        WebView.VerticalAlignment = System.Windows.VerticalAlignment.Top;
+        WebView.Width = slice.ViewWidth;
+        WebView.Height = slice.ViewHeight;
+        WebView.Margin = new Thickness(slice.OffsetX, slice.OffsetY, 0, 0);
+    }
+
+    internal void ClearScreenSlice()
+    {
+        WebView.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+        WebView.VerticalAlignment = System.Windows.VerticalAlignment.Stretch;
+        WebView.Width = double.NaN;
+        WebView.Height = double.NaN;
+        WebView.Margin = new Thickness(0);
+    }
+
     public async Task<bool> NavigateAsync(
         string url,
         bool muted,
@@ -1102,6 +1157,7 @@ public partial class WallpaperHost : Window
                 }
 
                 ApplyOutputMute(muted);
+                LastNavigationDestination = destination;
                 AppLog.Info($"Navigating WebView2 to {YouTubeUrlHelper.HostForLog(destination)}");
                 WebView.CoreWebView2.Navigate(destination);
                 started = true;

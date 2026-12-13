@@ -41,6 +41,7 @@ public partial class App : System.Windows.Application
     private AppSettings _settings = new();
     private WallpaperHost? _host;
     private DesktopWallpaper? _desktop;
+    private WallpaperScreenSurfaces? _screenSurfaces;
     private TrayIconService? _tray;
     private TrayPointerWindow? _trayPointer;
     private string? _channelIdHint;
@@ -3113,7 +3114,17 @@ public partial class App : System.Windows.Application
     {
         var connected = WallpaperScreens.Connected();
         var choice = CurrentWallpaperChoice();
-        _desktop?.Place(WallpaperScreens.Resolve(connected, choice));
+        var screens = WallpaperScreens.Resolve(connected, choice);
+        if (_host is not null && _desktop is not null)
+        {
+            _screenSurfaces ??= new WallpaperScreenSurfaces(_host);
+            _screenSurfaces.Apply(_desktop, screens);
+        }
+        else
+        {
+            _desktop?.Place(screens);
+        }
+
         _tray?.UpdateWallpaperScreens(connected, choice);
     }
 
@@ -3624,6 +3635,8 @@ public partial class App : System.Windows.Application
 
             try
             {
+                _screenSurfaces?.Dispose();
+                _screenSurfaces = null;
                 _desktop?.Dispose();
                 _desktop = null;
             }
@@ -3717,6 +3730,8 @@ public partial class App : System.Windows.Application
 
         try
         {
+            _screenSurfaces?.Dispose();
+            _screenSurfaces = null;
             _desktop?.Dispose();
             _desktop = null;
         }
