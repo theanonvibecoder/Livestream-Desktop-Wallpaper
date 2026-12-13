@@ -1,0 +1,35 @@
+Livestream Desktop Wallpaper
+Privacy Policy
+
+Version: v0.4.0.15
+Date: 13 December 2026
+
+This policy describes what Livestream Desktop Wallpaper does with information on the computer where it runs.
+
+What the app does not collect
+
+The app does not collect telemetry, analytics, or personal profiles. It does not send usage data to the developer. Check For Updates does not contact a server in this build.
+
+What stays on the computer
+
+Settings, the availability log, saved recording links, and app.log stay on the computer under %AppData%\ActiveWallpaperAppForLivestreams.
+
+YouTube playback data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2. Live chat data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2Chat. Donation and project About page data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2Donation. Clear browser data on next start removes the playback and live chat folders the next time the app opens.
+
+Uninstall keeps settings, the availability log, and saved recording links unless Purge is used.
+
+YouTube and playback
+
+The stream catalog is stored with the app. To play a stream, the app contacts YouTube. The catalog live check and the Dustups Ranch recording list also contact YouTube. Playback can load YouTube pages and the YouTube video and image hosts used for the stream, including hosts that serve video and thumbnails. Those services receive the request the same way a browser would, under their own policies. A YouTube page can also send the browser to Google account or consent pages as part of that playback.
+
+Live chat
+
+Live chat stays off until it is opened from the Leaf menu. When it is open, it contacts YouTube, and YouTube receives that request the same way a browser would, under YouTube's own policy.
+
+Donation and project About pages
+
+Donation and project About pages open only when chosen. On builds that include donations, choosing one opens that project's donation or About page. The app checks the page before it opens, and the chosen site receives that request under its own policy. Microsoft Store builds leave donations out.
+
+Contact
+
+Public contact: Anonymous Developer, anonvibecoder@gmail.com.
