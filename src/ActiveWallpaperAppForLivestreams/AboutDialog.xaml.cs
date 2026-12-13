@@ -15,6 +15,7 @@ public partial class AboutDialog : Window
         LicenseText.Text = AppVersion.LicenseLine;
         BrowserDataText.Text = AppVersion.BrowserDataLine;
         DonationSafetyText.Text = AppVersion.DonationSafetyLine;
+        UninstallText.Text = AppVersion.UninstallKeepsSettingsLine;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

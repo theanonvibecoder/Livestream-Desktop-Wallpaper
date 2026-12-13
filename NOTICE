@@ -9,3 +9,5 @@ This product includes Figtree.
 Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree).
 Licensed under the SIL Open Font License, Version 1.1.
 The license text is src/ActiveWallpaperAppForLivestreams/Fonts/Figtree-OFL.txt.
+
+The Microsoft Edge WebView2 Runtime is a machine dependency. It is installed on the computer separately and is not included among the files bundled with this app.

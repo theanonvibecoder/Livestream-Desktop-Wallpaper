@@ -35,5 +35,17 @@ public class BrightnessScheduleTests
         Assert.Contains("WebView2", text, StringComparison.Ordinal);
         Assert.Contains("%AppData%\\ActiveWallpaperAppForLivestreams", text, StringComparison.Ordinal);
         Assert.Contains("Show live chat", text, StringComparison.Ordinal);
+        Assert.Contains("unless Purge is used", text, StringComparison.Ordinal);
+        Assert.Contains("pre-recorded links", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Notice_NamesTheSystemWebView2RuntimeAsAMachineDependency()
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "NOTICE"));
+        Assert.Contains("WebView2 Runtime", text, StringComparison.Ordinal);
+        Assert.Contains("machine dependency", text, StringComparison.Ordinal);
+        Assert.Contains("not included", text, StringComparison.Ordinal);
+        Assert.Contains("Figtree", text, StringComparison.Ordinal);
     }
 }

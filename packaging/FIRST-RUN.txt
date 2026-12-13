@@ -5,6 +5,7 @@ Install the .NET 8 Desktop Runtime from https://dotnet.microsoft.com/download/do
 Install the WebView2 Runtime from https://developer.microsoft.com/microsoft-edge/webview2/
 
 Settings stay in %AppData%\ActiveWallpaperAppForLivestreams.
+Uninstall keeps settings, the availability log, and pre-recorded links unless Purge is used.
 YouTube playback data stays in %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2.
 Live chat stays off until you choose Show live chat on the leaf tray menu.
 

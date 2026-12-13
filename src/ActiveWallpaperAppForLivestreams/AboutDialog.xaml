@@ -19,6 +19,7 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <TextBlock x:Name="NameText"
@@ -48,10 +49,15 @@
 
     <TextBlock x:Name="DonationSafetyText"
                Grid.Row="5"
+               Margin="0,8,0,0"
+               TextWrapping="Wrap"/>
+
+    <TextBlock x:Name="UninstallText"
+               Grid.Row="6"
                Margin="0,8,0,16"
                TextWrapping="Wrap"/>
 
-    <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right">
+    <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right">
       <Button Content="_Close"
               Style="{StaticResource DialogButton}"
               Margin="0"

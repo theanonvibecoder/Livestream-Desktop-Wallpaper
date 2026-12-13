@@ -50,7 +50,7 @@ public class WindowsUninstallTests
     {
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
-        Assert.Equal("v0.4.0.13", AppVersion.Display);
+        Assert.Equal("v0.4.0.14", AppVersion.Display);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("WebView2", AppVersion.BrowserDataLine, StringComparison.Ordinal);
@@ -63,6 +63,11 @@ public class WindowsUninstallTests
         Assert.Contains("private network", AppVersion.DonationSafetyLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("could not be looked up", AppVersion.DonationSafetyLine, StringComparison.Ordinal);
         Assert.DoesNotContain("http", AppVersion.BrowserDataLine, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("opened by its host name", AppVersion.DonationSafetyLine, StringComparison.Ordinal);
+        Assert.Contains("public address already checked", AppVersion.DonationSafetyLine, StringComparison.Ordinal);
+        Assert.Contains("Purge", AppVersion.UninstallKeepsSettingsLine, StringComparison.Ordinal);
+        Assert.Contains("availability log", AppVersion.UninstallKeepsSettingsLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("http", AppVersion.UninstallKeepsSettingsLine, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("http", AppVersion.DonationSafetyLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("LICENSE", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.DoesNotContain("Donat", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
