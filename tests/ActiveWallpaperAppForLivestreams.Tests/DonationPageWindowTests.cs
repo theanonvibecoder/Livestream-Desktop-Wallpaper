@@ -80,6 +80,57 @@ public class DonationPageWindowTests
     }
 
     [Fact]
+    public void LaterRedirect_StaysClosedOnAnOutsideHostUnlessTheOverrideAllowsIt()
+    {
+        static bool CatalogOnly(string url) => url.Contains("wolf.org", StringComparison.OrdinalIgnoreCase);
+        static bool OverrideOpen(string url) => DonationPagePolicy.IsAllowedDocumentUrl(url);
+
+        Assert.True(DonationPagePolicy.RedirectMayStayOpen("https://wolf.org/support/", CatalogOnly));
+        Assert.False(DonationPagePolicy.RedirectMayStayOpen("https://payments.example/checkout", CatalogOnly));
+        Assert.True(DonationPagePolicy.RedirectMayStayOpen("https://payments.example/checkout", OverrideOpen));
+        Assert.True(DonationPagePolicy.LandedPageMustClose("https://payments.example/checkout", CatalogOnly));
+        Assert.False(DonationPagePolicy.LandedPageMustClose("https://wolf.org/support/", CatalogOnly));
+        Assert.False(DonationPagePolicy.LandedPageMustClose("about:blank", CatalogOnly));
+        Assert.False(DonationPagePolicy.LandedPageMustClose("https://payments.example/checkout", OverrideOpen));
+    }
+
+    [Fact]
+    public async Task AboutRedirects_StayClosedWhenAHopLeavesTheCatalog()
+    {
+        var hops = new List<string>();
+        var refused = await DonationLinks.ResolveAboutBrowserUrlAsync(
+            "https://project.example/about",
+            (url, _) =>
+            {
+                hops.Add(url);
+                return Task.FromResult(
+                    url.EndsWith("/about", StringComparison.Ordinal)
+                        ? new DonationLinks.AboutRedirectHop(302, "https://outside.example/about")
+                        : new DonationLinks.AboutRedirectHop(200, null));
+            },
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            url => url.StartsWith("https://project.example/", StringComparison.Ordinal),
+            CancellationToken.None);
+
+        Assert.True(refused.HostRefused);
+        Assert.Equal(string.Empty, refused.Url);
+        Assert.Equal(new[] { "https://project.example/about" }, hops);
+
+        var allowed = await DonationLinks.ResolveAboutBrowserUrlAsync(
+            "https://project.example/about",
+            (url, _) => Task.FromResult(
+                url.StartsWith("https://project.example/", StringComparison.Ordinal)
+                    ? new DonationLinks.AboutRedirectHop(302, "https://outside.example/about")
+                    : new DonationLinks.AboutRedirectHop(200, null)),
+            (_, _) => Task.FromResult(DonationLinks.PublicAddressCheck.Public),
+            _ => true,
+            CancellationToken.None);
+
+        Assert.False(allowed.HostRefused);
+        Assert.Equal("https://outside.example/about", allowed.Url);
+    }
+
+    [Fact]
     public void TryParseConnect_ReadsTheHostAndPort()
     {
         Assert.True(DonationPageProxy.TryParseConnect("CONNECT wolf.org:443 HTTP/1.1\r\nHost: wolf.org:443\r\n\r\n", out var host, out var port));

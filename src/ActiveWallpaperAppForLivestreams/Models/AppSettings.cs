@@ -88,6 +88,18 @@ public sealed class AppSettings
     /// </summary>
     public List<string> RecentStreamIds { get; set; } = new();
 
+    /// <summary>Last live chat window left edge, in device-independent pixels. Chat itself stays closed at the next launch.</summary>
+    public double? LiveChatLeft { get; set; }
+
+    /// <summary>Last live chat window top edge, in device-independent pixels.</summary>
+    public double? LiveChatTop { get; set; }
+
+    /// <summary>Last live chat window width.</summary>
+    public double? LiveChatWidth { get; set; }
+
+    /// <summary>Last live chat window height.</summary>
+    public double? LiveChatHeight { get; set; }
+
     /// <summary>
     /// Program version that last wrote this file, such as <c>v0.4.0.5</c>.
     /// Missing from an older file means those choices were saved before a version was stored.

@@ -710,7 +710,7 @@ internal static class DonationLinks
         }
     }
 
-    internal readonly record struct AboutRedirectResult(string Url, PublicAddressCheck Check);
+    internal readonly record struct AboutRedirectResult(string Url, PublicAddressCheck Check, bool HostRefused = false);
 
     internal enum DonationOpenRefusal
     {
@@ -877,6 +877,21 @@ internal static class DonationLinks
         CancellationToken cancellationToken = default) =>
         ResolveAboutBrowserUrlAsync(aboutUrl, FetchAboutHopAsync, ClassifyPublicAddressAsync, cancellationToken);
 
+    /// <summary>
+    /// Follow About redirects, and keep a hop closed when its host is outside the catalog
+    /// unless <paramref name="hostMayOpen"/> allows it.
+    /// </summary>
+    internal static Task<AboutRedirectResult> ResolveAboutBrowserUrlAsync(
+        string? aboutUrl,
+        Func<string, bool> hostMayOpen,
+        CancellationToken cancellationToken = default) =>
+        ResolveAboutBrowserUrlAsync(
+            aboutUrl,
+            FetchAboutHopAsync,
+            ClassifyPublicAddressAsync,
+            hostMayOpen,
+            cancellationToken);
+
     internal static async Task<AboutRedirectResult> ResolveAboutBrowserUrlAsync(
         string? aboutUrl,
         Func<string, CancellationToken, Task<AboutRedirectHop>> fetchHop,
@@ -916,6 +931,71 @@ internal static class DonationLinks
             if (!Uri.TryCreate(response.Location, UriKind.Absolute, out var next))
             {
                 next = new Uri(new Uri(current), response.Location);
+            }
+
+            if (!TryNormalize(next.AbsoluteUri, out current))
+            {
+                return new AboutRedirectResult(string.Empty, PublicAddressCheck.Private);
+            }
+        }
+
+        return new AboutRedirectResult(string.Empty, PublicAddressCheck.Private);
+    }
+
+    internal static async Task<AboutRedirectResult> ResolveAboutBrowserUrlAsync(
+        string? aboutUrl,
+        Func<string, CancellationToken, Task<AboutRedirectHop>> fetchHop,
+        Func<string, CancellationToken, Task<PublicAddressCheck>> classify,
+        Func<string, bool> hostMayOpen,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(hostMayOpen);
+        if (!TryNormalize(aboutUrl, out var current))
+        {
+            return new AboutRedirectResult(string.Empty, PublicAddressCheck.Private);
+        }
+
+        for (var hop = 0; hop < 5; hop++)
+        {
+            if (!hostMayOpen(current))
+            {
+                return new AboutRedirectResult(string.Empty, PublicAddressCheck.Public, HostRefused: true);
+            }
+
+            var check = await classify(current, cancellationToken).ConfigureAwait(false);
+            if (check != PublicAddressCheck.Public)
+            {
+                return new AboutRedirectResult(string.Empty, check);
+            }
+
+            AboutRedirectHop response;
+            try
+            {
+                response = await fetchHop(current, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
+            {
+                return new AboutRedirectResult(
+                    ContainsPrivateAddress(ex) ? string.Empty : current,
+                    ContainsPrivateAddress(ex) ? PublicAddressCheck.Private : PublicAddressCheck.Public);
+            }
+
+            if (response.Status is not (301 or 302 or 303 or 307 or 308) || string.IsNullOrWhiteSpace(response.Location))
+            {
+                return new AboutRedirectResult(current, PublicAddressCheck.Public);
+            }
+
+            Uri next;
+            try
+            {
+                if (!Uri.TryCreate(response.Location, UriKind.Absolute, out next!))
+                {
+                    next = new Uri(new Uri(current), response.Location);
+                }
+            }
+            catch (UriFormatException)
+            {
+                return new AboutRedirectResult(string.Empty, PublicAddressCheck.Private);
             }
 
             if (!TryNormalize(next.AbsoluteUri, out current))

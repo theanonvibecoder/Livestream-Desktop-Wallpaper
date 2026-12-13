@@ -147,6 +147,15 @@ public sealed class SettingsService
                 var storedPins = settings.PinnedStreamIds?.Count ?? 0;
                 settings.PinnedStreamIds = new List<string>();
                 settings.RecentStreamIds ??= new List<string>();
+                if (settings.LiveChatWidth is double chatWidth && chatWidth < LiveChatPlacement.MinWidth)
+                {
+                    settings.LiveChatWidth = null;
+                }
+
+                if (settings.LiveChatHeight is double chatHeight && chatHeight < LiveChatPlacement.MinHeight)
+                {
+                    settings.LiveChatHeight = null;
+                }
                 if (settings.RecentStreamIds.Count > CatalogMenuLayout.MaxRecentStreams)
                 {
                     settings.RecentStreamIds = settings.RecentStreamIds

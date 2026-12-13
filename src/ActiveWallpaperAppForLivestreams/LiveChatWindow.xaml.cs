@@ -24,6 +24,7 @@ public partial class LiveChatWindow : Window
     private Task? _initTask;
 
     internal event EventHandler? ClosedByUser;
+    internal event EventHandler? PlacementChanged;
 
     internal LiveChatWindow()
     {
@@ -32,6 +33,43 @@ public partial class LiveChatWindow : Window
         ChatView.CreationProperties = LiveChatPolicy.CreateChatCreationProperties();
         PlaceNearTray();
         Closed += OnClosed;
+        LocationChanged += (_, _) => PlacementChanged?.Invoke(this, EventArgs.Empty);
+        SizeChanged += (_, _) => PlacementChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void RestorePlacement(double? left, double? top, double? width, double? height)
+    {
+        if (!LiveChatPlacement.TryRestore(
+                left,
+                top,
+                width,
+                height,
+                SystemParameters.VirtualScreenLeft,
+                SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth,
+                SystemParameters.VirtualScreenHeight,
+                out var restoredLeft,
+                out var restoredTop,
+                out var restoredWidth,
+                out var restoredHeight))
+        {
+            PlaceNearTray();
+            return;
+        }
+
+        Left = restoredLeft;
+        Top = restoredTop;
+        Width = restoredWidth;
+        Height = restoredHeight;
+    }
+
+    internal bool TryReadPlacement(out double left, out double top, out double width, out double height)
+    {
+        left = Left;
+        top = Top;
+        width = ActualWidth > 0 ? ActualWidth : Width;
+        height = ActualHeight > 0 ? ActualHeight : Height;
+        return LiveChatPlacement.IsUsable(left, top, width, height);
     }
 
     internal async Task ShowChatAsync(string? videoId, bool replay)

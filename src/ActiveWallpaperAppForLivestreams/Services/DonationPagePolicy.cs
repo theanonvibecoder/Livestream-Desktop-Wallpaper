@@ -20,6 +20,17 @@ internal static class DonationPagePolicy
     internal static bool IsAllowedDocumentUrl(string? url) =>
         IsBlankPage(url) || DonationLinks.TryNormalize(url, out _);
 
+    /// <summary>
+    /// A later redirect may stay open only when the host is allowed.
+    /// Outside hosts stay closed unless the unexpected-host override says they may open.
+    /// </summary>
+    internal static bool RedirectMayStayOpen(string? url, Func<string, bool> hostMayOpen) =>
+        IsBlankPage(url) || (IsAllowedDocumentUrl(url) && hostMayOpen(url ?? string.Empty));
+
+    /// <summary>A page that finished on a host outside the allowed set must be closed.</summary>
+    internal static bool LandedPageMustClose(string? url, Func<string, bool> hostMayOpen) =>
+        !IsBlankPage(url) && !RedirectMayStayOpen(url, hostMayOpen);
+
     /// <summary>Compare navigations without the fragment, which does not change the host.</summary>
     internal static bool SameDocument(string? left, string? right)
     {

@@ -208,6 +208,9 @@ public partial class DonationPageWindow : Window
     {
         core.NavigationStarting += OnNavigationStarting;
         core.FrameNavigationStarting += OnFrameNavigationStarting;
+        core.NavigationCompleted += OnNavigationCompleted;
+        core.SourceChanged += OnSourceChanged;
+        core.FrameNavigationCompleted += OnFrameNavigationCompleted;
         core.NewWindowRequested += OnNewWindowRequested;
         core.PermissionRequested += OnPermissionRequested;
         core.DownloadStarting += OnDownloadStarting;
@@ -228,8 +231,7 @@ public partial class DonationPageWindow : Window
         }
 
         if (DonationPagePolicy.SameDocument(e.Uri, _allowedUrl)
-            && DonationPagePolicy.IsAllowedDocumentUrl(e.Uri)
-            && _hostMayOpen(e.Uri))
+            && DonationPagePolicy.RedirectMayStayOpen(e.Uri, _hostMayOpen))
         {
             return;
         }
@@ -297,11 +299,45 @@ public partial class DonationPageWindow : Window
             return;
         }
 
-        if (!DonationPagePolicy.IsAllowedDocumentUrl(e.Uri) || !_hostMayOpen(e.Uri))
+        if (!DonationPagePolicy.RedirectMayStayOpen(e.Uri, _hostMayOpen))
         {
             e.Cancel = true;
             AppLog.Warn("Blocked a donation page frame navigation.");
+            if (!_hostMayOpen(e.Uri))
+            {
+                StatusText.Text = DonationLinks.UnexpectedHostDetail;
+                _onUnexpectedHost?.Invoke(e.Uri, _aboutPage);
+            }
         }
+    }
+
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        CloseIfLandedOutside(PageView.CoreWebView2?.Source);
+    }
+
+    private void OnSourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
+    {
+        CloseIfLandedOutside(PageView.CoreWebView2?.Source);
+    }
+
+    private void OnFrameNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        CloseIfLandedOutside(PageView.CoreWebView2?.Source);
+    }
+
+    private void CloseIfLandedOutside(string? source)
+    {
+        if (_closed || !DonationPagePolicy.LandedPageMustClose(source, _hostMayOpen))
+        {
+            return;
+        }
+
+        StatusText.Text = DonationLinks.UnexpectedHostDetail;
+        _onUnexpectedHost?.Invoke(source ?? string.Empty, _aboutPage);
+        AppLog.Warn("Closed a donation page that landed on an unexpected host.");
+        _allowedUrl = null;
+        PageView.CoreWebView2?.Navigate("about:blank");
     }
 
     private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)

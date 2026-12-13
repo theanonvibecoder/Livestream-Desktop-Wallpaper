@@ -49,6 +49,9 @@ public partial class WallpaperHost : Window
     private bool _embedUnavailableOverride;
     private bool _deferredForce;
     private bool _deferredResetBudget;
+    private System.Windows.Controls.Image? _heldPicture;
+    private bool _holdingPicture;
+    private bool _heldForThisNavigation;
 
     /// <summary>Raised on the UI thread after a WebView2 process failure; App should recover under the nav lock.</summary>
     public event EventHandler? WebViewNeedsReload;
@@ -1092,6 +1095,18 @@ public partial class WallpaperHost : Window
             return false;
         }
 
+        var willShowLoading = YouTubeUrlHelper.ShellShowsLoading(url)
+            || (useShell && loadingMessage is not null);
+        var sameUrl = !force && string.Equals(_lastNavigatedUrl, url, StringComparison.OrdinalIgnoreCase);
+        if (willShowLoading && !sameUrl && !_webviewSuspended)
+        {
+            await HoldLastPictureAsync();
+        }
+        else if (!willShowLoading)
+        {
+            ReleaseHeldPicture();
+        }
+
         var skipNavigate = false;
         var started = false;
         lock (_gate)
@@ -1162,6 +1177,11 @@ public partial class WallpaperHost : Window
                 WebView.CoreWebView2.Navigate(destination);
                 started = true;
             }
+        }
+
+        if (!started && _heldForThisNavigation)
+        {
+            ReleaseHeldPicture();
         }
 
         if (skipNavigate)
@@ -1644,6 +1664,75 @@ public partial class WallpaperHost : Window
         }
 
         await ApplyPlayerCommandsAsync();
+    }
+
+    /// <summary>
+    /// Keep a still preview of the current picture over the player while the next stream loads.
+    /// The preview stays in memory. It is not written to disk and it is not a saved video.
+    /// </summary>
+    internal async Task HoldLastPictureAsync()
+    {
+        _heldForThisNavigation = false;
+        if (_disposed || _holdingPicture || _webviewSuspended || WebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var stream = new System.IO.MemoryStream();
+            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+            if (!HeldPicture.CanHold(stream.Length))
+            {
+                return;
+            }
+
+            stream.Position = 0;
+            var image = new System.Windows.Media.Imaging.BitmapImage();
+            image.BeginInit();
+            image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+
+            if (Content is not System.Windows.Controls.Grid grid)
+            {
+                return;
+            }
+
+            _heldPicture ??= new System.Windows.Controls.Image
+            {
+                Stretch = System.Windows.Media.Stretch.Fill,
+                IsHitTestVisible = false
+            };
+            _heldPicture.Source = image;
+            if (!grid.Children.Contains(_heldPicture))
+            {
+                grid.Children.Add(_heldPicture);
+            }
+
+            _holdingPicture = true;
+            _heldForThisNavigation = true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Last picture could not be held: " + ex.Message);
+        }
+    }
+
+    internal void ReleaseHeldPicture()
+    {
+        _heldForThisNavigation = false;
+        if (_heldPicture is not null)
+        {
+            _heldPicture.Source = null;
+            if (Content is System.Windows.Controls.Grid grid)
+            {
+                grid.Children.Remove(_heldPicture);
+            }
+        }
+
+        _holdingPicture = false;
     }
 
     /// <summary>True when the picture is up and the loading message should come down.</summary>

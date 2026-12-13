@@ -19,6 +19,8 @@ internal sealed class WallpaperSliceWindow : Window
     private bool _closed;
     private string? _shownDestination;
     private bool _suspended;
+    private System.Windows.Controls.Image? _heldPicture;
+    private bool _holdingPicture;
 
     internal WallpaperSliceWindow(string deviceName)
     {
@@ -92,8 +94,21 @@ internal sealed class WallpaperSliceWindow : Window
 
         if (!string.Equals(_shownDestination, destination, StringComparison.Ordinal))
         {
+            if (YouTubeUrlHelper.ShellShowsLoading(destination))
+            {
+                await HoldLastPictureAsync();
+            }
+            else
+            {
+                ReleaseHeldPicture();
+            }
+
             _shownDestination = destination;
             _view.CoreWebView2.Navigate(destination);
+            if (YouTubeUrlHelper.ShellShowsLoading(destination))
+            {
+                _ = ReleaseSliceHoldWhenReadyAsync(destination);
+            }
         }
 
         await ApplyStateAsync(paused, brightness);
@@ -165,6 +180,106 @@ internal sealed class WallpaperSliceWindow : Window
         catch (Exception ex)
         {
             AppLog.Warn("Screen slice suspend skipped: " + ex.Message);
+        }
+    }
+
+    private async Task HoldLastPictureAsync()
+    {
+        if (_closed || _holdingPicture || _suspended || _view.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var stream = new System.IO.MemoryStream();
+            await _view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+            if (!HeldPicture.CanHold(stream.Length))
+            {
+                return;
+            }
+
+            stream.Position = 0;
+            var image = new System.Windows.Media.Imaging.BitmapImage();
+            image.BeginInit();
+            image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            _heldPicture ??= new System.Windows.Controls.Image
+            {
+                Stretch = System.Windows.Media.Stretch.Fill,
+                IsHitTestVisible = false
+            };
+            _heldPicture.Source = image;
+            _heldPicture.Width = _canvas.Width;
+            _heldPicture.Height = _canvas.Height;
+            if (!_canvas.Children.Contains(_heldPicture))
+            {
+                _canvas.Children.Add(_heldPicture);
+            }
+
+            _holdingPicture = true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Screen slice picture could not be held: " + ex.Message);
+        }
+    }
+
+    private void ReleaseHeldPicture()
+    {
+        if (_heldPicture is not null)
+        {
+            _heldPicture.Source = null;
+            _canvas.Children.Remove(_heldPicture);
+        }
+
+        _holdingPicture = false;
+    }
+
+    private async Task ReleaseSliceHoldWhenReadyAsync(string destination)
+    {
+        for (var attempt = 0; attempt < 40 && !_closed; attempt++)
+        {
+            try
+            {
+                await Task.Delay(500);
+            }
+            catch (Exception)
+            {
+                break;
+            }
+
+            if (_closed || _view.CoreWebView2 is null)
+            {
+                break;
+            }
+
+            if (!string.Equals(_shownDestination, destination, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            try
+            {
+                var result = await _view.CoreWebView2.ExecuteScriptAsync(
+                    "(function(){var el=document.querySelector('video');return !!(el&&el.videoWidth>0&&el.readyState>=2);})()");
+                if (string.Equals(result, "true", StringComparison.Ordinal))
+                {
+                    ReleaseHeldPicture();
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Screen slice picture check skipped: " + ex.Message);
+            }
+        }
+
+        if (string.Equals(_shownDestination, destination, StringComparison.Ordinal))
+        {
+            ReleaseHeldPicture();
         }
     }
 

@@ -777,6 +777,7 @@ public partial class App : System.Windows.Application
 
         if (ready)
         {
+            _host.ReleaseHeldPicture();
             EndLoad();
         }
     }
@@ -2744,10 +2745,17 @@ public partial class App : System.Windows.Application
                     return;
                 }
 
+                RememberLiveChatPlacement(window);
                 _liveChatWindow = null;
                 _liveChatVisible = false;
                 _tray?.UpdateLiveChat(false);
             };
+            window.RestorePlacement(
+                _settings.LiveChatLeft,
+                _settings.LiveChatTop,
+                _settings.LiveChatWidth,
+                _settings.LiveChatHeight);
+            window.PlacementChanged += (_, _) => RememberLiveChatPlacement(window);
             _liveChatWindow = window;
             window.Show();
             if (_playbackHeld || _sessionLocked || _demandHold || _quietHold)
@@ -2929,10 +2937,37 @@ public partial class App : System.Windows.Application
         _ = RefreshLiveChatAsync();
     }
 
+    private void RememberLiveChatPlacement(LiveChatWindow window)
+    {
+        if (_settingsService is null || !window.TryReadPlacement(out var left, out var top, out var width, out var height))
+        {
+            return;
+        }
+
+        if (_settings.LiveChatLeft == left
+            && _settings.LiveChatTop == top
+            && _settings.LiveChatWidth == width
+            && _settings.LiveChatHeight == height)
+        {
+            return;
+        }
+
+        _settings.LiveChatLeft = left;
+        _settings.LiveChatTop = top;
+        _settings.LiveChatWidth = width;
+        _settings.LiveChatHeight = height;
+        _settingsService.Save(_settings);
+    }
+
     private void CloseLiveChatWindow()
     {
         var window = _liveChatWindow;
         _liveChatWindow = null;
+        if (window is not null)
+        {
+            RememberLiveChatPlacement(window);
+        }
+
         window?.CloseFromApp();
     }
 
@@ -3418,7 +3453,13 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var about = await DonationLinks.ResolveAboutBrowserUrlAsync(url);
+        var about = await DonationLinks.ResolveAboutBrowserUrlAsync(url, DonationHostMayOpen);
+        if (about.HostRefused)
+        {
+            NoteUnexpectedDonationHost(url, aboutPage: true);
+            return;
+        }
+
         if (about.Check != DonationLinks.PublicAddressCheck.Public || string.IsNullOrEmpty(about.Url))
         {
             NoteBlockedOpen(
@@ -3658,6 +3699,11 @@ public partial class App : System.Windows.Application
         {
             try
             {
+                if (_liveChatWindow is not null)
+                {
+                    RememberLiveChatPlacement(_liveChatWindow);
+                }
+
                 _settingsService?.Save(_settings);
             }
             catch (Exception ex)
