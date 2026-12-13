@@ -13,6 +13,7 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 internal sealed class DonationPageProxy : IDisposable
 {
     private readonly ConcurrentDictionary<string, IPAddress> _pins = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Task<IPAddress?>> _checks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
@@ -123,21 +124,13 @@ internal sealed class DonationPageProxy : IDisposable
             return DonationPagePolicy.ChooseConnectAddress(null, [literal]);
         }
 
-        try
-        {
-            var resolved = await _resolve(host, cancellationToken).ConfigureAwait(false);
-            var chosen = DonationPagePolicy.ChooseConnectAddress(null, resolved);
-            if (chosen is not null && !DonationLinks.IsNonPublicAddress(chosen))
-            {
-                Pin(host, chosen);
-            }
-
-            return chosen;
-        }
-        catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException)
+        var address = await EnsureCheckedAddressAsync(host, cancellationToken).ConfigureAwait(false);
+        if (address is null || DonationLinks.IsNonPublicAddress(address))
         {
             return null;
         }
+
+        return address;
     }
 
     internal bool TryGetCheckedAddress(string host, out IPAddress address)
@@ -153,21 +146,67 @@ internal sealed class DonationPageProxy : IDisposable
 
     /// <summary>
     /// Check a frame or resource host and keep the public address already selected for that name.
-    /// A private or local address is refused. The certificate stays tied to the original host name.
+    /// A later connection for that name waits for this check. A private or local address is refused.
+    /// The certificate stays tied to the original host name.
     /// </summary>
-    internal async Task<IPAddress?> EnsureCheckedAddressAsync(string host, CancellationToken cancellationToken = default)
+    internal Task<IPAddress?> EnsureCheckedAddressAsync(string host, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(host))
         {
-            return null;
+            return Task.FromResult<IPAddress?>(null);
         }
 
         if (TryGetCheckedAddress(host, out var pinned))
         {
-            return DonationPagePolicy.ChooseConnectAddress(pinned, null);
+            return Task.FromResult(DonationPagePolicy.ChooseConnectAddress(pinned, null));
         }
 
-        return await ResolveConnectAddressAsync(host, cancellationToken).ConfigureAwait(false);
+        var created = new TaskCompletionSource<IPAddress?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = _checks.GetOrAdd(host, created.Task);
+        if (ReferenceEquals(pending, created.Task))
+        {
+            _ = CompleteCheckAsync(host, cancellationToken, created);
+        }
+
+        return pending;
+    }
+
+    private async Task CompleteCheckAsync(
+        string host,
+        CancellationToken cancellationToken,
+        TaskCompletionSource<IPAddress?> created)
+    {
+        try
+        {
+            if (TryGetCheckedAddress(host, out var pinned))
+            {
+                created.TrySetResult(DonationPagePolicy.ChooseConnectAddress(pinned, null));
+                return;
+            }
+
+            var resolved = await _resolve(host, cancellationToken).ConfigureAwait(false);
+            var chosen = DonationPagePolicy.ChooseConnectAddress(null, resolved);
+            if (chosen is not null && !DonationLinks.IsNonPublicAddress(chosen))
+            {
+                Pin(host, chosen);
+                created.TrySetResult(chosen);
+                return;
+            }
+
+            created.TrySetResult(null);
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException)
+        {
+            created.TrySetResult(null);
+        }
+        catch (Exception)
+        {
+            created.TrySetResult(null);
+        }
+        finally
+        {
+            _checks.TryRemove(host, out _);
+        }
     }
 
     internal static bool TryParseConnect(string header, out string host, out int port)

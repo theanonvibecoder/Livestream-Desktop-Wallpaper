@@ -166,6 +166,32 @@ public class DonationPageWindowTests
     }
 
     [Fact]
+    public async Task FrameConnect_WaitsForTheCheckedAddressAndRefusesAPrivateOne()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookups = 0;
+        using var proxy = new DonationPageProxy(async (_, _) =>
+        {
+            Interlocked.Increment(ref lookups);
+            started.TrySetResult();
+            await release.Task;
+            return [IPAddress.Loopback];
+        });
+
+        var check = proxy.EnsureCheckedAddressAsync("frame.example");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var connect = SendConnectAsync(proxy.Port, "CONNECT frame.example:443 HTTP/1.1\r\nHost: frame.example:443\r\n\r\n");
+        await Task.Delay(200);
+        Assert.False(connect.IsCompleted);
+        release.TrySetResult();
+        Assert.Null(await check);
+        Assert.Contains("403", await connect, StringComparison.Ordinal);
+        Assert.Equal(1, lookups);
+        Assert.False(proxy.TryGetPin("frame.example", out _));
+    }
+
+    [Fact]
     public void Pin_DoesNotKeepAPrivateAddress()
     {
         using var proxy = new DonationPageProxy((_, _) => Task.FromResult(new[] { IPAddress.Parse("1.1.1.1") }));

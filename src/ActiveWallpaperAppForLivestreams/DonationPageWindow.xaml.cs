@@ -332,8 +332,23 @@ public partial class DonationPageWindow : Window
             return;
         }
 
-        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var frameUri))
+        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var frameUri)
+            && string.Equals(frameUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(frameUri.IdnHost))
         {
+            if (_proxy.TryGetCheckedAddress(frameUri.IdnHost, out var pinned)
+                || _proxy.TryGetCheckedAddress(frameUri.Host, out pinned))
+            {
+                if (DonationLinks.IsNonPublicAddress(pinned))
+                {
+                    e.Cancel = true;
+                    AppLog.Warn("Blocked a donation page frame whose checked address is private or local.");
+                }
+
+                return;
+            }
+
+            // Start the public-address check now. The frame connection waits for it and then uses the checked address.
             _ = PinFrameHostAsync(frameUri);
         }
     }
