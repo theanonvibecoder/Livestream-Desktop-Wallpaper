@@ -1,0 +1,384 @@
+using System.Net;
+using System.Windows;
+using ActiveWallpaperAppForLivestreams.Services;
+using Microsoft.Web.WebView2.Core;
+
+namespace ActiveWallpaperAppForLivestreams;
+
+/// <summary>
+/// Locked-down window for a donation or About page.
+/// Redirects are checked before they load. The browser reaches the checked public address
+/// through a loopback proxy, and TLS still validates the original host name.
+/// </summary>
+public partial class DonationPageWindow : Window
+{
+    private readonly DonationPageProxy _proxy = new();
+    private readonly object _gate = new();
+    private Func<string, bool> _hostMayOpen = _ => false;
+    private Action<string, DonationLinks.PublicAddressCheck, bool>? _onBlocked;
+    private Action<string, bool>? _onUnexpectedHost;
+    private bool _aboutPage;
+    private bool _ready;
+    private bool _closed;
+    private bool _guardsAttached;
+    private string? _allowedUrl;
+    private int _checkGeneration;
+    private Task? _initTask;
+
+    internal DonationPageWindow()
+    {
+        InitializeComponent();
+        PageView.CreationProperties = new Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties
+        {
+            UserDataFolder = DonationPagePolicy.UserDataFolder(),
+            AdditionalBrowserArguments = DonationPagePolicy.BrowserArguments(_proxy.Port)
+        };
+        Closed += OnClosed;
+    }
+
+    internal async Task<bool> ShowPageAsync(
+        string url,
+        IPAddress address,
+        Func<string, bool> hostMayOpen,
+        bool aboutPage,
+        Action<string, DonationLinks.PublicAddressCheck, bool> onBlocked,
+        Action<string, bool> onUnexpectedHost)
+    {
+        if (_closed || DonationLinks.IsNonPublicAddress(address) || !DonationLinks.TryNormalize(url, out var safe))
+        {
+            return false;
+        }
+
+        _hostMayOpen = hostMayOpen;
+        _onBlocked = onBlocked;
+        _onUnexpectedHost = onUnexpectedHost;
+        _aboutPage = aboutPage;
+        Title = aboutPage ? "About page" : "Donation page";
+
+        if (!Uri.TryCreate(safe, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        PinHost(uri, address);
+
+        try
+        {
+            await EnsurePageAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Donation page WebView2 failed to initialize.", ex);
+            StatusText.Text = aboutPage
+                ? "The About page could not start. The WebView2 Runtime may be missing."
+                : "The donation page could not start. The WebView2 Runtime may be missing.";
+            if (!IsVisible)
+            {
+                Show();
+            }
+
+            return false;
+        }
+
+        if (_closed || PageView.CoreWebView2 is null)
+        {
+            return false;
+        }
+
+        _allowedUrl = safe;
+        StatusText.Text = aboutPage
+            ? "About page. Later redirects stay closed until this app has checked them."
+            : "Donation page. Later redirects stay closed until this app has checked them.";
+        if (!IsVisible)
+        {
+            Show();
+        }
+        else
+        {
+            Activate();
+        }
+
+        PageView.CoreWebView2.Navigate(safe);
+        return true;
+    }
+
+    internal void CloseFromApp()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        _closed = true;
+        Close();
+    }
+
+    private void PinHost(Uri uri, IPAddress address)
+    {
+        _proxy.Pin(uri.IdnHost, address);
+        _proxy.Pin(uri.Host, address);
+        _proxy.Pin(uri.DnsSafeHost, address);
+    }
+
+    private async Task EnsurePageAsync()
+    {
+        if (_ready)
+        {
+            return;
+        }
+
+        _initTask ??= InitializeAsync();
+        try
+        {
+            await _initTask;
+        }
+        catch
+        {
+            _initTask = null;
+            _ready = false;
+            throw;
+        }
+    }
+
+    private async Task InitializeAsync()
+    {
+        var folder = DonationPagePolicy.UserDataFolder();
+        System.IO.Directory.CreateDirectory(folder);
+
+        var environment = await CoreWebView2Environment.CreateAsync(
+            browserExecutableFolder: null,
+            userDataFolder: folder,
+            options: new CoreWebView2EnvironmentOptions
+            {
+                AdditionalBrowserArguments = DonationPagePolicy.BrowserArguments(_proxy.Port),
+                AreBrowserExtensionsEnabled = false,
+                ExclusiveUserDataFolderAccess = true
+            });
+
+        await PageView.EnsureCoreWebView2Async(environment);
+
+        if (_closed)
+        {
+            return;
+        }
+
+        var core = PageView.CoreWebView2
+                   ?? throw new InvalidOperationException("Donation page WebView2 core missing after init.");
+
+        ApplyLockedSettings(core);
+        if (!_guardsAttached)
+        {
+            AttachGuards(core);
+            _guardsAttached = true;
+        }
+
+        _ready = true;
+        AppLog.Info("Donation page WebView2 initialized in " + DonationPagePolicy.UserDataFolderName + ".");
+    }
+
+    private static void ApplyLockedSettings(CoreWebView2 core)
+    {
+        var settings = core.Settings;
+        settings.AreDefaultContextMenusEnabled = false;
+        settings.AreDevToolsEnabled = false;
+        settings.IsStatusBarEnabled = false;
+        settings.IsZoomControlEnabled = false;
+        settings.AreBrowserAcceleratorKeysEnabled = false;
+        settings.IsGeneralAutofillEnabled = false;
+        settings.IsPasswordAutosaveEnabled = false;
+        settings.IsSwipeNavigationEnabled = false;
+        settings.AreHostObjectsAllowed = false;
+        settings.IsWebMessageEnabled = false;
+        settings.AreDefaultScriptDialogsEnabled = false;
+        settings.IsReputationCheckingRequired = true;
+        settings.IsBuiltInErrorPageEnabled = true;
+
+        try
+        {
+            core.Profile.IsGeneralAutofillEnabled = false;
+            core.Profile.IsPasswordAutosaveEnabled = false;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Donation page could not set profile autofill flags: " + ex.Message);
+        }
+    }
+
+    private void AttachGuards(CoreWebView2 core)
+    {
+        core.NavigationStarting += OnNavigationStarting;
+        core.FrameNavigationStarting += OnFrameNavigationStarting;
+        core.NewWindowRequested += OnNewWindowRequested;
+        core.PermissionRequested += OnPermissionRequested;
+        core.DownloadStarting += OnDownloadStarting;
+        core.ContextMenuRequested += OnContextMenuRequested;
+        core.ScriptDialogOpening += OnScriptDialogOpening;
+        core.BasicAuthenticationRequested += OnBasicAuthenticationRequested;
+        core.ClientCertificateRequested += OnClientCertificateRequested;
+        core.LaunchingExternalUriScheme += OnLaunchingExternalUriScheme;
+        core.SaveAsUIShowing += OnSaveAsUIShowing;
+        core.ServerCertificateErrorDetected += OnServerCertificateErrorDetected;
+    }
+
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (DonationPagePolicy.IsBlankPage(e.Uri))
+        {
+            return;
+        }
+
+        if (DonationPagePolicy.SameDocument(e.Uri, _allowedUrl)
+            && DonationPagePolicy.IsAllowedDocumentUrl(e.Uri)
+            && _hostMayOpen(e.Uri))
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        var generation = ++_checkGeneration;
+        _ = CheckAndNavigateAsync(e.Uri, generation);
+    }
+
+    private async Task CheckAndNavigateAsync(string url, int generation)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        if (!DonationPagePolicy.IsAllowedDocumentUrl(url) || !DonationLinks.TryNormalize(url, out var safe))
+        {
+            StatusText.Text = "That page stayed closed because the address is not an https page this window can open.";
+            AppLog.Warn("Blocked a donation page navigation that is not an allowed https address.");
+            return;
+        }
+
+        if (!_hostMayOpen(safe))
+        {
+            StatusText.Text = DonationLinks.UnexpectedHostDetail;
+            _onUnexpectedHost?.Invoke(safe, _aboutPage);
+            AppLog.Warn("Blocked a donation page navigation to an unexpected host.");
+            return;
+        }
+
+        var selected = await DonationLinks.CheckAndSelectPublicAddressAsync(safe);
+        if (generation != _checkGeneration || _closed)
+        {
+            return;
+        }
+
+        if (selected.Check != DonationLinks.PublicAddressCheck.Public
+            || selected.Address is null
+            || DonationLinks.IsNonPublicAddress(selected.Address))
+        {
+            StatusText.Text = selected.Check == DonationLinks.PublicAddressCheck.LookupFailed
+                ? DonationLinks.LookupFailedDetail
+                : DonationLinks.PrivateNetworkDetail;
+            _onBlocked?.Invoke(safe, selected.Check, _aboutPage);
+            return;
+        }
+
+        if (!_hostMayOpen(safe) || !Uri.TryCreate(safe, UriKind.Absolute, out var uri))
+        {
+            StatusText.Text = DonationLinks.UnexpectedHostDetail;
+            _onUnexpectedHost?.Invoke(safe, _aboutPage);
+            return;
+        }
+
+        PinHost(uri, selected.Address);
+        _allowedUrl = safe;
+        PageView.CoreWebView2?.Navigate(safe);
+    }
+
+    private void OnFrameNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (DonationPagePolicy.IsBlankPage(e.Uri))
+        {
+            return;
+        }
+
+        if (!DonationPagePolicy.IsAllowedDocumentUrl(e.Uri) || !_hostMayOpen(e.Uri))
+        {
+            e.Cancel = true;
+            AppLog.Warn("Blocked a donation page frame navigation.");
+        }
+    }
+
+    private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        e.Handled = true;
+        if (string.IsNullOrWhiteSpace(e.Uri))
+        {
+            return;
+        }
+
+        var generation = ++_checkGeneration;
+        _ = CheckAndNavigateAsync(e.Uri, generation);
+    }
+
+    private static void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    {
+        e.State = CoreWebView2PermissionState.Deny;
+    }
+
+    private static void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+    {
+        e.Cancel = true;
+        e.Handled = true;
+        AppLog.Warn("Cancelled a donation page download.");
+    }
+
+    private static void OnContextMenuRequested(object? sender, CoreWebView2ContextMenuRequestedEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private static void OnScriptDialogOpening(object? sender, CoreWebView2ScriptDialogOpeningEventArgs e)
+    {
+        if (e.Kind is CoreWebView2ScriptDialogKind.Alert or CoreWebView2ScriptDialogKind.Beforeunload)
+        {
+            e.Accept();
+        }
+    }
+
+    private static void OnBasicAuthenticationRequested(object? sender, CoreWebView2BasicAuthenticationRequestedEventArgs e)
+    {
+        e.Cancel = true;
+    }
+
+    private static void OnClientCertificateRequested(object? sender, CoreWebView2ClientCertificateRequestedEventArgs e)
+    {
+        e.Cancel = true;
+    }
+
+    private static void OnLaunchingExternalUriScheme(object? sender, CoreWebView2LaunchingExternalUriSchemeEventArgs e)
+    {
+        e.Cancel = true;
+    }
+
+    private static void OnSaveAsUIShowing(object? sender, CoreWebView2SaveAsUIShowingEventArgs e)
+    {
+        e.Cancel = true;
+        e.SuppressDefaultDialog = true;
+    }
+
+    private static void OnServerCertificateErrorDetected(object? sender, CoreWebView2ServerCertificateErrorDetectedEventArgs e)
+    {
+        e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _closed = true;
+        try
+        {
+            PageView.Dispose();
+        }
+        catch
+        {
+            // The control may already be gone.
+        }
+
+        _proxy.Dispose();
+    }
+}

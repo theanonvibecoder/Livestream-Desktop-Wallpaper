@@ -72,6 +72,7 @@ public partial class App : System.Windows.Application
     private CheckProgressWindow? _checksWindow;
     private RecordingTransportWindow? _transportWindow;
     private LiveChatWindow? _liveChatWindow;
+    private DonationPageWindow? _donationPageWindow;
     private bool _liveChatVisible;
     private System.Windows.Threading.DispatcherTimer? _transportTimer;
     private RecordingTransport.PlaybackSample _transportSample;
@@ -2902,6 +2903,13 @@ public partial class App : System.Windows.Application
         window?.CloseFromApp();
     }
 
+    private void CloseDonationPageWindow()
+    {
+        var window = _donationPageWindow;
+        _donationPageWindow = null;
+        window?.CloseFromApp();
+    }
+
     private void ShowTransportWindow()
     {
         if (_quitting || !RecordingTransportMenuAvailable())
@@ -3279,23 +3287,57 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var donationRecheck = await DonationLinks.ClassifyPublicAddressAsync(open);
-        if (donationRecheck != DonationLinks.PublicAddressCheck.Public)
+        var donationRecheck = await DonationLinks.CheckAndSelectPublicAddressAsync(open);
+        if (donationRecheck.Check != DonationLinks.PublicAddressCheck.Public || donationRecheck.Address is null)
         {
-            NoteBlockedOpen(open, donationRecheck);
+            NoteBlockedOpen(open, donationRecheck.Check);
+            return;
+        }
+
+        await OpenCheckedPageAsync(open, donationRecheck.Address, aboutPage: false);
+    }
+
+    private async Task OpenCheckedPageAsync(string url, System.Net.IPAddress address, bool aboutPage)
+    {
+        if (_quitting || DonationLinks.IsNonPublicAddress(address))
+        {
+            if (DonationLinks.IsNonPublicAddress(address))
+            {
+                NoteBlockedOpen(url, DonationLinks.PublicAddressCheck.Private, aboutPage);
+            }
+
             return;
         }
 
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(open)
+            if (_donationPageWindow is null)
             {
-                UseShellExecute = true
-            });
+                var window = new DonationPageWindow();
+                window.Closed += (_, _) =>
+                {
+                    if (ReferenceEquals(_donationPageWindow, window))
+                    {
+                        _donationPageWindow = null;
+                    }
+                };
+                _donationPageWindow = window;
+            }
+
+            await _donationPageWindow.ShowPageAsync(
+                url,
+                address,
+                DonationHostMayOpen,
+                aboutPage,
+                (blockedUrl, check, about) => NoteBlockedOpen(blockedUrl, check, about),
+                NoteUnexpectedDonationHost);
         }
         catch (Exception ex)
         {
-            AppLog.Warn($"Could not open the donation page: {ex.Message}");
+            AppLog.Warn(
+                aboutPage
+                    ? $"Could not open the project about page: {ex.Message}"
+                    : $"Could not open the donation page: {ex.Message}");
         }
     }
 
@@ -3356,24 +3398,14 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var aboutRecheck = await DonationLinks.ClassifyPublicAddressAsync(about.Url);
-        if (aboutRecheck != DonationLinks.PublicAddressCheck.Public)
+        var aboutRecheck = await DonationLinks.CheckAndSelectPublicAddressAsync(about.Url);
+        if (aboutRecheck.Check != DonationLinks.PublicAddressCheck.Public || aboutRecheck.Address is null)
         {
-            NoteBlockedOpen(about.Url, aboutRecheck, aboutPage: true);
+            NoteBlockedOpen(about.Url, aboutRecheck.Check, aboutPage: true);
             return;
         }
 
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(about.Url)
-            {
-                UseShellExecute = true
-            });
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn($"Could not open the project about page: {ex.Message}");
-        }
+        await OpenCheckedPageAsync(about.Url, aboutRecheck.Address, aboutPage: true);
     }
 
     private string ResolveCurrentStreamName()
@@ -3615,6 +3647,7 @@ public partial class App : System.Windows.Application
             try
             {
                 CloseLiveChatWindow();
+                CloseDonationPageWindow();
             }
             catch (Exception ex)
             {

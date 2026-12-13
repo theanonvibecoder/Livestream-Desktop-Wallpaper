@@ -638,6 +638,52 @@ internal static class DonationLinks
         CancellationToken cancellationToken = default) =>
         ClassifyPublicAddressAsync(url, ResolveHostAddressesAsync, cancellationToken);
 
+    /// <summary>
+    /// One lookup used both to accept the host and to choose the address that will be opened.
+    /// A private answer, a mixed answer, or a failed lookup returns no address.
+    /// </summary>
+    internal static Task<(PublicAddressCheck Check, IPAddress? Address)> CheckAndSelectPublicAddressAsync(
+        string url,
+        CancellationToken cancellationToken = default) =>
+        CheckAndSelectPublicAddressAsync(url, ResolveHostAddressesAsync, cancellationToken);
+
+    internal static async Task<(PublicAddressCheck Check, IPAddress? Address)> CheckAndSelectPublicAddressAsync(
+        string url,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryNormalize(url, out var normalized) || !Uri.TryCreate(normalized, UriKind.Absolute, out var uri))
+        {
+            return (PublicAddressCheck.Private, null);
+        }
+
+        try
+        {
+            var addresses = await resolve(uri.IdnHost, cancellationToken).ConfigureAwait(false);
+            if (addresses.Length == 0)
+            {
+                return (PublicAddressCheck.LookupFailed, null);
+            }
+
+            if (addresses.Any(IsNonPublicAddress))
+            {
+                return (PublicAddressCheck.Private, null);
+            }
+
+            var selected = SelectPublicAddress(addresses);
+            if (selected is null || IsNonPublicAddress(selected))
+            {
+                return (PublicAddressCheck.Private, null);
+            }
+
+            return (PublicAddressCheck.Public, selected);
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException)
+        {
+            return (PublicAddressCheck.LookupFailed, null);
+        }
+    }
+
     internal static async Task<PublicAddressCheck> ClassifyPublicAddressAsync(
         string url,
         Func<string, CancellationToken, Task<IPAddress[]>> resolve,

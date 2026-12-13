@@ -1,0 +1,25 @@
+<Window x:Class="ActiveWallpaperAppForLivestreams.DonationPageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Donation page"
+        Width="920"
+        Height="720"
+        MinWidth="480"
+        MinHeight="360"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        ShowInTaskbar="True"
+        Style="{StaticResource DialogWindow}"
+        AutomationProperties.Name="Donation or About page">
+  <DockPanel>
+    <TextBlock x:Name="StatusText"
+               DockPanel.Dock="Top"
+               Margin="10,8,10,6"
+               TextWrapping="Wrap"
+               Text="This page opens only after the app has checked the address."
+               AutomationProperties.Name="Donation page status"/>
+    <wv2:WebView2 x:Name="PageView"
+                  AutomationProperties.Name="Donation or About page"/>
+  </DockPanel>
+</Window>
