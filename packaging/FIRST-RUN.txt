@@ -1,0 +1,11 @@
+Livestream Desktop Wallpaper
+
+This portable copy needs the .NET 8 Desktop Runtime (x64) and the Microsoft Edge WebView2 Runtime.
+Install the .NET 8 Desktop Runtime from https://dotnet.microsoft.com/download/dotnet/8.0
+Install the WebView2 Runtime from https://developer.microsoft.com/microsoft-edge/webview2/
+
+Settings stay in %AppData%\ActiveWallpaperAppForLivestreams.
+YouTube playback data stays in %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2.
+Live chat stays off until you choose Show live chat on the leaf tray menu.
+
+Run ActiveWallpaperAppForLivestreams.exe after unzipping.

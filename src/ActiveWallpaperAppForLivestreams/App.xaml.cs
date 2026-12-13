@@ -72,6 +72,7 @@ public partial class App : System.Windows.Application
     private readonly CheckProgressLog _checkProgress = new();
     private CheckProgressWindow? _checksWindow;
     private RecordingTransportWindow? _transportWindow;
+    private System.Windows.Threading.DispatcherTimer? _siteNightDimTimer;
     private LiveChatWindow? _liveChatWindow;
     private DonationPageWindow? _donationPageWindow;
     private bool _liveChatVisible;
@@ -322,6 +323,14 @@ public partial class App : System.Windows.Application
             _tray.UpdateVolume(_settings.Volume);
             _tray.UpdateBrightness(_settings.MaxBrightness);
             _tray.UpdateQuietHours(_settings.QuietHoursEnabled);
+            _tray.UpdateSiteNightDim(_settings.DimAtSiteNight);
+            _siteNightDimTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMinutes(1)
+            };
+            _siteNightDimTimer.Tick += (_, _) => ApplyScheduledBrightness();
+            _siteNightDimTimer.Start();
+            ApplyScheduledBrightness();
             ApplyWallpaperScreens();
             PublishAvailabilityMenu();
             ApplyAutoFirstAvailableAtStartup();
@@ -342,6 +351,7 @@ public partial class App : System.Windows.Application
             _tray.BrightnessChanging += (_, brightness) => QueueUi(() => PreviewBrightnessAsync(brightness));
             _tray.BrightnessChanged += (_, brightness) => QueueUi(() => CommitBrightnessAsync(brightness));
             _tray.QuietHoursRequested += (_, _) => QueueUi(ShowQuietHoursAsync);
+            _tray.SiteNightDimToggled += (_, _) => QueueUi(ToggleSiteNightDimAsync);
             _tray.UpdateCheckRequested += (_, _) => QueueUi(ShowUpdateCheckAsync);
             _tray.WallpaperScreensChanged += (_, choice) => QueueUi(() => SetWallpaperScreensAsync(choice));
             _tray.DonateRequested += (_, _) => QueueUi(OpenDonationAsync);
@@ -3203,6 +3213,7 @@ public partial class App : System.Windows.Application
         _tray?.UpdateAboutProject(DonationLinks.AboutMenuText(playing, _settings.NoLiveStream), playing?.AboutUrl);
         var transport = RecordingTransportMenuAvailable();
         _tray?.UpdateRecordingTransport(transport);
+        ApplyScheduledBrightness();
         if (!transport && _transportWindow is { IsVisible: true })
         {
             _transportWindow.Close();
@@ -3295,7 +3306,7 @@ public partial class App : System.Windows.Application
         }
 
         _settings.MaxBrightness = WallpaperHost.ClampBrightness(brightness);
-        return _host.SetBrightnessAsync(_settings.MaxBrightness);
+        return _host.SetBrightnessAsync(ScheduledBrightness());
     }
 
     private Task CommitBrightnessAsync(int brightness)
@@ -3305,7 +3316,52 @@ public partial class App : System.Windows.Application
         RefreshTrayStatus();
         return _host is null || _quitting
             ? Task.CompletedTask
-            : _host.SetBrightnessAsync(_settings.MaxBrightness);
+            : _host.SetBrightnessAsync(ScheduledBrightness());
+    }
+
+    private int ScheduledBrightness() =>
+        BrightnessSchedule.EffectiveBrightness(
+            _settings.DimAtSiteNight,
+            _settings.MaxBrightness,
+            PlayingCatalogStream()?.TimeZone ?? PlayingRecordingTimeZone(),
+            DateTimeOffset.Now);
+
+    private string? PlayingRecordingTimeZone()
+    {
+        var title = FindPlayingRecordingTitle();
+        if (title is null || _catalogService is null)
+        {
+            return null;
+        }
+
+        return _catalogService.FamilyFriendlyCategories
+            .SelectMany(category => category.Streams)
+            .FirstOrDefault(stream => string.Equals(stream.ChannelId, RecordedBroadcasts.DustupsRanchChannelId, StringComparison.Ordinal))
+            ?.TimeZone;
+    }
+
+    private void ApplyScheduledBrightness()
+    {
+        if (_quitting || _host is null)
+        {
+            return;
+        }
+
+        _ = _host.SetBrightnessAsync(ScheduledBrightness());
+    }
+
+    private Task ToggleSiteNightDimAsync()
+    {
+        if (_quitting || _settingsService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _settings.DimAtSiteNight = !_settings.DimAtSiteNight;
+        _settingsService.Save(_settings);
+        _tray?.UpdateSiteNightDim(_settings.DimAtSiteNight);
+        ApplyScheduledBrightness();
+        return Task.CompletedTask;
     }
 
     private Task ShowQuietHoursAsync()

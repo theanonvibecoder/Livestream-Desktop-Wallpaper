@@ -1,6 +1,6 @@
 # Livestream Desktop Wallpaper
 
-**Version:** `v0.4.0.12` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.4.0.13` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -58,11 +58,11 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| Self-contained zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-win-x64-self-contained.zip` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-sideload.msix` |
+| Self-contained zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-win-x64-self-contained.zip` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
@@ -90,9 +90,9 @@ The MSIX uses desktop-bridge / `runFullTrust` layout suitable for a future Store
 
 ### Portable run
 
-Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `ActiveWallpaperAppForLivestreams.exe`. Requires .NET 8 Desktop + WebView2 on the machine. The zip includes `LICENSE` and `NOTICE`.
+Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `ActiveWallpaperAppForLivestreams.exe`. Requires .NET 8 Desktop + WebView2 on the machine. The zip includes `LICENSE`, `NOTICE`, and `FIRST-RUN.txt`. That note names the runtime requirements and says settings stay under `%AppData%\ActiveWallpaperAppForLivestreams`.
 
-The self-contained zip is a separate artifact. It includes the .NET 8 Desktop Runtime, so that runtime does not have to be installed first. It still needs the Microsoft Edge WebView2 Runtime. Unzip `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-win-x64-self-contained.zip` and run `ActiveWallpaperAppForLivestreams.exe`. The framework-dependent portable zip, the MSI, and the MSIX stay the normal packages.
+The self-contained zip is a separate artifact. It includes the .NET 8 Desktop Runtime, so that runtime does not have to be installed first. It still needs the Microsoft Edge WebView2 Runtime. Unzip `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-win-x64-self-contained.zip` and run `ActiveWallpaperAppForLivestreams.exe`. The framework-dependent portable zip, the MSI, and the MSIX stay the normal packages.
 
 Quick Install and the developer CLI `install` in `scripts\Dev.ps1` stop when the .NET 8 Desktop Runtime or the WebView2 Runtime is missing. The message names the missing runtime and the download page: https://dotnet.microsoft.com/download/dotnet/8.0 for the x64 .NET 8 Desktop Runtime, and https://developer.microsoft.com/microsoft-edge/webview2/ for the Evergreen WebView2 Runtime. Setup does not download or install either runtime. The MSI stops with the same names and pages when a required runtime is missing. If WebView2 is missing when the app starts, a prompt names that runtime and the same download page. A framework-dependent copy cannot show its own prompt when the .NET 8 Desktop Runtime is missing, because the app has not started. Use the self-contained zip in that case, or install the runtime first.
 
@@ -101,9 +101,9 @@ Quick Install and the developer CLI `install` in `scripts\Dev.ps1` stop when the
 The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line. When setup finishes, **Launch Livestream Desktop Wallpaper** is checked, and the app starts in the installing user's session rather than as the elevated setup process. A quiet or basic install starts it too. Pass `WIXUI_EXITDIALOGOPTIONALCHECKBOX=0` to leave it stopped:
 
 ```powershell
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-win-x64.msi REMOVE=StartAtLogon
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-win-x64.msi NOFIRSTAVAILABLE=1
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.12-win-x64.msi WIXUI_EXITDIALOGOPTIONALCHECKBOX=0
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-win-x64.msi NOFIRSTAVAILABLE=1
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.13-win-x64.msi WIXUI_EXITDIALOGOPTIONALCHECKBOX=0
 ```
 
 Windows Settings shows the green leaf from the app icon. Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.
@@ -155,11 +155,12 @@ Left-click or right-click the leaf icon to open the menu. Choosing a stream does
 - **Mute / Unmute** — rebuilds embed `mute=` and applies DOM/script backup after navigation. The caption is the action, with no checkmark.
 - **Pause / Resume** — **best-effort only** via page JS / player postMessage; may no-op on some embeds. Mute and Reload remain reliable.
 - **Reload**
-- **Show live chat** — a top-level item on the leaf tray menu. Chat stays off until you turn it on. It shows YouTube's live chat for the current stream in a separate window, and it does not open at launch. The choice is not saved. While the session is locked, a fullscreen app is in front, or quiet hours are on, an open chat window is hidden and its browser is suspended, then shown again when playback resumes.
+- **Show live chat** — a top-level item on the leaf tray menu. Chat stays off until you turn it on. While chat is open, the same item reads **Hide live chat**. It shows YouTube's live chat for the current stream in a separate window, and it does not open at launch. The choice is not saved. While the session is locked, a fullscreen app is in front, or quiet hours are on, an open chat window is hidden and its browser is suspended, then shown again when playback resumes.
+- **Dim at the site's night** — off until you turn it on. Outside the playing site's daytime window, about 7:00 to 19:00 in that site's time zone, the picture uses 60 percent of the brightness slider. Volume stays as it is. A site with no known time zone keeps the slider brightness. The choice is saved as `dimAtSiteNight`.
 - **Clear browser data on next start** — a check means the next launch deletes the WebView2 folder and the WebView2Chat folder under `%LocalAppData%\ActiveWallpaperAppForLivestreams`. Those folders hold YouTube playback data and live chat data on this PC. Choosing it does not delete anything until the next start, after the browser has exited. Choosing it again cancels that. A short cue confirms it is armed.
 - **Check for updates…** — opens **Version Updates**. That window shows the running version. **Check For Updates** on the window is the only check, and nothing checks at startup or on a timer. This copy has no update page, so the button says so and does not contact a server. A build compiled with `STORE_BUILD` uses that same button to open Microsoft Store updates.
 - **Quit Livestream Desktop Wallpaper** — sits above **About…** on the main menu. A click next to the tray hits **Family Friendly streams** first, unless **Recording transport…** is showing, when that bottom row is nearest the tray. It detaches WorkerW, waits briefly for an in-flight suspend or player command, stops a stream change that is still running, disposes WebView2, and removes the tray icon. If that player work does not finish, quit continues. Closing the process does not wait on the UI thread for the WebView dispose.
-- **About…** — the product name, version, that the app is free, a brief Apache License 2.0 pointer, where playback and live chat data are stored, that **Show live chat** stays off until you turn it on, and that a donation link or project About page to a private network is left closed. **Quit** stays above it. **Family Friendly streams** is the last visible row unless a pre-recorded video is playing, when **Recording transport…** is the bottom row under a separator.
+- **About…** — the product name, version, that the app is free, a brief Apache License 2.0 pointer, where playback and live chat data are stored, that **Show live chat** stays off until you turn it on and reads **Hide live chat** while chat is open, that a donation link or project About page to a private network is left closed, and that a refused page says **Donation page stayed closed** or **About page stayed closed**. **Quit** stays above it. **Family Friendly streams** is the last visible row unless a pre-recorded video is playing, when **Recording transport…** is the bottom row under a separator.
 
 ## Known limitations
 

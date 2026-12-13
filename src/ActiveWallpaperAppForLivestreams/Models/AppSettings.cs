@@ -29,6 +29,12 @@ public sealed class AppSettings
     public int MaxBrightness { get; set; } = 100;
 
     /// <summary>
+    /// When true, the picture dims outside the playing site's daytime window.
+    /// Missing from an older settings file keeps this off. Volume is not changed.
+    /// </summary>
+    public bool DimAtSiteNight { get; set; }
+
+    /// <summary>
     /// When true, the wallpaper suspends between <see cref="QuietHoursStartMinutes"/> and
     /// <see cref="QuietHoursEndMinutes"/> in local time. Missing from an older settings file means off.
     /// </summary>

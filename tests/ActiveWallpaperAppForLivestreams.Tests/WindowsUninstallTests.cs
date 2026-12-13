@@ -50,12 +50,15 @@ public class WindowsUninstallTests
     {
         Assert.Equal("Livestream Desktop Wallpaper", AppVersion.ProductName);
         Assert.Equal("About Livestream Desktop Wallpaper", AppVersion.AboutTitle);
-        Assert.Equal("v0.4.0.12", AppVersion.Display);
+        Assert.Equal("v0.4.0.13", AppVersion.Display);
         Assert.Contains("free", AppVersion.PriceLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Apache License 2.0", AppVersion.LicenseLine, StringComparison.Ordinal);
         Assert.Contains("WebView2", AppVersion.BrowserDataLine, StringComparison.Ordinal);
         Assert.Contains("WebView2Chat", AppVersion.BrowserDataLine, StringComparison.Ordinal);
         Assert.Contains("Show live chat", AppVersion.BrowserDataLine, StringComparison.Ordinal);
+        Assert.Contains("Hide live chat", AppVersion.BrowserDataLine, StringComparison.Ordinal);
+        Assert.Contains("About page stayed closed", AppVersion.DonationSafetyLine, StringComparison.Ordinal);
+        Assert.Contains("Donation page stayed closed", AppVersion.DonationSafetyLine, StringComparison.Ordinal);
         Assert.Contains("Clear browser data on next start", AppVersion.BrowserDataLine, StringComparison.Ordinal);
         Assert.Contains("private network", AppVersion.DonationSafetyLine, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("could not be looked up", AppVersion.DonationSafetyLine, StringComparison.Ordinal);

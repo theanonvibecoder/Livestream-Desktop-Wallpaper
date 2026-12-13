@@ -19,6 +19,7 @@ public sealed class TrayIconService : IDisposable
     private readonly TrackBar _brightnessTrack;
     private readonly ToolStripControlHost _brightnessHost;
     private readonly ToolStripMenuItem _quietHoursItem;
+    private readonly ToolStripMenuItem _siteNightDimItem;
     private readonly ToolStripMenuItem _screensRoot;
     private readonly ToolStripMenuItem _donateItem;
     private readonly ToolStripMenuItem _aboutProjectItem;
@@ -90,6 +91,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler<int>? BrightnessChanging;
     public event EventHandler<int>? BrightnessChanged;
     public event EventHandler? QuietHoursRequested;
+    public event EventHandler? SiteNightDimToggled;
     public event EventHandler? UpdateCheckRequested;
     public event EventHandler? PauseToggled;
     internal event EventHandler<WallpaperChoice>? WallpaperScreensChanged;
@@ -248,6 +250,20 @@ public sealed class TrayIconService : IDisposable
             }
         };
 
+        _siteNightDimItem = new ToolStripMenuItem(BrightnessSchedule.MenuCaption)
+        {
+            CheckOnClick = false,
+            Checked = false,
+            ToolTipText = "Dim the picture outside the playing site's daytime window. This stays off until you turn it on, and it does not change the volume."
+        };
+        _siteNightDimItem.Click += (_, _) =>
+        {
+            if (!_disposed)
+            {
+                SiteNightDimToggled?.Invoke(this, EventArgs.Empty);
+            }
+        };
+
         _screensRoot = new ToolStripMenuItem("Screens")
         {
             ToolTipText = "Turn each screen on or off. One picture spans the screens that are on. The last screen stays on."
@@ -348,6 +364,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_screensRoot);
         _menu.Items.Add(_quietHoursItem);
+        _menu.Items.Add(_siteNightDimItem);
         _menu.Items.Add(_brightnessCaption);
         _menu.Items.Add(_brightnessHost);
         _menu.Items.Add(_volumeCaption);
@@ -1557,6 +1574,17 @@ public sealed class TrayIconService : IDisposable
         _brightnessTrack.Value = _brightness;
         _brightnessInternal = false;
         _brightnessCaption.Text = BrightnessCaption(_brightness);
+    }
+
+    public void UpdateSiteNightDim(bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _siteNightDimItem.Checked = enabled;
+        _siteNightDimItem.Text = BrightnessSchedule.Caption(enabled);
     }
 
     public void UpdateQuietHours(bool enabled)
