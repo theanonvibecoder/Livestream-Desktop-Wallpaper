@@ -122,6 +122,25 @@ public partial class App : System.Windows.Application
 
         base.OnStartup(e);
 
+        if (!RuntimePrerequisitePrompt.IsWebView2RuntimeAvailable())
+        {
+            try
+            {
+                System.Windows.MessageBox.Show(
+                    RuntimePrerequisitePrompt.WebView2MissingMessage,
+                    AppVersion.ProductName,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            catch
+            {
+                // The message is the prompt. A desktop without a message box still stops here.
+            }
+
+            Shutdown();
+            return;
+        }
+
         DispatcherUnhandledException += (_, args) =>
         {
             AppLog.Error("Unhandled UI exception.", args.Exception);
@@ -369,7 +388,7 @@ public partial class App : System.Windows.Application
             {
                 _tray?.ShowInfo(
                     AppVersion.ProductName,
-                    "Startup failed. Check %AppData%\\ActiveWallpaperAppForLivestreams\\app.log. WebView2 Runtime may be missing.");
+                    "Startup failed. Check %AppData%\\ActiveWallpaperAppForLivestreams\\app.log. If the Microsoft Edge WebView2 Runtime is missing, install it from https://developer.microsoft.com/microsoft-edge/webview2/");
             }
             catch
             {
