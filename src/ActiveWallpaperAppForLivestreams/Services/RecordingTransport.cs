@@ -74,6 +74,53 @@ public static class RecordingTransport
         double SliderValue,
         double SliderMaximum);
 
+    /// <summary>
+    /// Previous or next Dustups Ranch recording. Direction is -1 or 1.
+    /// The ends of the list stay on the current recording.
+    /// </summary>
+    public static Models.CatalogStream? NeighborRecording(
+        IReadOnlyList<Models.CatalogStream> recordings,
+        string? currentUrl,
+        int direction)
+    {
+        if (recordings.Count == 0 || direction is not (-1 or 1) || string.IsNullOrWhiteSpace(currentUrl))
+        {
+            return null;
+        }
+
+        var index = -1;
+        for (var i = 0; i < recordings.Count; i++)
+        {
+            if (string.Equals(recordings[i].Url, currentUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var next = index + direction;
+        if (next < 0 || next >= recordings.Count)
+        {
+            return null;
+        }
+
+        var candidate = recordings[next];
+        if (candidate.ChannelId is null
+            || !string.Equals(candidate.ChannelId, RecordedBroadcasts.DustupsRanchChannelId, StringComparison.Ordinal)
+            || string.IsNullOrWhiteSpace(candidate.Id)
+            || !candidate.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return candidate;
+    }
+
     public static bool OffersTimeline(string? selectedStreamId, bool knownRecording) =>
         string.IsNullOrWhiteSpace(selectedStreamId) && knownRecording;
 

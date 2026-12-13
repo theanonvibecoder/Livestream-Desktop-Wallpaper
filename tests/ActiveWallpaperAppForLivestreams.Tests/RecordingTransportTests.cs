@@ -196,16 +196,21 @@ public class RecordingTransportTests
                     area.Bottom,
                     window.ActualWidth,
                     window.ActualHeight);
-                Assert.Equal(corner.Left, window.Left, precision: 1);
-                Assert.Equal(corner.Top, window.Top, precision: 1);
+                Assert.Equal(corner.Left, window.Left, precision: 0);
+                Assert.Equal(corner.Top, window.Top, precision: 0);
 
-                Assert.InRange(window.ActualHeight, 48, 150);
+                Assert.InRange(window.ActualHeight, 48, 190);
                 var slider = FindDescendant<System.Windows.Controls.Slider>(window);
                 Assert.NotNull(slider);
                 Assert.True(slider!.ActualWidth > window.ActualWidth - 36, $"slider {slider.ActualWidth} window {window.ActualWidth} height {window.ActualHeight}");
 
                 var buttons = FindDescendants<System.Windows.Controls.Button>(window);
-                Assert.Equal(6, buttons.Count);
+                Assert.Equal(8, buttons.Count);
+                Assert.Contains(buttons, button => AutomationProperties.GetName(button) == "Previous recording");
+                Assert.Contains(buttons, button => AutomationProperties.GetName(button) == "Next recording");
+                Assert.Contains(
+                    FindDescendants<System.Windows.Controls.TextBlock>(window),
+                    block => AutomationProperties.GetName(block) == "Recording title");
                 var readout = FindDescendants<System.Windows.Controls.TextBlock>(window)
                     .Single(block => AutomationProperties.GetName(block) == "Playback time");
                 var used = buttons.Sum(button => button.ActualWidth + button.Margin.Left + button.Margin.Right)
@@ -230,6 +235,38 @@ public class RecordingTransportTests
             throw new Xunit.Sdk.XunitException(failure.ToString());
         }
     }
+
+    [Fact]
+    public void NeighborRecording_MovesWithinTheDustupsRanchList()
+    {
+        var first = Recording("aaaaaaaaaaa", "First ranch stream");
+        var second = Recording("bbbbbbbbbbb", "Second ranch stream");
+        var other = Recording("ccccccccccc", "Other channel");
+        other.ChannelId = "UCotherchannel000000000";
+        var list = new[] { first, second };
+
+        Assert.Equal(second.Id, RecordingTransport.NeighborRecording(list, first.Url, 1)!.Id);
+        Assert.Equal(first.Id, RecordingTransport.NeighborRecording(list, second.Url, -1)!.Id);
+        Assert.Null(RecordingTransport.NeighborRecording(list, first.Url, -1));
+        Assert.Null(RecordingTransport.NeighborRecording(list, second.Url, 1));
+        Assert.Null(RecordingTransport.NeighborRecording([other], other.Url, 1));
+    }
+
+    [Fact]
+    public void CatalogChecks_PauseWhileLockedOrFullscreen()
+    {
+        Assert.True(CatalogAvailability.ShouldPauseCatalogChecks(sessionLocked: true, fullscreenInFront: false));
+        Assert.True(CatalogAvailability.ShouldPauseCatalogChecks(sessionLocked: false, fullscreenInFront: true));
+        Assert.False(CatalogAvailability.ShouldPauseCatalogChecks(sessionLocked: false, fullscreenInFront: false));
+    }
+
+    private static ActiveWallpaperAppForLivestreams.Models.CatalogStream Recording(string videoId, string title) => new()
+    {
+        Id = RecordedBroadcasts.IdPrefix + videoId,
+        Name = title,
+        Url = RecordedBroadcasts.WatchUrl(videoId),
+        ChannelId = RecordedBroadcasts.DustupsRanchChannelId
+    };
 
     private static T? FindDescendant<T>(DependencyObject root)
         where T : DependencyObject

@@ -36,6 +36,24 @@ public partial class DonationPageWindow : Window
         Closed += OnClosed;
     }
 
+    internal void ShowChecking(bool aboutPage)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        _aboutPage = aboutPage;
+        Title = aboutPage ? "About page" : "Donation page";
+        StatusText.Text = aboutPage
+            ? "Checking the About address before this page opens."
+            : "Checking the donation address before this page opens.";
+        if (!IsVisible)
+        {
+            Show();
+        }
+    }
+
     internal async Task<bool> ShowPageAsync(
         string url,
         IPAddress address,

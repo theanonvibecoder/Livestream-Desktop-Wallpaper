@@ -1385,12 +1385,35 @@ public partial class App : System.Windows.Application
     {
         try
         {
+            if (CatalogAvailability.ShouldPauseCatalogChecks(_sessionLocked, _demandHold))
+            {
+                return;
+            }
+
             await ProbeCatalogAvailabilityAsync().ConfigureAwait(true);
         }
         finally
         {
-            ArmCatalogProbe(startup: false);
+            if (CatalogAvailability.ShouldPauseCatalogChecks(_sessionLocked, _demandHold))
+            {
+                ArmPausedCatalogProbe();
+            }
+            else
+            {
+                ArmCatalogProbe(startup: false);
+            }
         }
+    }
+
+    private void ArmPausedCatalogProbe()
+    {
+        if (_quitting || _catalogAvailabilityTimer is null)
+        {
+            return;
+        }
+
+        _catalogAvailabilityTimer.Interval = CatalogAvailability.PausedCheckRetry;
+        _catalogAvailabilityTimer.Start();
     }
 
     private async Task ProbeCatalogAvailabilityAsync()
@@ -2971,6 +2994,29 @@ public partial class App : System.Windows.Application
         window?.CloseFromApp();
     }
 
+    private void ShowDonationChecking(bool aboutPage)
+    {
+        if (_quitting)
+        {
+            return;
+        }
+
+        if (_donationPageWindow is null)
+        {
+            var window = new DonationPageWindow();
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_donationPageWindow, window))
+                {
+                    _donationPageWindow = null;
+                }
+            };
+            _donationPageWindow = window;
+        }
+
+        _donationPageWindow.ShowChecking(aboutPage);
+    }
+
     private void CloseDonationPageWindow()
     {
         var window = _donationPageWindow;
@@ -2995,6 +3041,8 @@ public partial class App : System.Windows.Application
         var window = new RecordingTransportWindow();
         window.PauseRequested += (_, _) => QueueUi(TogglePauseAsync);
         window.SeekRequested += (_, seconds) => QueueUi(() => SeekRecordingAsync(seconds));
+        window.PreviousRequested += (_, _) => QueueUi(() => PlayNeighborRecordingAsync(-1));
+        window.NextRequested += (_, _) => QueueUi(() => PlayNeighborRecordingAsync(1));
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_transportWindow, window))
@@ -3069,6 +3117,20 @@ public partial class App : System.Windows.Application
         {
             Interlocked.Exchange(ref _transportPollBusy, 0);
         }
+    }
+
+    private IReadOnlyList<CatalogStream> DustupsRecordings() =>
+        CurrentRecordedMenu().Channels.SelectMany(channel => channel.Recordings).ToList();
+
+    private Task PlayNeighborRecordingAsync(int direction)
+    {
+        if (_quitting || !IsRecordingPlayback())
+        {
+            return Task.CompletedTask;
+        }
+
+        var next = RecordingTransport.NeighborRecording(DustupsRecordings(), _settings.LastUrl, direction);
+        return next is null ? Task.CompletedTask : ApplyCatalogStreamAsync(next);
     }
 
     private async Task SeekRecordingAsync(double seconds)
@@ -3305,12 +3367,14 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        ShowDonationChecking(aboutPage: false);
         var open = url;
         try
         {
             var resolved = await DonationLinks.ResolveBrowserUrlAsync(url, stream?.AboutUrl);
             if (string.IsNullOrEmpty(resolved))
             {
+                CloseDonationPageWindow();
                 NotePrivateDonation(url);
                 return;
             }
@@ -3338,6 +3402,7 @@ public partial class App : System.Windows.Application
         var followed = await DonationLinks.ResolveDonationRedirectsAsync(open, DonationHostMayOpen);
         if (followed.HostRefused || followed.Refusal == DonationLinks.DonationOpenRefusal.UnexpectedHost)
         {
+            CloseDonationPageWindow();
             NoteUnexpectedDonationHost(open, aboutPage: false);
             return;
         }
@@ -3346,6 +3411,7 @@ public partial class App : System.Windows.Application
             || string.IsNullOrEmpty(followed.Url)
             || followed.Refusal != DonationLinks.DonationOpenRefusal.None)
         {
+            CloseDonationPageWindow();
             NoteDonationRefusal(open, followed);
             return;
         }
@@ -3355,12 +3421,14 @@ public partial class App : System.Windows.Application
         var donationCheck = await DonationLinks.ClassifyPublicAddressAsync(open);
         if (donationCheck != DonationLinks.PublicAddressCheck.Public)
         {
+            CloseDonationPageWindow();
             NoteBlockedOpen(open, donationCheck);
             return;
         }
 
         if (!DonationHostMayOpen(open))
         {
+            CloseDonationPageWindow();
             NoteUnexpectedDonationHost(open, aboutPage: false);
             return;
         }
@@ -3368,6 +3436,7 @@ public partial class App : System.Windows.Application
         var donationRecheck = await DonationLinks.CheckAndSelectPublicAddressAsync(open);
         if (donationRecheck.Check != DonationLinks.PublicAddressCheck.Public || donationRecheck.Address is null)
         {
+            CloseDonationPageWindow();
             NoteBlockedOpen(open, donationRecheck.Check);
             return;
         }
@@ -3453,15 +3522,18 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        ShowDonationChecking(aboutPage: true);
         var about = await DonationLinks.ResolveAboutBrowserUrlAsync(url, DonationHostMayOpen);
         if (about.HostRefused)
         {
+            CloseDonationPageWindow();
             NoteUnexpectedDonationHost(url, aboutPage: true);
             return;
         }
 
         if (about.Check != DonationLinks.PublicAddressCheck.Public || string.IsNullOrEmpty(about.Url))
         {
+            CloseDonationPageWindow();
             NoteBlockedOpen(
                 url,
                 about.Check == DonationLinks.PublicAddressCheck.Public
@@ -3478,6 +3550,7 @@ public partial class App : System.Windows.Application
 
         if (!DonationHostMayOpen(about.Url))
         {
+            CloseDonationPageWindow();
             NoteUnexpectedDonationHost(about.Url, aboutPage: true);
             return;
         }
@@ -3485,6 +3558,7 @@ public partial class App : System.Windows.Application
         var aboutRecheck = await DonationLinks.CheckAndSelectPublicAddressAsync(about.Url);
         if (aboutRecheck.Check != DonationLinks.PublicAddressCheck.Public || aboutRecheck.Address is null)
         {
+            CloseDonationPageWindow();
             NoteBlockedOpen(about.Url, aboutRecheck.Check, aboutPage: true);
             return;
         }

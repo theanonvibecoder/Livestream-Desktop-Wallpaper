@@ -11,6 +11,12 @@ internal static class CatalogAvailability
 {
     internal static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(15);
 
+    internal static readonly TimeSpan PausedCheckRetry = TimeSpan.FromSeconds(2);
+
+    /// <summary>Catalog availability checks wait while the session is locked or a fullscreen app is in front.</summary>
+    internal static bool ShouldPauseCatalogChecks(bool sessionLocked, bool fullscreenInFront) =>
+        sessionLocked || fullscreenInFront;
+
     /// <summary>
     /// One document at a time. A burst of channel pages is what YouTube answers with a shell
     /// that still looks like a YouTube document and then gets recorded as "not live".
