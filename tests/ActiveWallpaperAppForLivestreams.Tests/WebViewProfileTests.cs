@@ -61,6 +61,42 @@ public class WebViewProfileTests
     }
 
     [Fact]
+    public void TryClearBrowserData_RemovesPerScreenPlaybackFoldersOnly()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "aw-webview-screens-" + Guid.NewGuid().ToString("N"));
+        var wallpaper = Path.Combine(root, WebViewProfile.FolderName);
+        var chat = Path.Combine(root, LiveChatPolicy.UserDataFolderName);
+        var screen = Path.Combine(root, "WebView2ScreenDISPLAY2");
+        var other = Path.Combine(root, "WebView2Donation");
+        var lookalike = Path.Combine(root, "WebView2Screen");
+        Directory.CreateDirectory(wallpaper);
+        Directory.CreateDirectory(chat);
+        Directory.CreateDirectory(screen);
+        Directory.CreateDirectory(other);
+        Directory.CreateDirectory(lookalike);
+        File.WriteAllText(Path.Combine(screen, "cache.bin"), "cache");
+        File.WriteAllText(Path.Combine(other, "keep.bin"), "keep");
+        try
+        {
+            Assert.True(WebViewProfile.TryClearBrowserData(wallpaper, chat, out var detail));
+            Assert.Contains("per-screen", detail, StringComparison.OrdinalIgnoreCase);
+            Assert.False(Directory.Exists(wallpaper));
+            Assert.False(Directory.Exists(chat));
+            Assert.False(Directory.Exists(screen));
+            Assert.True(Directory.Exists(other));
+            Assert.True(File.Exists(Path.Combine(other, "keep.bin")));
+            Assert.True(Directory.Exists(lookalike));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void TryClearBrowserData_RefusesAChatFolderWithTheWrongName()
     {
         var root = Path.Combine(Path.GetTempPath(), "aw-webview-chat-other-" + Guid.NewGuid().ToString("N"));

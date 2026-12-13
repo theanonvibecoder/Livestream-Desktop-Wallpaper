@@ -226,6 +226,8 @@ public partial class DonationPageWindow : Window
     {
         core.NavigationStarting += OnNavigationStarting;
         core.FrameNavigationStarting += OnFrameNavigationStarting;
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += OnWebResourceRequested;
         core.NavigationCompleted += OnNavigationCompleted;
         core.SourceChanged += OnSourceChanged;
         core.FrameNavigationCompleted += OnFrameNavigationCompleted;
@@ -326,6 +328,100 @@ public partial class DonationPageWindow : Window
                 StatusText.Text = DonationLinks.UnexpectedHostDetail;
                 _onUnexpectedHost?.Invoke(e.Uri, _aboutPage);
             }
+
+            return;
+        }
+
+        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var frameUri))
+        {
+            _ = PinFrameHostAsync(frameUri);
+        }
+    }
+
+    private async Task PinFrameHostAsync(Uri frameUri)
+    {
+        if (_closed || string.IsNullOrWhiteSpace(frameUri.IdnHost))
+        {
+            return;
+        }
+
+        var address = await _proxy.EnsureCheckedAddressAsync(frameUri.IdnHost).ConfigureAwait(true);
+        if (_closed || address is null || DonationLinks.IsNonPublicAddress(address))
+        {
+            return;
+        }
+
+        _proxy.Pin(frameUri.IdnHost, address);
+        _proxy.Pin(frameUri.Host, address);
+        _proxy.Pin(frameUri.DnsSafeHost, address);
+    }
+
+    private void OnWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (_closed || !Uri.TryCreate(e.Request?.Uri, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(uri.IdnHost))
+        {
+            return;
+        }
+
+        if (_proxy.TryGetCheckedAddress(uri.IdnHost, out var pinned)
+            || _proxy.TryGetCheckedAddress(uri.Host, out pinned))
+        {
+            if (DonationLinks.IsNonPublicAddress(pinned))
+            {
+                e.Response = PageView.CoreWebView2?.Environment.CreateWebResourceResponse(
+                    null,
+                    403,
+                    "Blocked",
+                    "Content-Type: text/plain");
+            }
+
+            return;
+        }
+
+        var deferral = e.GetDeferral();
+        _ = PinResourceHostAsync(uri, e, deferral);
+    }
+
+    private async Task PinResourceHostAsync(
+        Uri uri,
+        CoreWebView2WebResourceRequestedEventArgs e,
+        CoreWebView2Deferral deferral)
+    {
+        try
+        {
+            var address = await _proxy.EnsureCheckedAddressAsync(uri.IdnHost).ConfigureAwait(true);
+            if (_closed)
+            {
+                return;
+            }
+
+            if (address is null || DonationLinks.IsNonPublicAddress(address))
+            {
+                e.Response = PageView.CoreWebView2?.Environment.CreateWebResourceResponse(
+                    null,
+                    403,
+                    "Blocked",
+                    "Content-Type: text/plain");
+                return;
+            }
+
+            _proxy.Pin(uri.IdnHost, address);
+            _proxy.Pin(uri.Host, address);
+            _proxy.Pin(uri.DnsSafeHost, address);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Donation page resource check failed: " + ex.Message);
+        }
+        finally
+        {
+            deferral.Complete();
         }
     }
 

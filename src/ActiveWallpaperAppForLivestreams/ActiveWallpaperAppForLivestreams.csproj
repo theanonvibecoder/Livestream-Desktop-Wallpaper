@@ -15,10 +15,10 @@
     <!-- WPF's generated Main does not call SetHighDpiMode, so app.manifest carries PerMonitorV2.
          WFAC010 assumes a WinForms entry point and would drop that section. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>0.4.0.15</Version>
-    <AssemblyVersion>0.4.0.15</AssemblyVersion>
-    <FileVersion>0.4.0.15</FileVersion>
-    <InformationalVersion>v0.4.0.15</InformationalVersion>
+    <Version>0.4.0.16</Version>
+    <AssemblyVersion>0.4.0.16</AssemblyVersion>
+    <FileVersion>0.4.0.16</FileVersion>
+    <InformationalVersion>v0.4.0.16</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Livestream Desktop Wallpaper</Product>
     <Authors>Active Wallpaper contributors</Authors>
@@ -36,6 +36,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Catalog\stream-catalog.json" />
     <None Include="Catalog\stream-catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\privacy-policy.txt" Link="privacy-policy.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Remove="Fonts\Figtree-Regular.ttf" />
     <Resource Include="Fonts\Figtree-Regular.ttf" />
   </ItemGroup>

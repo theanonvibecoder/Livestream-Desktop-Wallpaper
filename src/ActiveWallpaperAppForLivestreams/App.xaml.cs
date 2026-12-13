@@ -3306,7 +3306,9 @@ public partial class App : System.Windows.Application
         }
 
         _settings.MaxBrightness = WallpaperHost.ClampBrightness(brightness);
-        return _host.SetBrightnessAsync(ScheduledBrightness());
+        var applied = ScheduledBrightness();
+        _tray?.UpdateAppliedBrightness(_settings.MaxBrightness, applied);
+        return _host.SetBrightnessAsync(applied);
     }
 
     private Task CommitBrightnessAsync(int brightness)
@@ -3347,7 +3349,9 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _ = _host.SetBrightnessAsync(ScheduledBrightness());
+        var applied = ScheduledBrightness();
+        _tray?.UpdateAppliedBrightness(_settings.MaxBrightness, applied);
+        _ = _host.SetBrightnessAsync(applied);
     }
 
     private Task ToggleSiteNightDimAsync()

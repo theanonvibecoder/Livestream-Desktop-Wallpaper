@@ -1,7 +1,7 @@
 Livestream Desktop Wallpaper
 Privacy Policy
 
-Version: v0.4.0.15
+Version: v0.4.0.16
 Date: 13 December 2026
 
 This policy describes what Livestream Desktop Wallpaper does with information on the computer where it runs.
@@ -14,7 +14,7 @@ What stays on the computer
 
 Settings, the availability log, saved recording links, and app.log stay on the computer under %AppData%\ActiveWallpaperAppForLivestreams.
 
-YouTube playback data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2. Live chat data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2Chat. Donation and project About page data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2Donation. Clear browser data on next start removes the playback and live chat folders the next time the app opens.
+YouTube playback data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2. Live chat data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2Chat. Donation and project About page data stays under %LocalAppData%\ActiveWallpaperAppForLivestreams\WebView2Donation. Clear browser data on next start removes the playback folder, the per-screen playback folders, and the live chat folder the next time the app opens.
 
 Uninstall keeps settings, the availability log, and saved recording links unless Purge is used.
 

@@ -14,18 +14,116 @@ internal static class WebViewProfile
 
     internal const string ClearCueTitle = "Browser data";
 
-    internal const string ClearCueDetail = "Playback data and live chat data will be cleared the next time the app starts.";
+    internal const string ClearCueDetail = "Playback data, per-screen playback data, and live chat data will be cleared the next time the app starts.";
+
+    internal const string ScreenFolderPrefix = "WebView2Screen";
 
     /// <summary>
-    /// Delete the wallpaper WebView2 folder and the live chat WebView2Chat folder.
-    /// Both must clear before the next-start flag can be turned off.
+    /// Delete the wallpaper WebView2 folder, the live chat WebView2Chat folder,
+    /// and the per-screen WebView2Screen folders beside the playback folder.
+    /// All must clear before the next-start flag can be turned off.
     /// </summary>
     internal static bool TryClearBrowserData(string? wallpaperFolder, string? chatFolder, out string detail)
     {
         var wallpaperCleared = TryDeleteUserData(wallpaperFolder, out var wallpaperDetail);
         var chatCleared = TryDeleteNamedUserData(chatFolder, LiveChatPolicy.UserDataFolderName, out var chatDetail);
-        detail = wallpaperDetail + " " + chatDetail;
-        return wallpaperCleared && chatCleared;
+        var screensCleared = TryDeleteScreenFolders(wallpaperFolder, out var screenDetail);
+        detail = wallpaperDetail + " " + chatDetail + " " + screenDetail;
+        return wallpaperCleared && chatCleared && screensCleared;
+    }
+
+    /// <summary>
+    /// Delete only the per-screen playback folders that belong to this app.
+    /// Other folders in the same parent stay in place.
+    /// </summary>
+    internal static bool TryDeleteScreenFolders(string? wallpaperFolder, out string detail)
+    {
+        if (string.IsNullOrWhiteSpace(wallpaperFolder))
+        {
+            detail = "Per-screen playback folders were not checked.";
+            return false;
+        }
+
+        string parent;
+        try
+        {
+            var full = Path.GetFullPath(wallpaperFolder);
+            if (!string.Equals(
+                    Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
+                    FolderName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                detail = "Refusing to clear per-screen folders beside a folder that is not " + FolderName + ".";
+                return false;
+            }
+
+            parent = Path.GetDirectoryName(full) ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            detail = "Could not clear per-screen playback data: " + ex.Message;
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent))
+        {
+            detail = "Per-screen playback folders were already gone.";
+            return true;
+        }
+
+        string[] children;
+        try
+        {
+            children = Directory.GetDirectories(parent);
+        }
+        catch (Exception ex)
+        {
+            detail = "Could not clear per-screen playback data: " + ex.Message;
+            return false;
+        }
+
+        var cleared = 0;
+        foreach (var child in children)
+        {
+            var name = Path.GetFileName(child.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (!IsScreenFolderName(name))
+            {
+                continue;
+            }
+
+            if (!TryDeleteNamedUserData(child, name, out var childDetail))
+            {
+                detail = childDetail;
+                return false;
+            }
+
+            cleared++;
+        }
+
+        detail = cleared == 0
+            ? "Per-screen playback folders were already gone."
+            : "Cleared per-screen playback data.";
+        return true;
+    }
+
+    internal static bool IsScreenFolderName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)
+            || !name.StartsWith(ScreenFolderPrefix, StringComparison.OrdinalIgnoreCase)
+            || name.Length <= ScreenFolderPrefix.Length)
+        {
+            return false;
+        }
+
+        for (var i = ScreenFolderPrefix.Length; i < name.Length; i++)
+        {
+            if (!char.IsLetterOrDigit(name[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

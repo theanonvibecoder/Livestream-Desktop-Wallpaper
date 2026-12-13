@@ -20,6 +20,7 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <TextBlock x:Name="NameText"
@@ -54,10 +55,25 @@
 
     <TextBlock x:Name="UninstallText"
                Grid.Row="6"
-               Margin="0,8,0,16"
+               Margin="0,8,0,8"
                TextWrapping="Wrap"/>
 
-    <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right">
+    <ScrollViewer Grid.Row="7"
+                  MaxHeight="160"
+                  VerticalScrollBarVisibility="Auto"
+                  Margin="0,0,0,8">
+      <TextBlock x:Name="PrivacyPolicyText"
+                 TextWrapping="Wrap"
+                 AutomationProperties.Name="Privacy policy"/>
+    </ScrollViewer>
+
+    <StackPanel Grid.Row="8" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="PrivacyPolicyButton"
+              Content="Open privacy policy"
+              Style="{StaticResource DialogButton}"
+              Margin="0,0,8,0"
+              Click="OpenPrivacyPolicy_Click"
+              AutomationProperties.Name="Open privacy policy"/>
       <Button Content="_Close"
               Style="{StaticResource DialogButton}"
               Margin="0"

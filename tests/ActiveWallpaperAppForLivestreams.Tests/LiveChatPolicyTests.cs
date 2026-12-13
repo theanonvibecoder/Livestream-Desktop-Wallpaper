@@ -297,6 +297,9 @@ public class LiveChatPolicyTests
         Assert.False(LiveChatPolicy.ShouldSkipChatNavigation(
             "https://www.youtube.com/live_chat?v=" + VideoId,
             "https://www.youtube.com/live_chat_replay?v=" + VideoId + "&is_popout=1"));
+        Assert.True(LiveChatPolicy.ShouldSkipChatNavigation(
+            "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1",
+            "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1"));
     }
 
     [Fact]

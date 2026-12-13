@@ -129,7 +129,14 @@ public partial class LiveChatWindow : Window
             return;
         }
 
-        // A stream change loads the new chat URL. The page has no smaller update that stays within the no-script limit.
+        // The same video is already loading. Keep that document and accept its completion for this request.
+        if (LiveChatPolicy.ShouldSkipChatNavigation(_pendingUrl, url))
+        {
+            _pendingRequest = request;
+            return;
+        }
+
+        // A different video loads its own chat document. Showing that chat without script access needs this navigation.
         _pendingUrl = url;
         _pendingRequest = request;
         _pendingNavigationId = null;

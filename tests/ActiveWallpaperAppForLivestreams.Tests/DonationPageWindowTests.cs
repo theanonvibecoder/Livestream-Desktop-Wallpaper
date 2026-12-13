@@ -143,6 +143,29 @@ public class DonationPageWindowTests
     }
 
     [Fact]
+    public async Task EnsureCheckedAddress_ReusesTheCheckedPublicAddressAndRefusesPrivateOnes()
+    {
+        var lookups = 0;
+        using var proxy = new DonationPageProxy((_, _) =>
+        {
+            lookups++;
+            return Task.FromResult(new[] { IPAddress.Parse("1.1.1.1") });
+        });
+
+        var first = await proxy.EnsureCheckedAddressAsync("cdn.example");
+        var second = await proxy.EnsureCheckedAddressAsync("cdn.example");
+        Assert.Equal(IPAddress.Parse("1.1.1.1"), first);
+        Assert.Equal(first, second);
+        Assert.Equal(1, lookups);
+        Assert.True(proxy.TryGetPin("cdn.example", out var pinned));
+        Assert.Equal(IPAddress.Parse("1.1.1.1"), pinned);
+
+        using var local = new DonationPageProxy((_, _) => Task.FromResult(new[] { IPAddress.Loopback }));
+        Assert.Null(await local.EnsureCheckedAddressAsync("local.example"));
+        Assert.False(local.TryGetPin("local.example", out _));
+    }
+
+    [Fact]
     public void Pin_DoesNotKeepAPrivateAddress()
     {
         using var proxy = new DonationPageProxy((_, _) => Task.FromResult(new[] { IPAddress.Parse("1.1.1.1") }));

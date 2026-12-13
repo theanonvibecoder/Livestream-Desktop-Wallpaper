@@ -66,6 +66,11 @@ internal sealed class DonationPageProxy : IDisposable
         {
             try
             {
+                if (client.Client.RemoteEndPoint is not IPEndPoint clientEndPoint || !IPAddress.IsLoopback(clientEndPoint.Address))
+                {
+                    return;
+                }
+
                 client.NoDelay = true;
                 using var stream = client.GetStream();
                 var header = await ReadHeaderAsync(stream, _stop.Token).ConfigureAwait(false);
@@ -108,7 +113,7 @@ internal sealed class DonationPageProxy : IDisposable
 
     private async Task<IPAddress?> ResolveConnectAddressAsync(string host, CancellationToken cancellationToken)
     {
-        if (_pins.TryGetValue(host, out var pinned))
+        if (TryGetCheckedAddress(host, out var pinned))
         {
             return DonationPagePolicy.ChooseConnectAddress(pinned, null);
         }
@@ -121,12 +126,48 @@ internal sealed class DonationPageProxy : IDisposable
         try
         {
             var resolved = await _resolve(host, cancellationToken).ConfigureAwait(false);
-            return DonationPagePolicy.ChooseConnectAddress(null, resolved);
+            var chosen = DonationPagePolicy.ChooseConnectAddress(null, resolved);
+            if (chosen is not null && !DonationLinks.IsNonPublicAddress(chosen))
+            {
+                Pin(host, chosen);
+            }
+
+            return chosen;
         }
         catch (Exception ex) when (ex is SocketException or ArgumentException or OperationCanceledException)
         {
             return null;
         }
+    }
+
+    internal bool TryGetCheckedAddress(string host, out IPAddress address)
+    {
+        if (_pins.TryGetValue(host, out address!))
+        {
+            return true;
+        }
+
+        address = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Check a frame or resource host and keep the public address already selected for that name.
+    /// A private or local address is refused. The certificate stays tied to the original host name.
+    /// </summary>
+    internal async Task<IPAddress?> EnsureCheckedAddressAsync(string host, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return null;
+        }
+
+        if (TryGetCheckedAddress(host, out var pinned))
+        {
+            return DonationPagePolicy.ChooseConnectAddress(pinned, null);
+        }
+
+        return await ResolveConnectAddressAsync(host, cancellationToken).ConfigureAwait(false);
     }
 
     internal static bool TryParseConnect(string header, out string host, out int port)

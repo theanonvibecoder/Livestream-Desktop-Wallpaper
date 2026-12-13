@@ -10,13 +10,13 @@ $root = Split-Path -Parent $PSScriptRoot
 $proj = Join-Path $root "src\ActiveWallpaperAppForLivestreams\ActiveWallpaperAppForLivestreams.csproj"
 $artifacts = Join-Path $root "artifacts"
 $portableDir = Join-Path $artifacts "portable\win-x64"
-$portableZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.15-win-x64-portable.zip"
+$portableZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.16-win-x64-portable.zip"
 $selfContainedDir = Join-Path $artifacts "portable\win-x64-self-contained"
-$selfContainedZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.15-win-x64-self-contained.zip"
-$msiPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.15-win-x64.msi"
+$selfContainedZip = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.16-win-x64-self-contained.zip"
+$msiPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.16-win-x64.msi"
 $msiProj = Join-Path $PSScriptRoot "msi\ActiveWallpaper.wixproj"
 $msixLayout = Join-Path $artifacts "msix-layout"
-$msixPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.15-sideload.msix"
+$msixPath = Join-Path $artifacts "ActiveWallpaperAppForLivestreams-v0.4.0.16-sideload.msix"
 $certsDir = Join-Path $PSScriptRoot "certs"
 $pfx = Join-Path $certsDir "ActiveWallpaper-Sideload.pfx"
 $cer = Join-Path $certsDir "ActiveWallpaper-Sideload.cer"
@@ -69,6 +69,7 @@ dotnet publish $proj `
 Copy-Item (Join-Path $root "LICENSE") (Join-Path $packageDir "LICENSE") -Force
 Copy-Item (Join-Path $root "NOTICE") (Join-Path $packageDir "NOTICE") -Force
 Copy-Item (Join-Path $PSScriptRoot "FIRST-RUN.txt") (Join-Path $packageDir "FIRST-RUN.txt") -Force
+Copy-Item (Join-Path $root "docs\privacy-policy.txt") (Join-Path $packageDir "privacy-policy.txt") -Force
 
 if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
 Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $portableZip -Force
@@ -88,6 +89,7 @@ dotnet publish $proj `
 if ($LASTEXITCODE -ne 0) { throw "Self-contained publish failed with exit $LASTEXITCODE" }
 Copy-Item (Join-Path $root "LICENSE") (Join-Path $selfContainedDir "LICENSE") -Force
 Copy-Item (Join-Path $root "NOTICE") (Join-Path $selfContainedDir "NOTICE") -Force
+Copy-Item (Join-Path $root "docs\privacy-policy.txt") (Join-Path $selfContainedDir "privacy-policy.txt") -Force
 if (Test-Path $selfContainedZip) { Remove-Item $selfContainedZip -Force }
 Compress-Archive -Path (Join-Path $selfContainedDir "*") -DestinationPath $selfContainedZip -Force
 Write-Host "Self-contained folder: $selfContainedDir"
@@ -97,11 +99,11 @@ Write-Host "== Build MSI =="
 $publishArg = $packageDir.TrimEnd('\') + '\'
 dotnet build $msiProj -c $Configuration "-p:PublishDir=$publishArg" --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "WiX MSI build failed with exit $LASTEXITCODE" }
-$builtMsi = Get-ChildItem -Path (Join-Path $PSScriptRoot "msi") -Recurse -Filter "ActiveWallpaperAppForLivestreams-v0.4.0.15-win-x64.msi" |
+$builtMsi = Get-ChildItem -Path (Join-Path $PSScriptRoot "msi") -Recurse -Filter "ActiveWallpaperAppForLivestreams-v0.4.0.16-win-x64.msi" |
     Where-Object { $_.FullName -notmatch '\\obj\\' } |
     Sort-Object LastWriteTime -Descending |
     Select-Object -First 1
-if (-not $builtMsi) { throw "MSI build did not produce ActiveWallpaperAppForLivestreams-v0.4.0.15-win-x64.msi." }
+if (-not $builtMsi) { throw "MSI build did not produce ActiveWallpaperAppForLivestreams-v0.4.0.16-win-x64.msi." }
 if (Test-Path $msiPath) { Remove-Item $msiPath -Force }
 Copy-Item $builtMsi.FullName $msiPath -Force
 $signtool = Find-SdkTool "signtool.exe"

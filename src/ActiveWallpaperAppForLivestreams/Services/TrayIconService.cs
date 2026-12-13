@@ -65,6 +65,8 @@ public sealed class TrayIconService : IDisposable
     private int _committedVolume = 100;
     private bool _volumeInternal;
     private int _brightness = 100;
+    private int _appliedBrightness = -1;
+    private int _appliedForChosen = -1;
     private int _committedBrightness = 100;
     private bool _brightnessInternal;
     private PlaybackHold.Kind _hold;
@@ -222,7 +224,7 @@ public sealed class TrayIconService : IDisposable
             }
 
             _brightness = _brightnessTrack.Value;
-            _brightnessCaption.Text = BrightnessCaption(_brightness);
+            _brightnessCaption.Text = BrightnessCaption(_brightness, _appliedBrightness < 0 ? _brightness : AppliedForChoice(_brightness));
             BrightnessChanging?.Invoke(this, _brightness);
         };
         _brightnessTrack.MouseUp += (_, _) => CommitBrightness();
@@ -1559,7 +1561,47 @@ public sealed class TrayIconService : IDisposable
     internal static string VolumeCaption(int volume) => $"Volume {Math.Clamp(volume, 0, 100)}%";
 
     internal static string BrightnessCaption(int brightness) =>
-        $"Brightness {Math.Clamp(brightness, 0, 100)}%";
+        BrightnessCaption(brightness, brightness);
+
+    /// <summary>Shows the brightness actually applied. The slider value stays the chosen brightness.</summary>
+    internal static string BrightnessCaption(int chosen, int applied)
+    {
+        var chosenValue = Math.Clamp(chosen, 0, 100);
+        var appliedValue = Math.Clamp(applied, 0, 100);
+        if (appliedValue == chosenValue)
+        {
+            return $"Brightness {chosenValue}%";
+        }
+
+        return $"Brightness {appliedValue}% (night, chosen {chosenValue}%)";
+    }
+
+    private int AppliedForChoice(int chosen)
+    {
+        if (_appliedBrightness < 0 || _appliedForChosen < 0)
+        {
+            return chosen;
+        }
+
+        if (_appliedBrightness == _appliedForChosen || _appliedForChosen <= 0)
+        {
+            return chosen;
+        }
+
+        return Math.Clamp((int)Math.Round(chosen * (_appliedBrightness / (double)_appliedForChosen)), 0, 100);
+    }
+
+    public void UpdateAppliedBrightness(int chosen, int applied)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _appliedForChosen = Math.Clamp(chosen, 0, 100);
+        _appliedBrightness = Math.Clamp(applied, 0, 100);
+        _brightnessCaption.Text = BrightnessCaption(chosen, applied);
+    }
 
     public void UpdateBrightness(int brightness)
     {
@@ -1573,7 +1615,7 @@ public sealed class TrayIconService : IDisposable
         _brightnessInternal = true;
         _brightnessTrack.Value = _brightness;
         _brightnessInternal = false;
-        _brightnessCaption.Text = BrightnessCaption(_brightness);
+        _brightnessCaption.Text = BrightnessCaption(_brightness, _appliedBrightness < 0 ? _brightness : _appliedBrightness);
     }
 
     public void UpdateSiteNightDim(bool enabled)

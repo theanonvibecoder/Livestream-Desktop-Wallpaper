@@ -40,6 +40,32 @@ public class BrightnessScheduleTests
     }
 
     [Fact]
+    public void BrightnessCaption_ShowsTheAppliedNightValue()
+    {
+        Assert.Equal("Brightness 100%", TrayIconService.BrightnessCaption(100, 100));
+        Assert.Equal("Brightness 60% (night, chosen 100%)", TrayIconService.BrightnessCaption(100, 60));
+    }
+
+    [Fact]
+    public void PrivacyPolicy_IsReadFromTheLocalAppFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "awl-policy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, PrivacyPolicyFile.FileName), "Local policy text.");
+            Assert.Equal("Local policy text.", PrivacyPolicyFile.ReadForAbout(folder));
+            Assert.True(PrivacyPolicyFile.IsLocalPolicyPath(Path.Combine(folder, PrivacyPolicyFile.FileName)));
+            Assert.False(PrivacyPolicyFile.IsLocalPolicyPath("https://example.invalid/privacy-policy.txt"));
+            Assert.DoesNotContain("http", PrivacyPolicyFile.ReadForAbout(Path.Combine(folder, "missing")), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Notice_NamesTheSystemWebView2RuntimeAsAMachineDependency()
     {
         var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "NOTICE"));
