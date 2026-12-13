@@ -63,18 +63,34 @@ public partial class CatalogPickerDialog : Window
             ToolTip = none.ToolTip
         });
 
-        foreach (var folder in CatalogMenuLayout.Build(
-            _categories,
-            _selectedStreamId,
-            _availability,
-            _availabilitySweepRunning,
-            _recorded,
-            _selectedRecordingUrl))
+        var folders = CatalogMenuLayout.FilterBrowseFolders(
+            CatalogMenuLayout.Build(
+                _categories,
+                _selectedStreamId,
+                _availability,
+                _availabilitySweepRunning,
+                _recorded,
+                _selectedRecordingUrl),
+            NameFilter.Text,
+            LiveNowFilter.IsChecked == true,
+            _availability);
+        foreach (var folder in folders)
         {
             CatalogTree.Items.Add(CreateNode(folder, _selectedStreamId, _selectedRecordingUrl, ref any));
         }
 
-        if (!any)
+        if (!any && (!string.IsNullOrWhiteSpace(NameFilter.Text) || LiveNowFilter.IsChecked == true))
+        {
+            CatalogTree.Items.Add(new TreeViewItem
+            {
+                Header = CatalogMenuLayout.BrowseNoMatchMessage,
+                IsEnabled = false,
+                Focusable = false
+            });
+        }
+
+        var filtering = !string.IsNullOrWhiteSpace(NameFilter.Text) || LiveNowFilter.IsChecked == true;
+        if (!any && !filtering)
         {
             CatalogTree.Items.Add(new TreeViewItem
             {
@@ -149,6 +165,20 @@ public partial class CatalogPickerDialog : Window
         }
 
         return node;
+    }
+
+    private void Filter_Changed(object sender, RoutedEventArgs e) => RefreshFilter();
+
+    private void NameFilter_TextChanged(object sender, TextChangedEventArgs e) => RefreshFilter();
+
+    private void RefreshFilter()
+    {
+        if (_categories is null)
+        {
+            return;
+        }
+
+        FillTree();
     }
 
     private void CatalogTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)

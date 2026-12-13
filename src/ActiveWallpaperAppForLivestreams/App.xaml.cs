@@ -329,6 +329,7 @@ public partial class App : System.Windows.Application
             _tray.SetUrlRequested += (_, _) => QueueUi(ShowSetUrlDialogAsync);
             _tray.PickStreamRequested += (_, _) => QueueUi(ShowCatalogPickerAsync);
             _tray.CatalogStreamSelected += (_, stream) => QueueUi(() => ApplyCatalogStreamAsync(stream));
+            _tray.NextLiveStreamRequested += (_, _) => QueueUi(PlayNextLiveStreamAsync);
             _tray.NoLiveStreamRequested += (_, _) => QueueUi(ClearLiveStreamAsync);
             _tray.FirstAvailableRequested += (_, _) => QueueUi(SwitchToFirstAvailableAsync);
             _tray.AutoFirstAvailableToggled += (_, _) => QueueUi(ToggleAutoFirstAvailableAsync);
@@ -1119,7 +1120,8 @@ public partial class App : System.Windows.Application
             SelectedRecordingUrl(),
             _settings.NoLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip);
+            firstAvailableToolTip,
+            _settings.RecentStreamIds);
         // A rebuild that waits for the menu to close still leaves the command clickable.
         _tray.SetFirstAvailableOffer(firstAvailableEnabled, firstAvailableToolTip);
     }
@@ -2322,7 +2324,37 @@ public partial class App : System.Windows.Application
         }
 
         _settings.Paused = false;
+        if (!recording)
+        {
+            _settings.RecentStreamIds = CatalogMenuLayout.RememberRecent(
+                _settings.RecentStreamIds,
+                _settings.SelectedStreamId);
+        }
+
         _settingsService?.Save(_settings);
+    }
+
+    private Task PlayNextLiveStreamAsync()
+    {
+        if (_quitting || _catalogService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var next = CatalogMenuLayout.NextLiveStream(
+            _catalogService.FamilyFriendlyCategories,
+            _streamAvailability,
+            _settings.SelectedStreamId);
+        if (next is null)
+        {
+            CloseTrayPointer();
+            _trayPointer = TrayPointerWindow.TryShow(
+                CatalogMenuLayout.NextLiveStreamCaption,
+                CatalogMenuLayout.NextLiveStreamNoneMessage);
+            return Task.CompletedTask;
+        }
+
+        return ApplyCatalogStreamAsync(next);
     }
 
     private Task ResolveFirstAvailableAsync(bool allowWait, bool announce, bool fromAuto)

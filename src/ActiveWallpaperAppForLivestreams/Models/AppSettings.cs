@@ -84,6 +84,11 @@ public sealed class AppSettings
     public List<string> PinnedStreamIds { get; set; } = new();
 
     /// <summary>
+    /// Last few catalog stream ids that were played, newest first. This is history, not a pin list.
+    /// </summary>
+    public List<string> RecentStreamIds { get; set; } = new();
+
+    /// <summary>
     /// Program version that last wrote this file, such as <c>v0.4.0.5</c>.
     /// Missing from an older file means those choices were saved before a version was stored.
     /// </summary>

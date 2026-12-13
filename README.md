@@ -1,6 +1,6 @@
 # Livestream Desktop Wallpaper
 
-**Version:** `v0.4.0.8` (see root `VERSION` and csproj `InformationalVersion`)  
+**Version:** `v0.4.0.9` (see root `VERSION` and csproj `InformationalVersion`)  
 **License:** [Apache License 2.0](LICENSE) — Copyright 2026 The Active Wallpaper App For Livestreams authors  
 **Authors:** Active Wallpaper contributors
 
@@ -58,11 +58,11 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Build-Packages.ps1
 
 | Artifact | Location |
 | --- | --- |
-| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-win-x64-portable.zip` |
+| Portable zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-win-x64-portable.zip` |
 | Portable folder | `artifacts\portable\win-x64\` |
-| Self-contained zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-win-x64-self-contained.zip` |
-| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-win-x64.msi` |
-| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-sideload.msix` |
+| Self-contained zip | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-win-x64-self-contained.zip` |
+| MSI | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-win-x64.msi` |
+| Sideload MSIX | `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-sideload.msix` |
 
 Details: [`packaging/README.md`](packaging/README.md).
 
@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File .\packaging\Install-SideloadCertificate
 4. Install the package:
 
 ```powershell
-Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-sideload.msix
+Add-AppxPackage -Path .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-sideload.msix
 ```
 
 **Signing limitations:** the included publisher cert (`CN=Active Wallpaper Sideload Authors`) is for **local sideload only**. It is not a publicly trusted certificate and must not be treated as a Store or Authenticode public publisher identity. The private PFX is gitignored.
@@ -92,7 +92,7 @@ The MSIX uses desktop-bridge / `runFullTrust` layout suitable for a future Store
 
 Unzip the portable archive (or use `artifacts\portable\win-x64\`) and run `ActiveWallpaperAppForLivestreams.exe`. Requires .NET 8 Desktop + WebView2 on the machine. The zip includes `LICENSE` and `NOTICE`.
 
-The self-contained zip is a separate artifact. It includes the .NET 8 Desktop Runtime, so that runtime does not have to be installed first. It still needs the Microsoft Edge WebView2 Runtime. Unzip `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-win-x64-self-contained.zip` and run `ActiveWallpaperAppForLivestreams.exe`. The framework-dependent portable zip, the MSI, and the MSIX stay the normal packages.
+The self-contained zip is a separate artifact. It includes the .NET 8 Desktop Runtime, so that runtime does not have to be installed first. It still needs the Microsoft Edge WebView2 Runtime. Unzip `artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-win-x64-self-contained.zip` and run `ActiveWallpaperAppForLivestreams.exe`. The framework-dependent portable zip, the MSI, and the MSIX stay the normal packages.
 
 Quick Install and the developer CLI `install` in `scripts\Dev.ps1` stop when the .NET 8 Desktop Runtime or the WebView2 Runtime is missing. The message names the missing runtime and the download page: https://dotnet.microsoft.com/download/dotnet/8.0 for the x64 .NET 8 Desktop Runtime, and https://developer.microsoft.com/microsoft-edge/webview2/ for the Evergreen WebView2 Runtime. Setup does not download or install either runtime. The MSI stops with the same names and pages when a required runtime is missing. If WebView2 is missing when the app starts, a prompt names that runtime and the same download page. A framework-dependent copy cannot show its own prompt when the .NET 8 Desktop Runtime is missing, because the app has not started. Use the self-contained zip in that case, or install the runtime first.
 
@@ -101,9 +101,9 @@ Quick Install and the developer CLI `install` in `scripts\Dev.ps1` stop when the
 The MSI is a 64-bit per-machine setup. It asks for administrator approval and installs to `Program Files\Active Wallpaper App for Livestreams`. It adds a Start menu shortcut named Livestream Desktop Wallpaper. **Start when you sign in** is selected by default and puts a shortcut in that user's Startup folder. Clear that feature on the setup’s feature page, or install from a command line. When setup finishes, **Launch Livestream Desktop Wallpaper** is checked, and the app starts in the installing user's session rather than as the elevated setup process. A quiet or basic install starts it too. Pass `WIXUI_EXITDIALOGOPTIONALCHECKBOX=0` to leave it stopped:
 
 ```powershell
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-win-x64.msi REMOVE=StartAtLogon
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-win-x64.msi NOFIRSTAVAILABLE=1
-msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.8-win-x64.msi WIXUI_EXITDIALOGOPTIONALCHECKBOX=0
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-win-x64.msi REMOVE=StartAtLogon
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-win-x64.msi NOFIRSTAVAILABLE=1
+msiexec /i .\artifacts\ActiveWallpaperAppForLivestreams-v0.4.0.9-win-x64.msi WIXUI_EXITDIALOGOPTIONALCHECKBOX=0
 ```
 
 Windows Settings shows the green leaf from the app icon. Uninstall from Windows Settings, or `msiexec /x` with the same file. Before the installer deletes files, it runs the installed app with `--signal-quit` so the running wallpaper can leave the desktop. That uses the same quit event as Quick Uninstall. Uninstall removes the program files and the shortcuts. Settings, the availability log, and pre-recorded links stay in `%AppData%\ActiveWallpaperAppForLivestreams`. The MSI keeps its shortcut markers in `HKCU\Software\ActiveWallpaperAppForLivestreams\WindowsInstaller` for the user who runs setup, and removes those values on uninstall. The same .NET 8 Desktop runtime and WebView2 Runtime requirement applies. The MSI is signed with the local sideload certificate.

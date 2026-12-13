@@ -9,6 +9,12 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 internal static class CatalogMenuLayout
 {
     internal const string LiveNowFolderName = "Live now";
+    internal const string RecentStreamsFolderName = "Recent streams";
+    internal const string RecentStreamsEmptyMessage = "No recent streams";
+    internal const string NextLiveStreamCaption = "Next live stream";
+    internal const string NextLiveStreamNoneMessage = "No other catalog stream is marked live.";
+    internal const int MaxRecentStreams = 6;
+    internal const string BrowseNoMatchMessage = "No streams match this filter";
     internal const string LiveMark = "● ";
     internal const string CheckingMessage = "Checking which streams are live…";
     internal const string NoneLiveMessage = "None are live right now";
@@ -304,6 +310,260 @@ internal static class CatalogMenuLayout
         return lastCheckFailed || checkHadNoAnswers
             ? FirstAvailableCheckFailedToolTip
             : FirstAvailableNoneToolTip;
+    }
+
+    internal static bool NameMatches(string? name, string? filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+        {
+            return true;
+        }
+
+        return (name ?? string.Empty).Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsMarkedLive(CatalogStream stream, IReadOnlyDictionary<string, bool>? availability) =>
+        availability is not null
+        && availability.TryGetValue(stream.Id, out var live)
+        && live;
+
+    /// <summary>Browse catalog keeps a stream when the name matches and, if asked, it is marked live.</summary>
+    internal static bool PassesBrowseFilter(
+        CatalogStream stream,
+        string? nameFilter,
+        bool liveOnly,
+        IReadOnlyDictionary<string, bool>? availability)
+    {
+        if (!NameMatches(stream.Name, nameFilter))
+        {
+            return false;
+        }
+
+        return !liveOnly || IsMarkedLive(stream, availability);
+    }
+
+    internal static IReadOnlyList<Folder> FilterBrowseFolders(
+        IReadOnlyList<Folder> folders,
+        string? nameFilter,
+        bool liveOnly,
+        IReadOnlyDictionary<string, bool>? availability)
+    {
+        if (string.IsNullOrWhiteSpace(nameFilter) && !liveOnly)
+        {
+            return folders;
+        }
+
+        var filtered = new List<Folder>();
+        foreach (var folder in folders)
+        {
+            var next = FilterFolder(folder, nameFilter, liveOnly, availability);
+            if (next.Rows.Count > 0 || next.Children.Count > 0)
+            {
+                filtered.Add(next);
+            }
+        }
+
+        return filtered;
+    }
+
+    private static Folder FilterFolder(
+        Folder folder,
+        string? nameFilter,
+        bool liveOnly,
+        IReadOnlyDictionary<string, bool>? availability)
+    {
+        var rows = folder.Rows
+            .Where(row => row.Stream is not null && PassesBrowseFilter(row.Stream, nameFilter, liveOnly, availability))
+            .ToList();
+        var children = new List<Folder>();
+        foreach (var child in folder.Children)
+        {
+            var next = FilterFolder(child, nameFilter, liveOnly, availability);
+            if (next.Rows.Count > 0 || next.Children.Count > 0)
+            {
+                children.Add(next);
+            }
+        }
+
+        return new Folder(folder.Name, rows) { Children = children };
+    }
+
+    /// <summary>First Family Friendly stream whose name starts with the typed text, then one that contains it.</summary>
+    internal static CatalogStream? TypeAheadMatch(IEnumerable<StreamCategory> categories, string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return null;
+        }
+
+        var text = query.Trim();
+        CatalogStream? contains = null;
+        foreach (var category in categories)
+        {
+            if (!category.FamilyFriendly)
+            {
+                continue;
+            }
+
+            foreach (var stream in category.Streams)
+            {
+                if (stream.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+                {
+                    return stream;
+                }
+
+                if (contains is null && stream.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                {
+                    contains = stream;
+                }
+            }
+        }
+
+        return contains;
+    }
+
+    internal static List<string> RememberRecent(IEnumerable<string>? current, string? streamId)
+    {
+        var next = new List<string>();
+        if (!string.IsNullOrWhiteSpace(streamId)
+            && !streamId.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
+        {
+            next.Add(streamId.Trim());
+        }
+
+        if (current is not null)
+        {
+            foreach (var id in current)
+            {
+                if (string.IsNullOrWhiteSpace(id)
+                    || next.Any(existing => string.Equals(existing, id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                next.Add(id.Trim());
+                if (next.Count >= MaxRecentStreams)
+                {
+                    break;
+                }
+            }
+        }
+
+        return next;
+    }
+
+    internal static Folder RecentStreamsFolder(
+        IEnumerable<StreamCategory> categories,
+        IEnumerable<string>? recentIds,
+        string? selectedStreamId,
+        IReadOnlyDictionary<string, bool>? availability)
+    {
+        var byId = new Dictionary<string, CatalogStream>(StringComparer.OrdinalIgnoreCase);
+        foreach (var category in categories)
+        {
+            if (!category.FamilyFriendly)
+            {
+                continue;
+            }
+
+            foreach (var stream in category.Streams)
+            {
+                if (!string.IsNullOrWhiteSpace(stream.Id))
+                {
+                    byId[stream.Id] = stream;
+                }
+            }
+        }
+
+        var rows = new List<Row>();
+        if (recentIds is not null)
+        {
+            foreach (var id in recentIds)
+            {
+                if (string.IsNullOrWhiteSpace(id) || !byId.TryGetValue(id, out var stream))
+                {
+                    continue;
+                }
+
+                if (rows.Any(row => row.Stream is not null
+                    && string.Equals(row.Stream.Id, stream.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                rows.Add(RowFor(stream, selectedStreamId, availability));
+                if (rows.Count >= MaxRecentStreams)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (rows.Count == 0)
+        {
+            return new Folder(
+                RecentStreamsFolderName,
+                [new Row(RecentStreamsEmptyMessage, null, "Catalog choices you play are listed here. This is history, not a pin list.")]);
+        }
+
+        return new Folder(RecentStreamsFolderName, rows);
+    }
+
+    /// <summary>
+    /// The next Family Friendly catalog stream already marked live, after the current one.
+    /// The list wraps. The current stream is skipped. A stream that is not marked live is not chosen.
+    /// </summary>
+    internal static CatalogStream? NextLiveStream(
+        IEnumerable<StreamCategory> categories,
+        IReadOnlyDictionary<string, bool>? availability,
+        string? selectedStreamId)
+    {
+        if (availability is null)
+        {
+            return null;
+        }
+
+        var live = new List<CatalogStream>();
+        foreach (var category in categories)
+        {
+            if (!category.FamilyFriendly)
+            {
+                continue;
+            }
+
+            foreach (var stream in category.Streams)
+            {
+                if (string.IsNullOrWhiteSpace(stream.Id)
+                    || stream.Id.StartsWith(RecordedBroadcasts.IdPrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (IsMarkedLive(stream, availability))
+                {
+                    live.Add(stream);
+                }
+            }
+        }
+
+        if (live.Count == 0)
+        {
+            return null;
+        }
+
+        var index = live.FindIndex(stream =>
+            string.Equals(stream.Id, selectedStreamId, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return live[0];
+        }
+
+        if (live.Count == 1)
+        {
+            return null;
+        }
+
+        return live[(index + 1) % live.Count];
     }
 
     private static Folder PreRecordedFolder(RecordedBroadcasts.Menu recorded, string? selectedRecordingUrl)

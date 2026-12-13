@@ -27,6 +27,7 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _noticeItem;
     private readonly ToolStripMenuItem _catalogRoot;
     private readonly ToolStripMenuItem _firstAvailableItem;
+    private readonly ToolStripMenuItem _nextLiveItem;
     private readonly ToolStripMenuItem _autoFirstAvailableItem;
     private readonly ToolStripMenuItem _clearWebViewDataItem;
     private readonly ToolStripMenuItem _liveChatItem;
@@ -48,6 +49,12 @@ public sealed class TrayIconService : IDisposable
     private RecordedBroadcasts.Menu? _deferredRecorded;
     private string? _deferredRecordingUrl;
     private bool _deferredNoLiveStream;
+    private IReadOnlyList<string> _recentIds = Array.Empty<string>();
+    private IReadOnlyList<string>? _deferredRecentIds;
+    private string _typeAhead = string.Empty;
+    private DateTime _typeAheadAt = DateTime.MinValue;
+    private ToolStripMenuItem? _typeAheadItem;
+    private IReadOnlyList<StreamCategory> _catalogCategories = Array.Empty<StreamCategory>();
     private bool _deferredFirstAvailableEnabled = true;
     private string? _deferredFirstAvailableToolTip;
     private bool _noLiveStream;
@@ -92,6 +99,7 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? ChecksRequested;
     public event EventHandler? TransportRequested;
     public event EventHandler? FirstAvailableRequested;
+    public event EventHandler? NextLiveStreamRequested;
     public event EventHandler? AutoFirstAvailableToggled;
     public event EventHandler? ClearWebViewDataToggled;
     public event EventHandler? LiveChatToggled;
@@ -279,6 +287,10 @@ public sealed class TrayIconService : IDisposable
         // Enabled before any live mark so a click during the startup sweep is accepted.
         _firstAvailableItem.Enabled = true;
         _firstAvailableItem.ToolTipText = CatalogMenuLayout.FirstAvailablePendingToolTip;
+        _nextLiveItem = CreateItem(
+            CatalogMenuLayout.NextLiveStreamCaption,
+            () => NextLiveStreamRequested?.Invoke(this, EventArgs.Empty));
+        _nextLiveItem.ToolTipText = "Play the next catalog stream that is already marked live.";
         _autoFirstAvailableItem = new ToolStripMenuItem { CheckOnClick = false };
         _autoFirstAvailableItem.Click += (_, _) =>
         {
@@ -326,6 +338,7 @@ public sealed class TrayIconService : IDisposable
         _menu.Items.Add(CreateItem("Set YouTube URL…", () => SetUrlRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(CreateItem("Browse catalog…", () => PickStreamRequested?.Invoke(this, EventArgs.Empty)));
         _menu.Items.Add(_firstAvailableItem);
+        _menu.Items.Add(_nextLiveItem);
         _menu.Items.Add(_autoFirstAvailableItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateItem(CheckProgressLog.WindowTitle + "…", () => ChecksRequested?.Invoke(this, EventArgs.Empty)));
@@ -363,7 +376,13 @@ public sealed class TrayIconService : IDisposable
             CommitVolume();
             CommitBrightness();
         };
-        _menu.Closed += (_, _) => QueueCatalogRebuild();
+        _menu.Closed += (_, _) =>
+        {
+            _typeAhead = string.Empty;
+            QueueCatalogRebuild();
+        };
+        _menu.KeyDown += OnCatalogTypeAhead;
+        _catalogRoot.DropDown.KeyDown += OnCatalogTypeAhead;
         _menu.Renderer = Application.RenderWithVisualStyles
             ? new DonateMenuEmphasis.ProfessionalRenderer(_transportItem, _donateItem, _aboutProjectItem)
             : new DonateMenuEmphasis.SystemRenderer(_transportItem, _donateItem, _aboutProjectItem);
@@ -474,7 +493,8 @@ public sealed class TrayIconService : IDisposable
         string? selectedRecordingUrl = null,
         bool noLiveStream = false,
         bool firstAvailableEnabled = true,
-        string? firstAvailableToolTip = null)
+        string? firstAvailableToolTip = null,
+        IReadOnlyList<string>? recentIds = null)
     {
         if (_disposed)
         {
@@ -495,6 +515,7 @@ public sealed class TrayIconService : IDisposable
             _deferredNoLiveStream = noLiveStream;
             _deferredFirstAvailableEnabled = firstAvailableEnabled;
             _deferredFirstAvailableToolTip = firstAvailableToolTip;
+            _deferredRecentIds = recentIds;
             return;
         }
 
@@ -507,7 +528,8 @@ public sealed class TrayIconService : IDisposable
             selectedRecordingUrl,
             noLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip);
+            firstAvailableToolTip,
+            recentIds);
     }
 
     /// <summary>A catalog rebuild waits until the tray menu closes.</summary>
@@ -590,6 +612,7 @@ public sealed class TrayIconService : IDisposable
         var noLiveStream = _deferredNoLiveStream;
         var firstAvailableEnabled = _deferredFirstAvailableEnabled;
         var firstAvailableToolTip = _deferredFirstAvailableToolTip;
+        var recentIds = _deferredRecentIds;
         _catalogRebuildDeferred = false;
         _deferredCategories = null;
         _deferredAvailability = null;
@@ -608,7 +631,8 @@ public sealed class TrayIconService : IDisposable
             recordingUrl,
             noLiveStream,
             firstAvailableEnabled,
-            firstAvailableToolTip);
+            firstAvailableToolTip,
+            recentIds);
         ApplyDeferredScreenMenu();
     }
 
@@ -649,7 +673,8 @@ public sealed class TrayIconService : IDisposable
         string? selectedRecordingUrl,
         bool noLiveStream,
         bool firstAvailableEnabled = true,
-        string? firstAvailableToolTip = null)
+        string? firstAvailableToolTip = null,
+        IReadOnlyList<string>? recentIds = null)
     {
         if (_disposed)
         {
@@ -669,9 +694,21 @@ public sealed class TrayIconService : IDisposable
         _deferredFirstAvailableToolTip = null;
 
         var categoryList = categories as IReadOnlyList<StreamCategory> ?? categories.ToList();
+        _catalogCategories = categoryList;
+        _recentIds = recentIds ?? _recentIds;
         ApplyFirstAvailableItem(firstAvailableEnabled, firstAvailableToolTip);
         DisposeDropDownItems(_catalogRoot);
+        _typeAheadItem = new ToolStripMenuItem("Type a name to find a stream")
+        {
+            Enabled = false,
+            ToolTipText = "Type letters while Family Friendly streams is open. The matching stream is highlighted."
+        };
+        _catalogRoot.DropDownItems.Add(_typeAheadItem);
         _catalogRoot.DropDownItems.Add(CreateNoLiveStreamItem(noLiveStream));
+        _catalogRoot.DropDownItems.Add(CreateFolderItem(
+            CatalogMenuLayout.RecentStreamsFolder(categoryList, _recentIds, selectedStreamId, availability),
+            selectedStreamId,
+            selectedRecordingUrl));
 
         foreach (var folder in CatalogMenuLayout.Build(
             categoryList,
@@ -1133,6 +1170,125 @@ public sealed class TrayIconService : IDisposable
             && ReferenceEquals(_menu.Items[count - 2], _transportSeparator)
             && _transportSeparator.Available == _transportItem.Available
             && _transportItem.Font is { Bold: true };
+    }
+
+    private void OnCatalogTypeAhead(object? sender, KeyEventArgs e)
+    {
+        if (_disposed || !_catalogRoot.DropDown.Visible)
+        {
+            return;
+        }
+
+        if (e.KeyCode == Keys.Back)
+        {
+            if (_typeAhead.Length > 0)
+            {
+                _typeAhead = _typeAhead[..^1];
+            }
+
+            e.Handled = true;
+            HighlightTypeAhead();
+            return;
+        }
+
+        if (e.KeyCode == Keys.Escape)
+        {
+            _typeAhead = string.Empty;
+            return;
+        }
+
+        var ch = KeyChar(e);
+        if (ch is null)
+        {
+            return;
+        }
+
+        if (DateTime.UtcNow - _typeAheadAt > TimeSpan.FromSeconds(1.5))
+        {
+            _typeAhead = string.Empty;
+        }
+
+        _typeAheadAt = DateTime.UtcNow;
+        _typeAhead += ch.Value;
+        e.Handled = true;
+        HighlightTypeAhead();
+    }
+
+    private static char? KeyChar(KeyEventArgs e)
+    {
+        if (e.KeyCode >= Keys.A && e.KeyCode <= Keys.Z)
+        {
+            return (char)('a' + (e.KeyCode - Keys.A));
+        }
+
+        if (e.KeyCode >= Keys.D0 && e.KeyCode <= Keys.D9)
+        {
+            return (char)('0' + (e.KeyCode - Keys.D0));
+        }
+
+        if (e.KeyCode == Keys.Space)
+        {
+            return ' ';
+        }
+
+        return null;
+    }
+
+    private void HighlightTypeAhead()
+    {
+        if (_typeAheadItem is not null)
+        {
+            _typeAheadItem.Text = string.IsNullOrEmpty(_typeAhead)
+                ? "Type a name to find a stream"
+                : EscapeMenuText("Search: " + _typeAhead);
+        }
+
+        var match = CatalogMenuLayout.TypeAheadMatch(_catalogCategories, _typeAhead);
+        if (match is null)
+        {
+            return;
+        }
+
+        var item = FindStreamItem(_catalogRoot.DropDownItems, match.Id);
+        if (item is null)
+        {
+            return;
+        }
+
+        item.Select();
+        if (item.OwnerItem is ToolStripMenuItem parent)
+        {
+            parent.ShowDropDown();
+            item.Select();
+        }
+    }
+
+    private static ToolStripMenuItem? FindStreamItem(ToolStripItemCollection items, string streamId)
+    {
+        foreach (ToolStripItem entry in items)
+        {
+            if (entry is not ToolStripMenuItem item)
+            {
+                continue;
+            }
+
+            if (item.Tag is CatalogStream stream
+                && string.Equals(stream.Id, streamId, StringComparison.OrdinalIgnoreCase))
+            {
+                return item;
+            }
+
+            if (item.HasDropDownItems)
+            {
+                var nested = FindStreamItem(item.DropDownItems, streamId);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+            }
+        }
+
+        return null;
     }
 
     private ToolStripMenuItem CreateFolderItem(

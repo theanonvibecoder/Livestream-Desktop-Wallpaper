@@ -17,6 +17,7 @@
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -32,7 +33,21 @@
                Text="None (No Live Stream), at the top, clears the wallpaper and leaves the app in the tray. A dot marks streams that are live right now. Those are also grouped under Live now. Pre-recorded lists recent completed livestreams. Select a stream, then press Enter, double-click, or choose Use stream."
                Margin="0,0,0,12"/>
 
-    <Border Grid.Row="2"
+    <DockPanel Grid.Row="2" Margin="0,0,0,10">
+      <CheckBox x:Name="LiveNowFilter"
+                DockPanel.Dock="Right"
+                Content="Live now"
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                Checked="Filter_Changed"
+                Unchecked="Filter_Changed"
+                AutomationProperties.Name="Live now filter"/>
+      <TextBox x:Name="NameFilter"
+               TextChanged="NameFilter_TextChanged"
+               AutomationProperties.Name="Name filter"/>
+    </DockPanel>
+
+    <Border Grid.Row="3"
             BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
             BorderThickness="1"
             Padding="0">
@@ -46,14 +61,14 @@
     </Border>
 
     <TextBlock x:Name="NotesText"
-               Grid.Row="3"
+               Grid.Row="4"
                Style="{StaticResource DialogSecondaryText}"
                MinHeight="52"
                Margin="0,12,0,12"
                Text="Select a stream to see details."
                AutomationProperties.Name="Stream details"/>
 
-    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
       <Button Content="_Cancel" Style="{StaticResource DialogButton}" Margin="0"
               IsCancel="True" Click="Cancel_Click" AutomationProperties.Name="Cancel"/>
       <Button x:Name="OkButton" Content="_Use stream" Style="{StaticResource DialogButton}"

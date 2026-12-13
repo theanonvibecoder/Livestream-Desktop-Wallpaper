@@ -146,6 +146,14 @@ public sealed class SettingsService
                 settings.WallpaperScreenDeviceNames ??= new List<string>();
                 var storedPins = settings.PinnedStreamIds?.Count ?? 0;
                 settings.PinnedStreamIds = new List<string>();
+                settings.RecentStreamIds ??= new List<string>();
+                if (settings.RecentStreamIds.Count > CatalogMenuLayout.MaxRecentStreams)
+                {
+                    settings.RecentStreamIds = settings.RecentStreamIds
+                        .Where(id => !string.IsNullOrWhiteSpace(id))
+                        .Take(CatalogMenuLayout.MaxRecentStreams)
+                        .ToList();
+                }
                 NoteLoadedAppVersion(settings);
 
                 AppLog.Info(
