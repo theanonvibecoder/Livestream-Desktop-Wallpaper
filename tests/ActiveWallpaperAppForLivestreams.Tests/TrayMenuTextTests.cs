@@ -206,6 +206,46 @@ public class TrayMenuTextTests
     }
 
     [Fact]
+    public void TrayItems_DescribeThemselvesFromTheirTooltips()
+    {
+        using var tray = new TrayIconService();
+        Assert.Contains("Best-effort", tray.PauseAccessibleDescription, StringComparison.Ordinal);
+        Assert.Contains("ignore pause", tray.PauseAccessibleDescription, StringComparison.Ordinal);
+        tray.UpdatePauseState(true);
+        Assert.Contains("Best-effort", tray.PauseAccessibleDescription, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TraySliders_NameTheCurrentPercent()
+    {
+        using var tray = new TrayIconService();
+        Assert.Equal("Volume 100%", tray.VolumeAccessibleName);
+        Assert.Equal("Brightness 100%", tray.BrightnessAccessibleName);
+        tray.UpdateVolume(40);
+        tray.UpdateBrightness(25);
+        Assert.Equal("Volume 40%", tray.VolumeAccessibleName);
+        Assert.Equal("Brightness 25%", tray.BrightnessAccessibleName);
+        tray.UpdateAppliedBrightness(25, 15);
+        Assert.Equal("Brightness 15% (night, chosen 25%)", tray.BrightnessAccessibleName);
+        Assert.Equal("Volume 40%", tray.VolumeAccessibleName);
+    }
+
+    [Fact]
+    public void TrayStatus_NamesTheCurrentStatusAndStaysDisabled()
+    {
+        using var tray = new TrayIconService();
+        Assert.False(tray.StatusItemEnabled);
+        Assert.Equal(tray.StatusText, tray.StatusAccessibleName);
+        tray.UpdateStatus("Wolf", muted: true, paused: false);
+        Assert.False(tray.StatusItemEnabled);
+        Assert.Equal("Playing: Wolf", tray.StatusText);
+        Assert.Equal(tray.StatusText, tray.StatusAccessibleName);
+        tray.UpdateStatus("Wolf", muted: true, paused: true);
+        Assert.Equal("Paused: Wolf", tray.StatusText);
+        Assert.Equal(tray.StatusText, tray.StatusAccessibleName);
+    }
+
+    [Fact]
     public void LeftClick_OpensTheSameMenuAsRightClick()
     {
         Assert.True(TrayIconService.NotifyIconShowsContextMenu);

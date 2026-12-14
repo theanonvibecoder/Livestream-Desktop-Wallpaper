@@ -1507,6 +1507,7 @@ public partial class App : System.Windows.Application
             finally
             {
                 _catalogSweepRunning = false;
+                _availabilityLog?.Flush();
             }
 
             if (_quitting)
@@ -1649,6 +1650,11 @@ public partial class App : System.Windows.Application
 
         // A repeated live answer still refreshes CheckedAt. The menu drops a check older than
         // the freshness window, so that answer has to be published even when the flag did not change.
+        if (stored)
+        {
+            _availabilityLog.Flush();
+        }
+
         if (stored && !_quitting && CatalogAvailability.ShouldRefreshMenuAfterProbe(changed))
         {
             PublishAvailabilityMenu();
@@ -2164,6 +2170,7 @@ public partial class App : System.Windows.Application
         }
 
         _availabilityLog.Record(stream.Id, stream.ChannelId, available: false, DateTimeOffset.UtcNow);
+        _availabilityLog.Flush();
         PublishAvailabilityMenu();
     }
 
@@ -2795,6 +2802,12 @@ public partial class App : System.Windows.Application
             {
                 await window.SetPlaybackHeldAsync(true);
             }
+
+            // The leaf menu opened chat on purpose. Move focus into that window after it is shown.
+            if (window.IsVisible)
+            {
+                window.FocusFromLeafMenu();
+            }
         }
 
         await RefreshLiveChatAsync();
@@ -2868,7 +2881,7 @@ public partial class App : System.Windows.Application
                 {
                     _chatLookupFailedChannel = channelId;
                     _chatLookupFailedAt = DateTimeOffset.UtcNow;
-                    videoId = KeptChatVideo(channelId, playbackKey);
+                    videoId = LiveChatPolicy.ChatVideoAfterFailedLookup(channelId, playbackKey);
                 }
                 else if (string.Equals(channelId, _chatLastKnownChannel, StringComparison.Ordinal))
                 {
@@ -2879,7 +2892,7 @@ public partial class App : System.Windows.Application
             }
             else if (waitingAfterFailure)
             {
-                videoId = KeptChatVideo(channelId, playbackKey);
+                videoId = LiveChatPolicy.ChatVideoAfterFailedLookup(channelId, playbackKey);
             }
         }
 
@@ -2901,17 +2914,6 @@ public partial class App : System.Windows.Application
         _chatLastKnownReplay = replay;
     }
 
-    private string? KeptChatVideo(string? channelId, string playbackKey)
-    {
-        var kept = LiveChatPolicy.LastKnownChatVideoId(
-            channelId,
-            _chatLastKnownChannel,
-            _chatLastKnownVideoId,
-            playbackKey,
-            _chatLastKnownPlayback);
-        _chatShowingKeptVideo = kept is not null;
-        return kept;
-    }
 
     private Task ToggleUnexpectedDonationHostsAsync()
     {
@@ -3774,6 +3776,7 @@ public partial class App : System.Windows.Application
         }
 
         _quitting = true;
+        _availabilityLog?.Flush();
         BumpSwitchGeneration();
         EndLoad();
         _liveFollowTimer?.Stop();
@@ -3928,6 +3931,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _quitting = true;
+        _availabilityLog?.Flush();
         _foregroundDemandTimer?.Stop();
         _foregroundDemandTimer = null;
         try

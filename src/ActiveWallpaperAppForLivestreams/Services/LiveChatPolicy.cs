@@ -103,7 +103,17 @@ internal static partial class LiveChatPolicy
     }
 
     /// <summary>
-    /// Last live video for this channel and playback, used while a failed lookup waits to retry.
+    /// A failed lookup does not keep serving the previous broadcast as the current video.
+    /// </summary>
+    internal static string? ChatVideoAfterFailedLookup(string? channelId, string? playbackKey)
+    {
+        _ = channelId;
+        _ = playbackKey;
+        return null;
+    }
+
+    /// <summary>
+    /// Last live video remembered for this channel and playback. A failed lookup does not use it.
     /// </summary>
     internal static string? LastKnownChatVideoId(
         string? channelId,

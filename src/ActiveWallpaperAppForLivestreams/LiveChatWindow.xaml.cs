@@ -30,6 +30,10 @@ public partial class LiveChatWindow : Window
     {
         ShowActivated = false;
         InitializeComponent();
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(
+            StatusText,
+            System.Windows.Automation.AutomationLiveSetting.Polite);
+        HighContrastWindow.Apply(this);
         ChatView.CreationProperties = LiveChatPolicy.CreateChatCreationProperties();
         PlaceNearTray();
         Closed += OnClosed;
@@ -72,6 +76,22 @@ public partial class LiveChatWindow : Window
         return LiveChatPlacement.IsUsable(left, top, width, height);
     }
 
+    /// <summary>
+    /// Moves focus into the chat window after the leaf menu opens it.
+    /// Showing the window still does not activate it by itself.
+    /// </summary>
+    internal void FocusFromLeafMenu()
+    {
+        if (_closed || !IsVisible)
+        {
+            return;
+        }
+
+        Activate();
+        Focus();
+        ChatView.Focus();
+    }
+
     internal async Task ShowChatAsync(string? videoId, bool replay)
     {
         if (_closed)
@@ -93,7 +113,7 @@ public partial class LiveChatWindow : Window
             _pendingNavigationId = null;
             _firstNavigationId = null;
             _pendingNavigationIds.Clear();
-            StatusText.Text = "Live chat needs the current stream's video. It opens here when that video is known.";
+            SetChatStatus("Live chat needs the current stream's video. It opens here when that video is known.");
             if (_ready && ChatView.CoreWebView2 is not null)
             {
                 ChatView.CoreWebView2.Navigate("about:blank");
@@ -111,7 +131,7 @@ public partial class LiveChatWindow : Window
             AppLog.Error("Live chat WebView2 failed to initialize.", ex);
             if (LiveChatPolicy.IsCurrentChatRequest(request, _chatRequest))
             {
-                StatusText.Text = "Live chat could not start. The WebView2 Runtime may be missing.";
+                SetChatStatus("Live chat could not start. The WebView2 Runtime may be missing.");
             }
 
             return;
@@ -142,9 +162,9 @@ public partial class LiveChatWindow : Window
         _pendingNavigationId = null;
         _firstNavigationId = null;
         _pendingNavigationIds.Clear();
-        StatusText.Text = replay
+        SetChatStatus(replay
             ? "YouTube chat replay for the current video. Links and new windows stay closed."
-            : "YouTube live chat for the current stream. Links and new windows stay closed.";
+            : "YouTube live chat for the current stream. Links and new windows stay closed.");
         ChatView.CoreWebView2.Navigate(url);
     }
 
@@ -207,6 +227,16 @@ public partial class LiveChatWindow : Window
 
         _closed = true;
         Close();
+    }
+
+    /// <summary>Keeps the visible status wording and names that status for a screen reader.</summary>
+    private void SetChatStatus(string text)
+    {
+        StatusText.Text = text;
+        System.Windows.Automation.AutomationProperties.SetName(StatusText, text);
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.FromElement(StatusText)
+            ?? System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(StatusText);
+        peer?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
     }
 
     private async Task EnsureChatAsync()
@@ -447,7 +477,7 @@ public partial class LiveChatWindow : Window
 
         if (!e.IsSuccess)
         {
-            StatusText.Text = LiveChatPolicy.ChatLoadFailedStatus;
+            SetChatStatus(LiveChatPolicy.ChatLoadFailedStatus);
             LiveChatPolicy.DropCompletedNavigationIds(_pendingNavigationIds, e.NavigationId);
             return;
         }

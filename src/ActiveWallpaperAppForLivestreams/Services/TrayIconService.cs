@@ -185,6 +185,7 @@ public sealed class TrayIconService : IDisposable
 
             _volume = _volumeTrack.Value;
             _volumeCaption.Text = VolumeCaption(_volume);
+            ApplySliderAccessibility();
             VolumeChanging?.Invoke(this, _volume);
         };
         _volumeTrack.MouseUp += (_, _) => CommitVolume();
@@ -225,6 +226,7 @@ public sealed class TrayIconService : IDisposable
 
             _brightness = _brightnessTrack.Value;
             _brightnessCaption.Text = BrightnessCaption(_brightness, _appliedBrightness < 0 ? _brightness : AppliedForChoice(_brightness));
+            ApplySliderAccessibility();
             BrightnessChanging?.Invoke(this, _brightness);
         };
         _brightnessTrack.MouseUp += (_, _) => CommitBrightness();
@@ -401,15 +403,26 @@ public sealed class TrayIconService : IDisposable
             QueueCatalogRebuild();
         };
         _menu.KeyDown += OnCatalogTypeAhead;
+        _menu.KeyDown += (_, e) => MoveSelectedSlider(e);
+        _menu.KeyUp += (_, _) => CommitSelectedSlider();
+        _catalogRoot.DropDown.KeyDown += (_, e) => MoveSelectedSlider(e);
         _catalogRoot.DropDown.KeyDown += OnCatalogTypeAhead;
         _menu.Renderer = Application.RenderWithVisualStyles
             ? new DonateMenuEmphasis.ProfessionalRenderer(_transportItem, _donateItem, _aboutProjectItem)
             : new DonateMenuEmphasis.SystemRenderer(_transportItem, _donateItem, _aboutProjectItem);
-        _menu.Opening += (_, _) => ApplyDonateEmphasis();
+        _menu.Opening += (_, _) =>
+        {
+            ApplyDonateEmphasis();
+            ApplyMenuAccessibleDescriptions();
+            ApplySliderAccessibility();
+        };
         ApplyDonateEmphasis();
 
         ApplyMutePauseLabels();
         ApplyUnavailableNoticeLabel();
+        ApplyMenuAccessibleDescriptions();
+        ApplySliderAccessibility();
+        AnnounceTrayStatus();
 
         _ui = SynchronizationContext.Current;
         _notifyIcon = new NotifyIcon
@@ -463,6 +476,8 @@ public sealed class TrayIconService : IDisposable
         _statusText = string.IsNullOrWhiteSpace(streamName) ? "Custom YouTube URL" : streamName.Trim();
         ApplyPlaybackStatusText();
         ApplyMutePauseLabels();
+        ApplyMenuAccessibleDescriptions();
+        ApplySliderAccessibility();
         _notifyIcon.Text = BuildTooltip();
     }
 
@@ -475,6 +490,7 @@ public sealed class TrayIconService : IDisposable
 
         _muted = muted;
         ApplyMutePauseLabels();
+        ApplyMenuAccessibleDescriptions();
         _notifyIcon.Text = BuildTooltip();
     }
 
@@ -488,6 +504,7 @@ public sealed class TrayIconService : IDisposable
         _paused = paused;
         ApplyPlaybackStatusText();
         ApplyMutePauseLabels();
+        ApplyMenuAccessibleDescriptions();
         _notifyIcon.Text = BuildTooltip();
     }
 
@@ -497,10 +514,30 @@ public sealed class TrayIconService : IDisposable
         {
             _statusText = CatalogMenuLayout.NoLiveStreamStatus;
             _statusItem.Text = _statusText;
+            AnnounceTrayStatus();
             return;
         }
 
         _statusItem.Text = PlaybackHold.StatusLine(_hold, _paused, EscapeMenuText(_statusText));
+        AnnounceTrayStatus();
+    }
+
+    /// <summary>The disabled status row names the current status so a screen reader can read the change.</summary>
+    private void AnnounceTrayStatus()
+    {
+        _statusItem.AccessibleName = _statusItem.Text;
+        _statusItem.AccessibleDescription = _statusItem.Text;
+        try
+        {
+            _statusItem.AccessibilityObject.RaiseAutomationNotification(
+                System.Windows.Forms.Automation.AutomationNotificationKind.Other,
+                System.Windows.Forms.Automation.AutomationNotificationProcessing.MostRecent,
+                _statusItem.Text);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            // The accessible status name still carries the current wording.
+        }
     }
 
     internal void RebuildCatalogMenu(
@@ -998,6 +1035,158 @@ public sealed class TrayIconService : IDisposable
         _pauseItem.Checked = _paused;
         _pauseItem.Text = _paused ? "Resume playback" : "Pause playback";
         _pauseItem.ToolTipText = "Best-effort only — some YouTube embeds ignore pause.";
+        DescribeFromToolTip(_pauseItem);
+        DescribeFromToolTip(_muteItem);
+    }
+
+    /// <summary>Copies each tooltip onto the accessible description, including pause being best-effort.</summary>
+    internal void ApplyMenuAccessibleDescriptions()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        DescribeItems(_menu.Items);
+    }
+
+    internal string PauseAccessibleDescription
+    {
+        get
+        {
+            ApplyMenuAccessibleDescriptions();
+            return _pauseItem.AccessibleDescription ?? string.Empty;
+        }
+    }
+
+    internal string StatusAccessibleName => _statusItem.AccessibleName ?? string.Empty;
+
+    internal string StatusText => _statusItem.Text ?? string.Empty;
+
+    internal bool StatusItemEnabled => _statusItem.Enabled;
+
+    internal string VolumeAccessibleName
+    {
+        get
+        {
+            ApplySliderAccessibility();
+            return _volumeTrack.AccessibleName ?? string.Empty;
+        }
+    }
+
+    internal string BrightnessAccessibleName
+    {
+        get
+        {
+            ApplySliderAccessibility();
+            return _brightnessTrack.AccessibleName ?? string.Empty;
+        }
+    }
+
+    private static void DescribeItems(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            DescribeFromToolTip(item);
+            if (item is ToolStripMenuItem menu && menu.HasDropDownItems)
+            {
+                DescribeItems(menu.DropDownItems);
+            }
+        }
+    }
+
+    private static void DescribeFromToolTip(ToolStripItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.ToolTipText))
+        {
+            item.AccessibleDescription = item.ToolTipText;
+        }
+    }
+
+    private void ApplySliderAccessibility()
+    {
+        var volumeName = VolumeCaption(_volume);
+        _volumeTrack.AccessibleName = volumeName;
+        _volumeTrack.AccessibleDescription = volumeName;
+        _volumeHost.AccessibleName = volumeName;
+        _volumeHost.AccessibleDescription = string.IsNullOrWhiteSpace(_volumeHost.ToolTipText)
+            ? volumeName
+            : _volumeHost.ToolTipText + " " + volumeName;
+        _volumeTrack.TabStop = true;
+
+        var applied = _appliedBrightness < 0 ? _brightness : AppliedForChoice(_brightness);
+        var brightnessName = BrightnessCaption(_brightness, applied);
+        _brightnessTrack.AccessibleName = brightnessName;
+        _brightnessTrack.AccessibleDescription = brightnessName;
+        _brightnessHost.AccessibleName = brightnessName;
+        _brightnessHost.AccessibleDescription = string.IsNullOrWhiteSpace(_brightnessHost.ToolTipText)
+            ? brightnessName
+            : _brightnessHost.ToolTipText + " " + brightnessName;
+        _brightnessTrack.TabStop = true;
+    }
+
+    private ToolStripControlHost? SelectedSliderHost()
+    {
+        if (_volumeHost.Selected)
+        {
+            return _volumeHost;
+        }
+
+        if (_brightnessHost.Selected)
+        {
+            return _brightnessHost;
+        }
+
+        return null;
+    }
+
+    private void MoveSelectedSlider(KeyEventArgs e)
+    {
+        if (_volumeTrack.Focused || _brightnessTrack.Focused)
+        {
+            return;
+        }
+
+        var host = SelectedSliderHost();
+        if (host is null)
+        {
+            return;
+        }
+
+        var track = ReferenceEquals(host, _volumeHost) ? _volumeTrack : _brightnessTrack;
+        if (e.KeyCode is Keys.Left or Keys.Down)
+        {
+            track.Value = Math.Max(track.Minimum, track.Value - track.SmallChange);
+            e.Handled = true;
+        }
+        else if (e.KeyCode is Keys.Right or Keys.Up)
+        {
+            track.Value = Math.Min(track.Maximum, track.Value + track.SmallChange);
+            e.Handled = true;
+        }
+        else if (e.KeyCode == Keys.Home)
+        {
+            track.Value = track.Minimum;
+            e.Handled = true;
+        }
+        else if (e.KeyCode == Keys.End)
+        {
+            track.Value = track.Maximum;
+            e.Handled = true;
+        }
+    }
+
+    private void CommitSelectedSlider()
+    {
+        if (ReferenceEquals(SelectedSliderHost(), _volumeHost) || _volumeTrack.Focused)
+        {
+            CommitVolume();
+        }
+
+        if (ReferenceEquals(SelectedSliderHost(), _brightnessHost) || _brightnessTrack.Focused)
+        {
+            CommitBrightness();
+        }
     }
 
     public void UpdateUnavailableNotice(bool show)
@@ -1159,6 +1348,7 @@ public sealed class TrayIconService : IDisposable
 
         _liveChatItem.Checked = shown;
         _liveChatItem.Text = LiveChatPolicy.MenuCaptionFor(shown);
+        DescribeFromToolTip(_liveChatItem);
     }
 
     internal IReadOnlyList<string> MainMenuCaptions()
@@ -1445,6 +1635,7 @@ public sealed class TrayIconService : IDisposable
         _volumeTrack.Value = _volume;
         _volumeInternal = false;
         _volumeCaption.Text = VolumeCaption(_volume);
+        ApplySliderAccessibility();
         _notifyIcon.Text = BuildTooltip();
     }
 
@@ -1601,6 +1792,7 @@ public sealed class TrayIconService : IDisposable
         _appliedForChosen = Math.Clamp(chosen, 0, 100);
         _appliedBrightness = Math.Clamp(applied, 0, 100);
         _brightnessCaption.Text = BrightnessCaption(chosen, applied);
+        ApplySliderAccessibility();
     }
 
     public void UpdateBrightness(int brightness)
@@ -1616,6 +1808,7 @@ public sealed class TrayIconService : IDisposable
         _brightnessTrack.Value = _brightness;
         _brightnessInternal = false;
         _brightnessCaption.Text = BrightnessCaption(_brightness, _appliedBrightness < 0 ? _brightness : _appliedBrightness);
+        ApplySliderAccessibility();
     }
 
     public void UpdateSiteNightDim(bool enabled)

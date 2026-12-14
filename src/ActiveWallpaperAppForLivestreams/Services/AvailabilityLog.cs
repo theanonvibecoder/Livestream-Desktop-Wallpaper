@@ -25,6 +25,7 @@ internal sealed class AvailabilityLog
     private readonly string _path;
     private readonly object _gate = new();
     private readonly Dictionary<string, Check> _checks = new(StringComparer.OrdinalIgnoreCase);
+    private bool _unwritten;
 
     internal AvailabilityLog(string path)
     {
@@ -71,10 +72,41 @@ internal sealed class AvailabilityLog
 
         lock (_gate)
         {
-            var changed = !_checks.TryGetValue(streamId, out var previous) || previous.Available != available;
-            _checks[streamId] = new Check(streamId, string.IsNullOrWhiteSpace(channelId) ? null : channelId.Trim(), available, at);
-            SaveLocked();
+            var channel = string.IsNullOrWhiteSpace(channelId) ? null : channelId.Trim();
+            var hasPrevious = _checks.TryGetValue(streamId, out var previous);
+            var changed = !hasPrevious || previous.Available != available;
+            var channelChanged = hasPrevious
+                && !string.Equals(previous.ChannelId, channel, StringComparison.Ordinal);
+            _checks[streamId] = new Check(streamId, channel, available, at);
+            // A repeated live flag only refreshes CheckedAt in memory. The file is rewritten
+            // when the live flag changes, when the channel changes, or when Flush writes the
+            // pending check times so the schedule stays correct after a restart.
+            if (changed || channelChanged)
+            {
+                SaveLocked();
+                _unwritten = false;
+            }
+            else
+            {
+                _unwritten = true;
+            }
+
             return changed;
+        }
+    }
+
+    /// <summary>Writes check times that were kept in memory while the live flag stayed the same.</summary>
+    internal void Flush()
+    {
+        lock (_gate)
+        {
+            if (!_unwritten)
+            {
+                return;
+            }
+
+            SaveLocked();
+            _unwritten = false;
         }
     }
 

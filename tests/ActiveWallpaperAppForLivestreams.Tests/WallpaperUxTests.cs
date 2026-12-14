@@ -57,6 +57,120 @@ public class WallpaperUxTests
     }
 
     [Fact]
+    public void UpdateCheckDialog_NamesButtonsAndAnnouncesTheResult()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            UpdateCheckDialog? dialog = null;
+            try
+            {
+                dialog = new UpdateCheckDialog();
+                var buttons = FindLogical<System.Windows.Controls.Button>(dialog).ToArray();
+                Assert.Contains(buttons, button => System.Windows.Automation.AutomationProperties.GetName(button) == "Check For Updates");
+                Assert.Contains(buttons, button => System.Windows.Automation.AutomationProperties.GetName(button) == "Close");
+                var result = FindLogical<System.Windows.Controls.TextBlock>(dialog)
+                    .Single(block => System.Windows.Automation.AutomationProperties.GetName(block) == "Update check result");
+                Assert.Equal(
+                    System.Windows.Automation.AutomationLiveSetting.Polite,
+                    System.Windows.Automation.AutomationProperties.GetLiveSetting(result));
+                buttons.Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "Check For Updates")
+                    .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Assert.Equal("No update page is set for this copy.", result.Text);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                dialog?.Close();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        if (failure is not null)
+        {
+            throw new Xunit.Sdk.XunitException(failure.ToString());
+        }
+    }
+
+    [Fact]
+    public void HighContrast_UsesSystemColorsOnChatQuietHoursAndUpdates()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            LiveChatWindow? chat = null;
+            QuietHoursDialog? quiet = null;
+            UpdateCheckDialog? updates = null;
+            try
+            {
+                if (System.Windows.Application.Current is null)
+                {
+                    var application = new System.Windows.Application
+                    {
+                        ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown
+                    };
+                    application.Resources["DialogWindow"] = new System.Windows.Style(typeof(System.Windows.Window));
+                }
+
+                chat = new LiveChatWindow();
+                quiet = new QuietHoursDialog(false, 22 * 60, 7 * 60);
+                updates = new UpdateCheckDialog();
+                HighContrastWindow.Apply(chat, highContrast: true);
+                HighContrastWindow.Apply(quiet, highContrast: true);
+                HighContrastWindow.Apply(updates, highContrast: true);
+                Assert.Equal(System.Windows.SystemColors.WindowBrush, chat.Background);
+                Assert.Equal(System.Windows.SystemColors.WindowTextBrush, chat.Foreground);
+                Assert.Equal(System.Windows.SystemColors.WindowBrush, quiet.Background);
+                Assert.Equal(System.Windows.SystemColors.WindowTextBrush, quiet.Foreground);
+                Assert.Equal(System.Windows.SystemColors.WindowBrush, updates.Background);
+                Assert.Equal(System.Windows.SystemColors.WindowTextBrush, updates.Foreground);
+                Assert.False(chat.ShowActivated);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                chat?.Close();
+                quiet?.Close();
+                updates?.Close();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        if (failure is not null)
+        {
+            throw new Xunit.Sdk.XunitException(failure.ToString());
+        }
+    }
+
+    private static IEnumerable<T> FindLogical<T>(System.Windows.DependencyObject root)
+        where T : System.Windows.DependencyObject
+    {
+        if (root is T match)
+        {
+            yield return match;
+        }
+
+        foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is System.Windows.DependencyObject dependency)
+            {
+                foreach (var nested in FindLogical<T>(dependency))
+                {
+                    yield return nested;
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void UpdateCheck_DoesNotContactAServerUntilAFeedExists()
     {
         Assert.Equal(UpdateCheck.ItchFeed, string.Empty);

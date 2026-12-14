@@ -80,4 +80,35 @@ public class ChatPlacementAndHoldTests
         Assert.Contains("LiveChatWidth", names);
         Assert.DoesNotContain("LiveChatVisible", names);
     }
+
+    [Fact]
+    public void ChatStatus_AnnouncesAFailedLoadWithoutOpeningChatByDefault()
+    {
+        Assert.Equal("Live chat could not load.", LiveChatPolicy.ChatLoadFailedStatus);
+        var source = File.ReadAllText(Path.Combine(
+            FindRepoRoot(),
+            "src",
+            "ActiveWallpaperAppForLivestreams",
+            "LiveChatWindow.xaml.cs"));
+        Assert.Contains("SetChatStatus(LiveChatPolicy.ChatLoadFailedStatus)", source, StringComparison.Ordinal);
+        Assert.Contains("LiveRegionChanged", source, StringComparison.Ordinal);
+        Assert.Contains("FocusFromLeafMenu", source, StringComparison.Ordinal);
+        Assert.Contains("ShowActivated = false", source, StringComparison.Ordinal);
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "VERSION")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException("VERSION was not found above the test output.");
+    }
 }

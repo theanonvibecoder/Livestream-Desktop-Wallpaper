@@ -32,6 +32,7 @@ internal sealed class QuietHoursDialog : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI");
+        HighContrastWindow.Apply(this);
 
         _enabled = new CheckBox
         {
@@ -101,6 +102,7 @@ internal sealed class QuietHoursDialog : Window
         root.Children.Add(_error);
         root.Children.Add(buttons);
         Content = root;
+        HighContrastWindow.Apply(this);
     }
 
     private void Accept()

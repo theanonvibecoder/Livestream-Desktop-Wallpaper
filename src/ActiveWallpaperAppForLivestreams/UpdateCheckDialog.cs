@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using ActiveWallpaperAppForLivestreams.Services;
 using Button = System.Windows.Controls.Button;
@@ -21,12 +23,15 @@ internal sealed class UpdateCheckDialog : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI");
+        HighContrastWindow.Apply(this);
 
         _result = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 12, 0, 0)
         };
+        AutomationProperties.SetName(_result, "Update check result");
+        AutomationProperties.SetLiveSetting(_result, AutomationLiveSetting.Polite);
 
         var check = new Button
         {
@@ -36,6 +41,7 @@ internal sealed class UpdateCheckDialog : Window
             Margin = new Thickness(0, 16, 0, 0),
             Padding = new Thickness(10, 4, 10, 4)
         };
+        AutomationProperties.SetName(check, UpdateCheck.CheckButtonCaption);
         check.Click += (_, _) => RunCheck();
 
         var close = new Button
@@ -46,6 +52,7 @@ internal sealed class UpdateCheckDialog : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 16, 0, 0)
         };
+        AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
 
         var root = new StackPanel { Margin = new Thickness(16) };
@@ -58,6 +65,7 @@ internal sealed class UpdateCheckDialog : Window
         root.Children.Add(check);
         root.Children.Add(close);
         Content = root;
+        HighContrastWindow.Apply(this);
     }
 
     private void RunCheck()
@@ -65,9 +73,18 @@ internal sealed class UpdateCheckDialog : Window
         if (UpdateCheck.OffersStorePage && !UpdateCheck.TryOpenStoreUpdates(out _))
         {
             _result.Text = "The Store updates page did not open.";
+            AnnounceCheckResult();
             return;
         }
 
         _result.Text = UpdateCheck.CheckResult();
+        AnnounceCheckResult();
+    }
+
+    private void AnnounceCheckResult()
+    {
+        var peer = UIElementAutomationPeer.FromElement(_result)
+            ?? UIElementAutomationPeer.CreatePeerForElement(_result);
+        peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 }

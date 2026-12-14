@@ -241,6 +241,15 @@ public class LiveChatPolicyTests
     }
 
     [Fact]
+    public void ChatLookup_DoesNotServeThePreviousBroadcastAfterAFailedLookup()
+    {
+        const string channel = "UCabcdefghijklmnopqrstuv";
+        var playback = LiveChatPolicy.ChatPlaybackKey("dustups-texas", "https://www.youtube.com/@dustupstexas/live", channel);
+        Assert.Null(LiveChatPolicy.ChatVideoAfterFailedLookup(channel, playback));
+        Assert.Equal(VideoId, LiveChatPolicy.LastKnownChatVideoId(channel, channel, VideoId, playback, playback));
+    }
+
+    [Fact]
     public void ChatLookup_KeepsTheLastKnownVideoForTheSameChannel()
     {
         const string channel = "UCabcdefghijklmnopqrstuv";

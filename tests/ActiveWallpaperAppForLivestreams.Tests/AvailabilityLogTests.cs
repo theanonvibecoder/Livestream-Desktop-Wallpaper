@@ -346,7 +346,11 @@ public class AvailabilityLogTests
             var log = new AvailabilityLog(path);
             log.Load();
             Assert.True(log.Record("explore-live-nature-cams", "UC8NnosPOvXnm0O1u5YnLQiw", true, Now));
+            var afterFirst = File.ReadAllText(path);
             Assert.False(log.Record("explore-live-nature-cams", "UC8NnosPOvXnm0O1u5YnLQiw", true, Now.AddMinutes(1)));
+            Assert.Equal(afterFirst, File.ReadAllText(path));
+            Assert.Equal(Now.AddMinutes(1), log.Find("explore-live-nature-cams")!.Value.CheckedAt);
+            log.Flush();
 
             var reloaded = new AvailabilityLog(path);
             reloaded.Load();
@@ -356,6 +360,11 @@ public class AvailabilityLogTests
             Assert.Equal("UC8NnosPOvXnm0O1u5YnLQiw", check.Value.ChannelId);
             Assert.Equal(Now.AddMinutes(1), check.Value.CheckedAt);
             Assert.Contains("explore-live-nature-cams", File.ReadAllText(path), StringComparison.Ordinal);
+
+            Assert.True(log.Record("explore-live-nature-cams", "UC8NnosPOvXnm0O1u5YnLQiw", false, Now.AddMinutes(2)));
+            var afterChange = new AvailabilityLog(path);
+            afterChange.Load();
+            Assert.False(afterChange.Find("explore-live-nature-cams")!.Value.Available);
         }
         finally
         {
