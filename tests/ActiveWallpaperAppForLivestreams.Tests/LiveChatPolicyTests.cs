@@ -228,6 +228,38 @@ public class LiveChatPolicyTests
     }
 
     [Fact]
+    public void ChatSignIn_ReturnsToChatWhenSignInContinuesToTheAccountPage()
+    {
+        var chat = "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1&theme=dark";
+        Assert.True(LiveChatPolicy.IsSignInCompletionNavigation("https://myaccount.google.com/"));
+        Assert.True(LiveChatPolicy.IsSignInCompletionNavigation("https://myaccount.google.com/intro/passkey"));
+        Assert.False(LiveChatPolicy.IsSignInCompletionNavigation("https://accounts.google.com/v3/signin/identifier"));
+        Assert.False(LiveChatPolicy.IsSignInCompletionNavigation("https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.False(LiveChatPolicy.IsSignInCompletionNavigation("http://myaccount.google.com/"));
+        Assert.False(LiveChatPolicy.IsAllowedChatDocumentNavigation("https://myaccount.google.com/"));
+        Assert.True(LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(
+            "https://accounts.google.com/v3/signin/speedbump/passkeyenrollment",
+            "https://myaccount.google.com/",
+            chat));
+        Assert.True(LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(
+            "https://www.youtube.com/signin?action_handle_signin=true",
+            "https://myaccount.google.com/",
+            chat));
+        Assert.False(LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(
+            "https://accounts.google.com/v3/signin/identifier",
+            "https://accounts.google.com/v3/signin/challenge/pwd",
+            chat));
+        Assert.False(LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(
+            chat,
+            "https://myaccount.google.com/",
+            chat));
+        Assert.False(LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(
+            "https://accounts.google.com/v3/signin/identifier",
+            "https://myaccount.google.com/",
+            "https://www.youtube.com/watch?v=" + VideoId));
+    }
+
+    [Fact]
     public void ChatLookup_AsksForTheChannelWhenTheVideoIdIsUnknown()
     {
         Assert.Equal(

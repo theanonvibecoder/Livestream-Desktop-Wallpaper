@@ -357,6 +357,39 @@ internal static partial class LiveChatPolicy
     }
 
     /// <summary>
+    /// After a successful chat sign-in, Google can continue to the account page.
+    /// That page is the success step, and chat should return instead of staying there.
+    /// </summary>
+    internal static bool IsSignInCompletionNavigation(string? uriString)
+    {
+        if (!TryCreateSecureUri(uriString, out var uri))
+        {
+            return false;
+        }
+
+        var host = uri.IdnHost;
+        if (host.EndsWith(".", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return string.Equals(host, "myaccount.google.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A finished sign-in that leaves for the account page should show the live chat again.
+    /// The chat window stays open. Other pages do not return this way.
+    /// </summary>
+    internal static bool ShouldReturnToChatAfterSignInCompletion(
+        string? currentSource,
+        string? nextUri,
+        string? chatUrl) =>
+        IsAllowedSignInNavigation(currentSource)
+        && IsSignInCompletionNavigation(nextUri)
+        && IsAllowedNavigation(chatUrl)
+        && !string.Equals(chatUrl, "about:blank", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Frames on the sign-in page may load the Google sign-in hosts.
     /// </summary>
     internal static bool IsAllowedSignInFrame(string? uriString)

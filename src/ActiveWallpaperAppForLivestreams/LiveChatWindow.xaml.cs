@@ -408,8 +408,18 @@ public partial class LiveChatWindow : Window
         core.NavigationCompleted += OnNavigationCompleted;
     }
 
-    private static void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
+        var current = ChatView.CoreWebView2?.Source;
+        var chatUrl = LiveChatPolicy.ChatUrlAfterSignInClose(_shownUrl, _pendingUrl);
+        if (LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(current, e.Uri, chatUrl))
+        {
+            e.Cancel = true;
+            AppLog.Info("Live chat sign-in finished; returning to the chat page.");
+            ChatView.CoreWebView2?.Navigate(chatUrl);
+            return;
+        }
+
         if (!LiveChatPolicy.IsAllowedChatDocumentNavigation(e.Uri))
         {
             e.Cancel = true;
@@ -449,6 +459,15 @@ public partial class LiveChatWindow : Window
     private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
+        var chatUrl = LiveChatPolicy.ChatUrlAfterSignInClose(_shownUrl, _pendingUrl);
+        if (ChatView.CoreWebView2 is not null
+            && LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(ChatView.CoreWebView2.Source, e.Uri, chatUrl))
+        {
+            AppLog.Info("Live chat sign-in finished; returning to the chat page.");
+            ChatView.CoreWebView2.Navigate(chatUrl);
+            return;
+        }
+
         if (ChatView.CoreWebView2 is not null
             && (LiveChatPolicy.IsAllowedSignInNavigation(e.Uri) || LiveChatPolicy.IsAllowedNavigation(e.Uri)))
         {
