@@ -23,6 +23,8 @@ public partial class LiveChatWindow : Window
     private readonly HashSet<ulong> _pendingNavigationIds = [];
     private Task? _initTask;
 
+    internal System.Drawing.Color ChatViewBackground => ChatView.DefaultBackgroundColor;
+
     internal event EventHandler? ClosedByUser;
     internal event EventHandler? PlacementChanged;
 
@@ -35,6 +37,7 @@ public partial class LiveChatWindow : Window
         System.Windows.Automation.AutomationProperties.SetLiveSetting(
             StatusText,
             System.Windows.Automation.AutomationLiveSetting.Polite);
+        ApplyChatDarkMode();
         HighContrastWindow.Apply(this);
         HighContrastWindow.Watch(this);
         ChatView.CreationProperties = LiveChatPolicy.CreateChatCreationProperties();
@@ -318,6 +321,8 @@ public partial class LiveChatWindow : Window
             _guardsAttached = true;
         }
 
+        ApplyChatDarkMode();
+        HighContrastWindow.Apply(this);
         _ready = true;
         if (_held)
         {
@@ -329,6 +334,31 @@ public partial class LiveChatWindow : Window
             + " profile "
             + (core.Profile?.ProfileName ?? "(default)")
             + ".");
+    }
+
+    /// <summary>
+    /// Dark window and page background so YouTube chat's light text is readable.
+    /// High Contrast applies system colors after this, when that setting is on.
+    /// </summary>
+    internal void ApplyChatDarkMode()
+    {
+        var window = System.Windows.Media.Color.FromRgb(15, 15, 15);
+        var text = System.Windows.Media.Color.FromRgb(241, 241, 241);
+        Background = new System.Windows.Media.SolidColorBrush(window);
+        Foreground = new System.Windows.Media.SolidColorBrush(text);
+        StatusText.Foreground = new System.Windows.Media.SolidColorBrush(text);
+        ChatView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 15, 15, 15);
+        try
+        {
+            if (ChatView.CoreWebView2?.Profile is { } profile)
+            {
+                profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Live chat could not request the dark color scheme: " + ex.Message);
+        }
     }
 
     private static void ApplyLockedSettings(CoreWebView2 core)

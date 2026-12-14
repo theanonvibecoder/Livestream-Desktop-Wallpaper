@@ -435,7 +435,8 @@ internal static partial class LiveChatPolicy
         }
 
         var path = replay ? "live_chat_replay" : "live_chat";
-        return "https://www.youtube.com/" + path + "?v=" + videoId + "&is_popout=1";
+        // theme=dark asks YouTube for its own dark chat appearance so light text is readable.
+        return "https://www.youtube.com/" + path + "?v=" + videoId + "&is_popout=1&theme=dark";
     }
 
     /// <summary>

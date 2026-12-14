@@ -65,8 +65,9 @@ public class LiveChatPolicyTests
     {
         var live = LiveChatPolicy.BuildChatUrl(VideoId, replay: false);
         var replay = LiveChatPolicy.BuildChatUrl(VideoId, replay: true);
-        Assert.Equal("https://www.youtube.com/live_chat?v=dQw4w9WgXcQ&is_popout=1", live);
-        Assert.Equal("https://www.youtube.com/live_chat_replay?v=dQw4w9WgXcQ&is_popout=1", replay);
+        Assert.Equal("https://www.youtube.com/live_chat?v=dQw4w9WgXcQ&is_popout=1&theme=dark", live);
+        Assert.Equal("https://www.youtube.com/live_chat_replay?v=dQw4w9WgXcQ&is_popout=1&theme=dark", replay);
+        Assert.Contains("theme=dark", live, StringComparison.Ordinal);
         Assert.True(LiveChatPolicy.IsAllowedNavigation(live));
         Assert.True(LiveChatPolicy.IsAllowedNavigation(replay));
         Assert.Null(LiveChatPolicy.BuildChatUrl("javascript:1", replay: false));

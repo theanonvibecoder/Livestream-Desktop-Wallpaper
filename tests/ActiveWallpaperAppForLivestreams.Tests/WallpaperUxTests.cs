@@ -118,6 +118,9 @@ public class WallpaperUxTests
                 }
 
                 chat = new LiveChatWindow();
+                var chatBackground = Assert.IsType<System.Windows.Media.SolidColorBrush>(chat.Background);
+                Assert.Equal(System.Windows.Media.Color.FromRgb(15, 15, 15), chatBackground.Color);
+                Assert.Equal(System.Drawing.Color.FromArgb(255, 15, 15, 15), chat.ChatViewBackground);
                 quiet = new QuietHoursDialog(false, 22 * 60, 7 * 60);
                 var original = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(20, 40, 60));
                 quiet.Background = original;
@@ -140,6 +143,10 @@ public class WallpaperUxTests
                 Assert.Equal("Pause the wallpaper during these hours", System.Windows.Automation.AutomationProperties.GetName(check));
                 HighContrastWindow.Apply(quiet, highContrast: false);
                 Assert.Equal(original, quiet.Background);
+                HighContrastWindow.Apply(chat, highContrast: false);
+                var restored = Assert.IsType<System.Windows.Media.SolidColorBrush>(chat.Background);
+                Assert.Equal(System.Windows.Media.Color.FromRgb(15, 15, 15), restored.Color);
+                Assert.Equal(System.Drawing.Color.FromArgb(255, 15, 15, 15), chat.ChatViewBackground);
             }
             catch (Exception ex)
             {
