@@ -24,6 +24,7 @@ internal sealed class UpdateCheckDialog : Window
         ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI");
         HighContrastWindow.Apply(this);
+        HighContrastWindow.Watch(this);
 
         _result = new TextBlock
         {
@@ -83,6 +84,7 @@ internal sealed class UpdateCheckDialog : Window
 
     private void AnnounceCheckResult()
     {
+        AutomationProperties.SetName(_result, _result.Text);
         var peer = UIElementAutomationPeer.FromElement(_result)
             ?? UIElementAutomationPeer.CreatePeerForElement(_result);
         peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);

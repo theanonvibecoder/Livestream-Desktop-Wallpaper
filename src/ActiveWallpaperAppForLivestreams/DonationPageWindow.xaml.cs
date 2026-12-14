@@ -79,6 +79,7 @@ public partial class DonationPageWindow : Window
         }
 
         PinHost(uri, address);
+        _ = _proxy.EnsureCheckedAddressAsync(uri.IdnHost);
 
         try
         {
@@ -308,6 +309,7 @@ public partial class DonationPageWindow : Window
         }
 
         PinHost(uri, selected.Address);
+        _ = _proxy.EnsureCheckedAddressAsync(uri.IdnHost);
         _allowedUrl = safe;
         PageView.CoreWebView2?.Navigate(safe);
     }

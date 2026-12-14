@@ -118,7 +118,8 @@ public sealed class TrayIconService : IDisposable
     {
         _statusItem = new ToolStripMenuItem("Playing: Starting…")
         {
-            Enabled = false
+            Enabled = false,
+            AccessibleRole = AccessibleRole.StaticText
         };
 
         _donateItem = new ToolStripMenuItem("Donate")
@@ -476,7 +477,6 @@ public sealed class TrayIconService : IDisposable
         _statusText = string.IsNullOrWhiteSpace(streamName) ? "Custom YouTube URL" : streamName.Trim();
         ApplyPlaybackStatusText();
         ApplyMutePauseLabels();
-        ApplyMenuAccessibleDescriptions();
         ApplySliderAccessibility();
         _notifyIcon.Text = BuildTooltip();
     }
@@ -490,7 +490,6 @@ public sealed class TrayIconService : IDisposable
 
         _muted = muted;
         ApplyMutePauseLabels();
-        ApplyMenuAccessibleDescriptions();
         _notifyIcon.Text = BuildTooltip();
     }
 
@@ -504,7 +503,6 @@ public sealed class TrayIconService : IDisposable
         _paused = paused;
         ApplyPlaybackStatusText();
         ApplyMutePauseLabels();
-        ApplyMenuAccessibleDescriptions();
         _notifyIcon.Text = BuildTooltip();
     }
 
@@ -529,8 +527,10 @@ public sealed class TrayIconService : IDisposable
         _statusItem.AccessibleDescription = _statusItem.Text;
         try
         {
+            _statusItem.AccessibleRole = AccessibleRole.StaticText;
+            _menu.AccessibleDescription = _statusItem.Text;
             _statusItem.AccessibilityObject.RaiseAutomationNotification(
-                System.Windows.Forms.Automation.AutomationNotificationKind.Other,
+                System.Windows.Forms.Automation.AutomationNotificationKind.ItemAdded,
                 System.Windows.Forms.Automation.AutomationNotificationProcessing.MostRecent,
                 _statusItem.Text);
         }
@@ -785,6 +785,8 @@ public sealed class TrayIconService : IDisposable
         {
             _catalogRoot.DropDownItems.Add(new ToolStripMenuItem("(no Family Friendly streams)") { Enabled = false });
         }
+
+        ApplyMenuAccessibleDescriptions();
     }
 
     private void ApplyFirstAvailableItem(bool enabled, string? toolTip) =>
@@ -805,6 +807,7 @@ public sealed class TrayIconService : IDisposable
 
         _firstAvailableItem.Enabled = enabled;
         _firstAvailableItem.ToolTipText = toolTip;
+        DescribeFromToolTip(_firstAvailableItem);
         if (_catalogRebuildDeferred)
         {
             _deferredFirstAvailableEnabled = enabled;

@@ -103,17 +103,19 @@ internal static partial class LiveChatPolicy
     }
 
     /// <summary>
-    /// A failed lookup does not keep serving the previous broadcast as the current video.
+    /// A failed lookup keeps the last video only when it belongs to this channel and playback.
+    /// A video from another channel or playback is not served as the current video.
     /// </summary>
-    internal static string? ChatVideoAfterFailedLookup(string? channelId, string? playbackKey)
-    {
-        _ = channelId;
-        _ = playbackKey;
-        return null;
-    }
+    internal static string? ChatVideoAfterFailedLookup(
+        string? channelId,
+        string? playbackKey,
+        string? lastKnownChannelId = null,
+        string? lastKnownVideoId = null,
+        string? lastKnownPlaybackKey = null) =>
+        LastKnownChatVideoId(channelId, lastKnownChannelId, lastKnownVideoId, playbackKey, lastKnownPlaybackKey);
 
     /// <summary>
-    /// Last live video remembered for this channel and playback. A failed lookup does not use it.
+    /// Last live video remembered for this channel and playback.
     /// </summary>
     internal static string? LastKnownChatVideoId(
         string? channelId,
@@ -405,7 +407,7 @@ internal static partial class LiveChatPolicy
             return false;
         }
 
-        if (!string.IsNullOrEmpty(uri.UserInfo) || !uri.IsDefaultPort)
+        if (!string.IsNullOrEmpty(uri.UserInfo) || (!uri.IsDefaultPort && uri.Port != 443))
         {
             return false;
         }

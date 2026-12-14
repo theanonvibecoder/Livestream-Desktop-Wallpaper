@@ -2804,10 +2804,8 @@ public partial class App : System.Windows.Application
             }
 
             // The leaf menu opened chat on purpose. Move focus into that window after it is shown.
-            if (window.IsVisible)
-            {
-                window.FocusFromLeafMenu();
-            }
+            // If playback hold hid the window, focus moves when that hold shows it again.
+            window.FocusFromLeafMenu();
         }
 
         await RefreshLiveChatAsync();
@@ -2881,7 +2879,13 @@ public partial class App : System.Windows.Application
                 {
                     _chatLookupFailedChannel = channelId;
                     _chatLookupFailedAt = DateTimeOffset.UtcNow;
-                    videoId = LiveChatPolicy.ChatVideoAfterFailedLookup(channelId, playbackKey);
+                    videoId = LiveChatPolicy.ChatVideoAfterFailedLookup(
+                        channelId,
+                        playbackKey,
+                        _chatLastKnownChannel,
+                        _chatLastKnownVideoId,
+                        _chatLastKnownPlayback);
+                    _chatShowingKeptVideo = videoId is not null;
                 }
                 else if (string.Equals(channelId, _chatLastKnownChannel, StringComparison.Ordinal))
                 {
@@ -2892,7 +2896,13 @@ public partial class App : System.Windows.Application
             }
             else if (waitingAfterFailure)
             {
-                videoId = LiveChatPolicy.ChatVideoAfterFailedLookup(channelId, playbackKey);
+                videoId = LiveChatPolicy.ChatVideoAfterFailedLookup(
+                    channelId,
+                    playbackKey,
+                    _chatLastKnownChannel,
+                    _chatLastKnownVideoId,
+                    _chatLastKnownPlayback);
+                _chatShowingKeptVideo = videoId is not null;
             }
         }
 

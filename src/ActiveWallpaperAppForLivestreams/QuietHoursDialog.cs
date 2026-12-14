@@ -33,6 +33,7 @@ internal sealed class QuietHoursDialog : Window
         ShowInTaskbar = false;
         FontFamily = new FontFamily("Segoe UI");
         HighContrastWindow.Apply(this);
+        HighContrastWindow.Watch(this);
 
         _enabled = new CheckBox
         {
@@ -40,6 +41,7 @@ internal sealed class QuietHoursDialog : Window
             IsChecked = enabled,
             Margin = new Thickness(0, 0, 0, 8)
         };
+        System.Windows.Automation.AutomationProperties.SetName(_enabled, "Pause the wallpaper during these hours");
         _start = new TextBox { Text = QuietHours.Format(startMinutes), Width = 72 };
         _end = new TextBox { Text = QuietHours.Format(endMinutes), Width = 72 };
         System.Windows.Automation.AutomationProperties.SetName(_start, "Quiet hours start");
@@ -50,20 +52,24 @@ internal sealed class QuietHoursDialog : Window
             Margin = new Thickness(0, 8, 0, 0)
         };
 
-        var times = new StackPanel { Orientation = Orientation.Horizontal };
-        times.Children.Add(new TextBlock
+        var fromLabel = new TextBlock
         {
             Text = "From",
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0)
-        });
-        times.Children.Add(_start);
-        times.Children.Add(new TextBlock
+        };
+        var toLabel = new TextBlock
         {
             Text = "to",
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 8, 0)
-        });
+        };
+        System.Windows.Automation.AutomationProperties.SetLabeledBy(_start, fromLabel);
+        System.Windows.Automation.AutomationProperties.SetLabeledBy(_end, toLabel);
+        var times = new StackPanel { Orientation = Orientation.Horizontal };
+        times.Children.Add(fromLabel);
+        times.Children.Add(_start);
+        times.Children.Add(toLabel);
         times.Children.Add(_end);
         times.Children.Add(new TextBlock
         {

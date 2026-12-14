@@ -1673,7 +1673,7 @@ public partial class WallpaperHost : Window
     internal async Task HoldLastPictureAsync()
     {
         _heldForThisNavigation = false;
-        if (_disposed || _holdingPicture || _webviewSuspended || WebView.CoreWebView2 is null)
+        if (_disposed || _holdingPicture || _webviewSuspended || WebView.CoreWebView2 is null || !IsVisible)
         {
             return;
         }

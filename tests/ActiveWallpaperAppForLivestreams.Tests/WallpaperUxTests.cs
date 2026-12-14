@@ -77,6 +77,7 @@ public class WallpaperUxTests
                 buttons.Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "Check For Updates")
                     .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Assert.Equal("No update page is set for this copy.", result.Text);
+                Assert.Equal("No update page is set for this copy.", System.Windows.Automation.AutomationProperties.GetName(result));
             }
             catch (Exception ex)
             {
@@ -118,6 +119,8 @@ public class WallpaperUxTests
 
                 chat = new LiveChatWindow();
                 quiet = new QuietHoursDialog(false, 22 * 60, 7 * 60);
+                var original = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(20, 40, 60));
+                quiet.Background = original;
                 updates = new UpdateCheckDialog();
                 HighContrastWindow.Apply(chat, highContrast: true);
                 HighContrastWindow.Apply(quiet, highContrast: true);
@@ -129,6 +132,14 @@ public class WallpaperUxTests
                 Assert.Equal(System.Windows.SystemColors.WindowBrush, updates.Background);
                 Assert.Equal(System.Windows.SystemColors.WindowTextBrush, updates.Foreground);
                 Assert.False(chat.ShowActivated);
+                var boxes = FindLogical<System.Windows.Controls.TextBox>(quiet).ToArray();
+                Assert.Equal(2, boxes.Length);
+                Assert.Equal("From", ((System.Windows.Controls.TextBlock)System.Windows.Automation.AutomationProperties.GetLabeledBy(boxes[0])).Text);
+                Assert.Equal("to", ((System.Windows.Controls.TextBlock)System.Windows.Automation.AutomationProperties.GetLabeledBy(boxes[1])).Text);
+                var check = FindLogical<System.Windows.Controls.CheckBox>(quiet).Single();
+                Assert.Equal("Pause the wallpaper during these hours", System.Windows.Automation.AutomationProperties.GetName(check));
+                HighContrastWindow.Apply(quiet, highContrast: false);
+                Assert.Equal(original, quiet.Background);
             }
             catch (Exception ex)
             {

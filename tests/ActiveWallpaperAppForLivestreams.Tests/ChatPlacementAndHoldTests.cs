@@ -93,6 +93,7 @@ public class ChatPlacementAndHoldTests
         Assert.Contains("SetChatStatus(LiveChatPolicy.ChatLoadFailedStatus)", source, StringComparison.Ordinal);
         Assert.Contains("LiveRegionChanged", source, StringComparison.Ordinal);
         Assert.Contains("FocusFromLeafMenu", source, StringComparison.Ordinal);
+        Assert.Contains("_focusWhenShown", source, StringComparison.Ordinal);
         Assert.Contains("ShowActivated = false", source, StringComparison.Ordinal);
     }
 

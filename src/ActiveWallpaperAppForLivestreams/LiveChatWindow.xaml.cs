@@ -26,6 +26,8 @@ public partial class LiveChatWindow : Window
     internal event EventHandler? ClosedByUser;
     internal event EventHandler? PlacementChanged;
 
+    private bool _focusWhenShown;
+
     internal LiveChatWindow()
     {
         ShowActivated = false;
@@ -34,6 +36,7 @@ public partial class LiveChatWindow : Window
             StatusText,
             System.Windows.Automation.AutomationLiveSetting.Polite);
         HighContrastWindow.Apply(this);
+        HighContrastWindow.Watch(this);
         ChatView.CreationProperties = LiveChatPolicy.CreateChatCreationProperties();
         PlaceNearTray();
         Closed += OnClosed;
@@ -82,11 +85,18 @@ public partial class LiveChatWindow : Window
     /// </summary>
     internal void FocusFromLeafMenu()
     {
-        if (_closed || !IsVisible)
+        if (_closed)
         {
             return;
         }
 
+        if (!IsVisible)
+        {
+            _focusWhenShown = true;
+            return;
+        }
+
+        _focusWhenShown = false;
         Activate();
         Focus();
         ChatView.Focus();
@@ -215,6 +225,10 @@ public partial class LiveChatWindow : Window
         if (!_closed && !_held && !IsVisible)
         {
             Show();
+            if (_focusWhenShown)
+            {
+                FocusFromLeafMenu();
+            }
         }
     }
 

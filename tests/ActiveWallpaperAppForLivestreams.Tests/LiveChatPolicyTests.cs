@@ -246,6 +246,21 @@ public class LiveChatPolicyTests
         const string channel = "UCabcdefghijklmnopqrstuv";
         var playback = LiveChatPolicy.ChatPlaybackKey("dustups-texas", "https://www.youtube.com/@dustupstexas/live", channel);
         Assert.Null(LiveChatPolicy.ChatVideoAfterFailedLookup(channel, playback));
+        Assert.Equal(
+            VideoId,
+            LiveChatPolicy.ChatVideoAfterFailedLookup(channel, playback, channel, VideoId, playback));
+        Assert.Null(LiveChatPolicy.ChatVideoAfterFailedLookup(
+            channel,
+            playback,
+            "UCotherchannelid000000",
+            VideoId,
+            playback));
+        Assert.Null(LiveChatPolicy.ChatVideoAfterFailedLookup(
+            channel,
+            playback,
+            channel,
+            VideoId,
+            playback + "-other"));
         Assert.Equal(VideoId, LiveChatPolicy.LastKnownChatVideoId(channel, channel, VideoId, playback, playback));
     }
 
@@ -287,6 +302,8 @@ public class LiveChatPolicyTests
         Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("about:blank"));
         Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/live_chat?v=" + VideoId));
         Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/live_chat_replay?v=" + VideoId));
+        Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com:443/live_chat?v=" + VideoId));
+        Assert.True(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/live_chat/?v=" + VideoId));
         Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/embed/" + VideoId));
         Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://www.youtube.com/watch?v=" + VideoId));
         Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://accounts.google.com/"));

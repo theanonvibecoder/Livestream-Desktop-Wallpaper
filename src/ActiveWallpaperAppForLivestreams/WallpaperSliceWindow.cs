@@ -21,6 +21,9 @@ internal sealed class WallpaperSliceWindow : Window
     private bool _suspended;
     private System.Windows.Controls.Image? _heldPicture;
     private bool _holdingPicture;
+    private bool _stateApplied;
+    private bool _lastPaused;
+    private int _lastBrightness = int.MinValue;
 
     internal WallpaperSliceWindow(string deviceName)
     {
@@ -104,6 +107,7 @@ internal sealed class WallpaperSliceWindow : Window
             }
 
             _shownDestination = destination;
+            _stateApplied = false;
             _view.CoreWebView2.Navigate(destination);
             if (YouTubeUrlHelper.ShellShowsLoading(destination))
             {
@@ -121,11 +125,19 @@ internal sealed class WallpaperSliceWindow : Window
             return;
         }
 
+        if (_stateApplied && _lastPaused == paused && _lastBrightness == brightness)
+        {
+            return;
+        }
+
         try
         {
             _view.CoreWebView2.IsMuted = true;
             await _view.CoreWebView2.ExecuteScriptAsync(
                 WallpaperHost.BuildPlayerStateScript(muted: true, paused, volume: 0, brightness));
+            _stateApplied = true;
+            _lastPaused = paused;
+            _lastBrightness = brightness;
         }
         catch (Exception ex)
         {
@@ -185,7 +197,7 @@ internal sealed class WallpaperSliceWindow : Window
 
     private async Task HoldLastPictureAsync()
     {
-        if (_closed || _holdingPicture || _suspended || _view.CoreWebView2 is null)
+        if (_closed || _holdingPicture || _suspended || _view.CoreWebView2 is null || !IsVisible)
         {
             return;
         }

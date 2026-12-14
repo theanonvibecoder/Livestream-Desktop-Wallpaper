@@ -75,21 +75,10 @@ internal sealed class AvailabilityLog
             var channel = string.IsNullOrWhiteSpace(channelId) ? null : channelId.Trim();
             var hasPrevious = _checks.TryGetValue(streamId, out var previous);
             var changed = !hasPrevious || previous.Available != available;
-            var channelChanged = hasPrevious
-                && !string.Equals(previous.ChannelId, channel, StringComparison.Ordinal);
             _checks[streamId] = new Check(streamId, channel, available, at);
-            // A repeated live flag only refreshes CheckedAt in memory. The file is rewritten
-            // when the live flag changes, when the channel changes, or when Flush writes the
-            // pending check times so the schedule stays correct after a restart.
-            if (changed || channelChanged)
-            {
-                SaveLocked();
-                _unwritten = false;
-            }
-            else
-            {
-                _unwritten = true;
-            }
+            // Write the refreshed check time now so a stop before Flush does not leave the older time.
+            // A failed write stays pending so a later Flush can try again.
+            _unwritten = !SaveLocked();
 
             return changed;
         }
@@ -105,8 +94,7 @@ internal sealed class AvailabilityLog
                 return;
             }
 
-            SaveLocked();
-            _unwritten = false;
+            _unwritten = !SaveLocked();
         }
     }
 
@@ -165,7 +153,7 @@ internal sealed class AvailabilityLog
         }
     }
 
-    private void SaveLocked()
+    private bool SaveLocked()
     {
         try
         {
@@ -209,10 +197,13 @@ internal sealed class AvailabilityLog
             {
                 File.Move(temp, _path);
             }
+
+            return true;
         }
         catch (Exception ex)
         {
             AppLog.Error("Failed to save the availability log.", ex);
+            return false;
         }
     }
 

@@ -243,6 +243,7 @@ public class TrayMenuTextTests
         tray.UpdateStatus("Wolf", muted: true, paused: true);
         Assert.Equal("Paused: Wolf", tray.StatusText);
         Assert.Equal(tray.StatusText, tray.StatusAccessibleName);
+        Assert.False(tray.StatusItemEnabled);
     }
 
     [Fact]

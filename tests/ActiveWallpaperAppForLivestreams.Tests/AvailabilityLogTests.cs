@@ -346,10 +346,11 @@ public class AvailabilityLogTests
             var log = new AvailabilityLog(path);
             log.Load();
             Assert.True(log.Record("explore-live-nature-cams", "UC8NnosPOvXnm0O1u5YnLQiw", true, Now));
-            var afterFirst = File.ReadAllText(path);
             Assert.False(log.Record("explore-live-nature-cams", "UC8NnosPOvXnm0O1u5YnLQiw", true, Now.AddMinutes(1)));
-            Assert.Equal(afterFirst, File.ReadAllText(path));
             Assert.Equal(Now.AddMinutes(1), log.Find("explore-live-nature-cams")!.Value.CheckedAt);
+            var written = new AvailabilityLog(path);
+            written.Load();
+            Assert.Equal(Now.AddMinutes(1), written.Find("explore-live-nature-cams")!.Value.CheckedAt);
             log.Flush();
 
             var reloaded = new AvailabilityLog(path);
@@ -368,6 +369,39 @@ public class AvailabilityLogTests
         }
         finally
         {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Log_RetriesAFailedWriteOnTheNextFlush()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aw-availability-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, AvailabilityLog.FileName);
+        try
+        {
+            var log = new AvailabilityLog(path);
+            log.Load();
+            Assert.True(log.Record("explore-live-nature-cams", "UC8NnosPOvXnm0O1u5YnLQiw", true, Now));
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            Assert.False(log.Record("explore-live-nature-cams", "UC8NnosPOvXnm0O1u5YnLQiw", true, Now.AddMinutes(1)));
+            File.SetAttributes(path, FileAttributes.Normal);
+            log.Flush();
+
+            var reloaded = new AvailabilityLog(path);
+            reloaded.Load();
+            Assert.Equal(Now.AddMinutes(1), reloaded.Find("explore-live-nature-cams")!.Value.CheckedAt);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+            }
+
             if (Directory.Exists(dir))
             {
                 Directory.Delete(dir, recursive: true);
