@@ -51,18 +51,89 @@ function Get-AppProcesses {
     Get-Process -Name $processName -ErrorAction SilentlyContinue
 }
 
-function Ensure-PortablePublish {
-    $needsPublish = -not (Test-Path $portableExe)
-    if (-not $needsPublish) {
-        $exeTime = (Get-Item $portableExe).LastWriteTimeUtc
-        $sourceStamp = Get-ChildItem (Join-Path $root "src\ActiveWallpaperAppForLivestreams") -Recurse -File |
-            Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
-            Sort-Object LastWriteTimeUtc -Descending |
-            Select-Object -First 1
-        if ($null -ne $sourceStamp -and $sourceStamp.LastWriteTimeUtc -gt $exeTime) {
-            $needsPublish = $true
+function Test-PortablePublishNeeded {
+    if (-not (Test-Path $portableExe)) {
+        return $true
+    }
+
+    $exeTime = (Get-Item $portableExe).LastWriteTimeUtc
+    $sourceStamp = Get-ChildItem (Join-Path $root "src\ActiveWallpaperAppForLivestreams") -Recurse -File |
+        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
+        Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -First 1
+    return $null -ne $sourceStamp -and $sourceStamp.LastWriteTimeUtc -gt $exeTime
+}
+
+function Get-ProjectInstallVersion {
+    if (-not (Test-Path -LiteralPath $proj)) {
+        return $null
+    }
+
+    $text = Get-Content -LiteralPath $proj -Raw
+    $match = [regex]::Match($text, '<InformationalVersion>([^<]+)</InformationalVersion>')
+    if (-not $match.Success) {
+        $match = [regex]::Match($text, '<Version>([^<]+)</Version>')
+    }
+
+    if (-not $match.Success) {
+        return $null
+    }
+
+    $version = $match.Groups[1].Value.Trim()
+    if ([string]::IsNullOrWhiteSpace($version)) {
+        return $null
+    }
+
+    if (-not $version.StartsWith("v") -and -not $version.StartsWith("V")) {
+        $version = "v$version"
+    }
+
+    return $version
+}
+
+function Get-PortablePackageVersion {
+    if (-not (Test-Path -LiteralPath $portableExe)) {
+        return $null
+    }
+
+    $product = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($portableExe).ProductVersion
+    if ([string]::IsNullOrWhiteSpace($product)) {
+        return $null
+    }
+
+    $version = $product.Trim()
+    if (-not $version.StartsWith("v") -and -not $version.StartsWith("V")) {
+        $version = "v$version"
+    }
+
+    return $version
+}
+
+function Get-InstallVersion {
+    $needsPublish = Test-PortablePublishNeeded
+    $running = @(Get-AppProcesses)
+    if ($needsPublish -and $running.Count -eq 0) {
+        $projectVersion = Get-ProjectInstallVersion
+        if (-not [string]::IsNullOrWhiteSpace($projectVersion)) {
+            return $projectVersion
         }
     }
+
+    $packageVersion = Get-PortablePackageVersion
+    if (-not [string]::IsNullOrWhiteSpace($packageVersion)) {
+        return $packageVersion
+    }
+
+    $fallback = Get-ProjectInstallVersion
+    if (-not [string]::IsNullOrWhiteSpace($fallback)) {
+        return $fallback
+    }
+
+    return "unknown"
+}
+
+function Ensure-PortablePublish {
+    $needsPublish = Test-PortablePublishNeeded
 
     if (-not $needsPublish) {
         Write-Host "Portable publish is up to date: $portableExe"
@@ -360,6 +431,7 @@ function Set-NoFirstAvailablePreference {
 
 function Invoke-Install {
     Write-Step "Quick Install (portable preferred)"
+    Write-Host "Installing version $(Get-InstallVersion)"
     # The developer CLI install and Quick Install are this same command.
     # The portable publish is framework-dependent, so the .NET 8 Desktop Runtime is required.
     Assert-InstallRuntimes -DesktopRuntimeRequired

@@ -248,6 +248,9 @@ public class WindowsUninstallTests
         Assert.Contains("Before=\"RemoveFiles\"", wxs, StringComparison.Ordinal);
 
         var script = File.ReadAllText(Path.Combine(repo, "scripts", "Dev.ps1"));
+        Assert.Contains("Installing version $(Get-InstallVersion)", script, StringComparison.Ordinal);
+        Assert.Contains("<InformationalVersion>", script, StringComparison.Ordinal);
+        Assert.Contains("ProductVersion", script, StringComparison.Ordinal);
         Assert.Contains(WindowsUninstall.UninstallRegistrySubKey, script, StringComparison.Ordinal);
         Assert.Contains("--uninstall", script, StringComparison.Ordinal);
         Assert.Contains("Register-WindowsUninstall", script, StringComparison.Ordinal);

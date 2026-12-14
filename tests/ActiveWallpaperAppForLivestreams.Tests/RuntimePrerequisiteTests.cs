@@ -66,6 +66,11 @@ public class RuntimePrerequisiteTests
         Assert.Contains("Setup does not download or install those runtimes.", wxs, StringComparison.Ordinal);
         Assert.Contains("Microsoft.WindowsDesktop.App", wxs, StringComparison.Ordinal);
         Assert.Contains("CheckInstallRuntimes", wxs, StringComparison.Ordinal);
+        Assert.Contains("Action=\"CheckInstallRuntimes\" After=\"CostFinalize\"", wxs, StringComparison.Ordinal);
+        Assert.DoesNotContain("Action=\"CheckInstallRuntimes\" Before=\"CostFinalize\"", wxs, StringComparison.Ordinal);
+        Assert.Contains("AW_MSI_UILEVEL=[UILevel]", wxs, StringComparison.Ordinal);
+        Assert.Contains("$env:AW_MSI_UILEVEL", DecodeRuntimeCheck(wxs), StringComparison.Ordinal);
+        Assert.DoesNotContain("[UILevel]\"", wxs, StringComparison.Ordinal);
 
         Assert.Contains("--self-contained false", build, StringComparison.Ordinal);
         Assert.Contains("--self-contained true", build, StringComparison.Ordinal);
@@ -120,6 +125,20 @@ public class RuntimePrerequisiteTests
     public void InstalledMachine_HasTheRuntimesThisAppUses()
     {
         Assert.True(RuntimePrerequisitePrompt.IsWebView2RuntimeAvailable());
+    }
+
+    private static string DecodeRuntimeCheck(string wxs)
+    {
+        const string marker = "-EncodedCommand ";
+        var start = wxs.IndexOf(marker, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            throw new InvalidOperationException("The runtime check command is missing.");
+        }
+
+        start += marker.Length;
+        var end = wxs.IndexOf("&quot;", start, StringComparison.Ordinal);
+        return System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(wxs[start..end]));
     }
 
     private static string FindRepoRoot()
