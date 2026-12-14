@@ -260,6 +260,28 @@ public class LiveChatPolicyTests
     }
 
     [Fact]
+    public void ChatSignIn_ReloadsChatAfterSignInReturnsToTheChatPage()
+    {
+        var chat = "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1&theme=dark";
+        Assert.True(LiveChatPolicy.SignInIsReturningToChat(
+            "https://www.youtube.com/signin?action_handle_signin=true",
+            chat));
+        Assert.True(LiveChatPolicy.SignInIsReturningToChat(
+            "https://accounts.google.com/ServiceLogin?continue=" + chat,
+            chat));
+        Assert.False(LiveChatPolicy.SignInIsReturningToChat(chat, chat));
+        Assert.False(LiveChatPolicy.SignInIsReturningToChat(
+            "https://accounts.google.com/v3/signin/identifier",
+            "https://accounts.google.com/v3/signin/challenge/pwd"));
+        Assert.True(LiveChatPolicy.ShouldReloadChatAfterSignInReturn(true, chat));
+        Assert.False(LiveChatPolicy.ShouldReloadChatAfterSignInReturn(false, chat));
+        Assert.False(LiveChatPolicy.ShouldReloadChatAfterSignInReturn(true, "about:blank"));
+        Assert.False(LiveChatPolicy.ShouldReloadChatAfterSignInReturn(
+            true,
+            "https://accounts.google.com/v3/signin/identifier"));
+    }
+
+    [Fact]
     public void ChatLookup_AsksForTheChannelWhenTheVideoIdIsUnknown()
     {
         Assert.Equal(

@@ -390,6 +390,22 @@ internal static partial class LiveChatPolicy
         && !string.Equals(chatUrl, "about:blank", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Sign-in is returning to the live chat page. That first load can still show the signed-out login prompt.
+    /// </summary>
+    internal static bool SignInIsReturningToChat(string? currentSource, string? nextUri) =>
+        IsAllowedSignInNavigation(currentSource)
+        && IsAllowedNavigation(nextUri)
+        && !string.Equals(nextUri, "about:blank", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// After sign-in returns to chat, load that chat page once more so the finished login is visible.
+    /// </summary>
+    internal static bool ShouldReloadChatAfterSignInReturn(bool reloadPending, string? completedSource) =>
+        reloadPending
+        && IsAllowedNavigation(completedSource)
+        && !string.Equals(completedSource, "about:blank", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Frames on the sign-in page may load the Google sign-in hosts.
     /// </summary>
     internal static bool IsAllowedSignInFrame(string? uriString)

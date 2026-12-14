@@ -22,6 +22,8 @@ public partial class LiveChatWindow : Window
     private ulong? _firstNavigationId;
     private readonly HashSet<ulong> _pendingNavigationIds = [];
     private Task? _initTask;
+    private bool _reloadChatAfterSignIn;
+    private int _signInReloadGeneration;
 
     internal System.Drawing.Color ChatViewBackground => ChatView.DefaultBackgroundColor;
 
@@ -416,8 +418,13 @@ public partial class LiveChatWindow : Window
         {
             e.Cancel = true;
             AppLog.Info("Live chat sign-in finished; returning to the chat page.");
-            ChatView.CoreWebView2?.Navigate(chatUrl);
+            ReturnToChatAfterSignIn(chatUrl);
             return;
+        }
+
+        if (LiveChatPolicy.SignInIsReturningToChat(current, e.Uri))
+        {
+            _reloadChatAfterSignIn = true;
         }
 
         if (!LiveChatPolicy.IsAllowedChatDocumentNavigation(e.Uri))
@@ -464,7 +471,7 @@ public partial class LiveChatWindow : Window
             && LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(ChatView.CoreWebView2.Source, e.Uri, chatUrl))
         {
             AppLog.Info("Live chat sign-in finished; returning to the chat page.");
-            ChatView.CoreWebView2.Navigate(chatUrl);
+            ReturnToChatAfterSignIn(chatUrl);
             return;
         }
 
@@ -491,6 +498,40 @@ public partial class LiveChatWindow : Window
             return;
         }
 
+        ReturnToChatAfterSignIn(chatUrl);
+    }
+
+    /// <summary>
+    /// Show the chat page again after sign-in. The first load can still ask to log in,
+    /// so that page is loaded once more after it arrives.
+    /// </summary>
+    private void ReturnToChatAfterSignIn(string? chatUrl)
+    {
+        if (string.IsNullOrWhiteSpace(chatUrl) || ChatView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        _reloadChatAfterSignIn = true;
+        ChatView.CoreWebView2.Navigate(chatUrl);
+    }
+
+    private async void ReloadChatAfterSignInAsync()
+    {
+        var generation = ++_signInReloadGeneration;
+        await Task.Delay(800);
+        if (_closed || generation != _signInReloadGeneration || ChatView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        var chatUrl = LiveChatPolicy.ChatUrlAfterSignInClose(_shownUrl, _pendingUrl);
+        if (chatUrl is null)
+        {
+            return;
+        }
+
+        AppLog.Info("Live chat reloaded after sign-in so the finished login is shown.");
         ChatView.CoreWebView2.Navigate(chatUrl);
     }
 
@@ -556,6 +597,12 @@ public partial class LiveChatWindow : Window
         if (sender is not CoreWebView2 core)
         {
             return;
+        }
+
+        if (e.IsSuccess && LiveChatPolicy.ShouldReloadChatAfterSignInReturn(_reloadChatAfterSignIn, core.Source))
+        {
+            _reloadChatAfterSignIn = false;
+            ReloadChatAfterSignInAsync();
         }
 
         if (!LiveChatPolicy.AcceptsCurrentChatCompletion(
