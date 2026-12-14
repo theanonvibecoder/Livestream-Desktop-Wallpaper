@@ -24,6 +24,8 @@ public partial class LiveChatWindow : Window
     private Task? _initTask;
     private bool _reloadChatAfterSignIn;
     private int _signInReloadGeneration;
+    private string? _youtubeSignInContinue;
+    private int _youtubeSignInHandoffStep;
 
     internal System.Drawing.Color ChatViewBackground => ChatView.DefaultBackgroundColor;
 
@@ -414,9 +416,21 @@ public partial class LiveChatWindow : Window
     {
         var current = ChatView.CoreWebView2?.Source;
         var chatUrl = LiveChatPolicy.ChatUrlAfterSignInClose(_shownUrl, _pendingUrl);
+        RememberYouTubeSignInContinue(current);
+        RememberYouTubeSignInContinue(e.Uri);
+        if (LiveChatPolicy.IsAllowedNavigation(current) && LiveChatPolicy.IsAllowedSignInNavigation(e.Uri))
+        {
+            _youtubeSignInHandoffStep = 0;
+        }
+
         if (LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(current, e.Uri, chatUrl))
         {
             e.Cancel = true;
+            if (TryContinueYouTubeSignIn(chatUrl))
+            {
+                return;
+            }
+
             AppLog.Info("Live chat sign-in finished; returning to the chat page.");
             ReturnToChatAfterSignIn(chatUrl);
             return;
@@ -470,6 +484,12 @@ public partial class LiveChatWindow : Window
         if (ChatView.CoreWebView2 is not null
             && LiveChatPolicy.ShouldReturnToChatAfterSignInCompletion(ChatView.CoreWebView2.Source, e.Uri, chatUrl))
         {
+            RememberYouTubeSignInContinue(ChatView.CoreWebView2.Source);
+            if (TryContinueYouTubeSignIn(chatUrl))
+            {
+                return;
+            }
+
             AppLog.Info("Live chat sign-in finished; returning to the chat page.");
             ReturnToChatAfterSignIn(chatUrl);
             return;
@@ -499,6 +519,67 @@ public partial class LiveChatWindow : Window
         }
 
         ReturnToChatAfterSignIn(chatUrl);
+    }
+
+    private void RememberYouTubeSignInContinue(string? uri)
+    {
+        var continued = LiveChatPolicy.YouTubeSignInContinueUrl(uri);
+        if (continued is not null)
+        {
+            _youtubeSignInContinue = continued;
+        }
+    }
+
+    /// <summary>
+    /// Google sign-in can finish before YouTube has set its own session.
+    /// Start that YouTube handoff once. If it continues to the account page,
+    /// open the YouTube sign-in return once, then return to chat.
+    /// </summary>
+    private bool TryContinueYouTubeSignIn(string? chatUrl)
+    {
+        if (ChatView.CoreWebView2 is null)
+        {
+            return false;
+        }
+
+        var current = ChatView.CoreWebView2.Source;
+        if (LiveChatPolicy.ShouldFinishYouTubeSignIn(
+                current,
+                "https://myaccount.google.com/",
+                chatUrl,
+                _youtubeSignInHandoffStep != 0))
+        {
+            var handoff = LiveChatPolicy.YouTubeSignInHandoffUrl(_youtubeSignInContinue, chatUrl);
+            if (handoff is null)
+            {
+                return false;
+            }
+
+            _youtubeSignInHandoffStep = 1;
+            AppLog.Info("Live chat sign-in finished; completing the YouTube sign-in.");
+            ChatView.CoreWebView2.Navigate(handoff);
+            return true;
+        }
+
+        if (!LiveChatPolicy.ShouldOpenYouTubeSignInReturn(
+                current,
+                "https://myaccount.google.com/",
+                chatUrl,
+                _youtubeSignInHandoffStep))
+        {
+            return false;
+        }
+
+        var signInReturn = LiveChatPolicy.YouTubeSignInReturnUrl(_youtubeSignInContinue, chatUrl);
+        if (signInReturn is null || !LiveChatPolicy.IsAllowedSignInNavigation(signInReturn))
+        {
+            return false;
+        }
+
+        _youtubeSignInHandoffStep = 2;
+        AppLog.Info("Live chat sign-in finished; opening the YouTube sign-in return.");
+        ChatView.CoreWebView2.Navigate(signInReturn);
+        return true;
     }
 
     /// <summary>

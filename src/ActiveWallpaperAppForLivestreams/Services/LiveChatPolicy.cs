@@ -390,6 +390,125 @@ internal static partial class LiveChatPolicy
         && !string.Equals(chatUrl, "about:blank", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The YouTube sign-in return address carried by a Google sign-in page.
+    /// Only a YouTube sign-in address is kept, so the later handoff stays on that page.
+    /// </summary>
+    internal static string? YouTubeSignInContinueUrl(string? uriString)
+    {
+        if (!IsAllowedSignInNavigation(uriString) || !TryCreateSecureUri(uriString, out var uri))
+        {
+            return null;
+        }
+
+        var continued = QueryValue(uri.Query, "continue");
+        if (continued is null || !IsYouTubeSignInReturn(continued))
+        {
+            return null;
+        }
+
+        return continued;
+    }
+
+    /// <summary>
+    /// The YouTube sign-in page that returns to chat after the YouTube session is set.
+    /// </summary>
+    internal static string? YouTubeSignInReturnUrl(string? continueUrl, string? chatUrl)
+    {
+        if (IsYouTubeSignInReturn(continueUrl))
+        {
+            return continueUrl;
+        }
+
+        if (IsAllowedNavigation(chatUrl)
+            && !string.Equals(chatUrl, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return "https://www.youtube.com/signin?action_handle_signin=true&next=" + Uri.EscapeDataString(chatUrl!);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// After Google sign-in finishes, YouTube still has to set its own session.
+    /// This address starts that handoff and returns to the chat page afterward.
+    /// </summary>
+    internal static string? YouTubeSignInHandoffUrl(string? continueUrl, string? chatUrl)
+    {
+        var next = YouTubeSignInReturnUrl(continueUrl, chatUrl);
+        if (next is null)
+        {
+            return null;
+        }
+
+        var handoff = "https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue="
+            + Uri.EscapeDataString(next);
+        return IsAllowedSignInNavigation(handoff) ? handoff : null;
+    }
+
+    /// <summary>
+    /// The first finished Google sign-in still needs the YouTube session handoff.
+    /// A later finish returns to chat so that handoff cannot start again.
+    /// </summary>
+    internal static bool ShouldFinishYouTubeSignIn(
+        string? currentSource,
+        string? nextUri,
+        string? chatUrl,
+        bool handoffAlreadyStarted) =>
+        !handoffAlreadyStarted
+        && ShouldReturnToChatAfterSignInCompletion(currentSource, nextUri, chatUrl);
+
+    /// <summary>
+    /// If the YouTube handoff itself continues to the account page, open the YouTube sign-in return once.
+    /// </summary>
+    internal static bool ShouldOpenYouTubeSignInReturn(
+        string? currentSource,
+        string? nextUri,
+        string? chatUrl,
+        int handoffStep) =>
+        handoffStep == 1
+        && ShouldReturnToChatAfterSignInCompletion(currentSource, nextUri, chatUrl);
+
+    private static bool IsYouTubeSignInReturn(string? uriString)
+    {
+        if (!IsAllowedSignInNavigation(uriString) || !TryCreateSecureUri(uriString, out var uri))
+        {
+            return false;
+        }
+
+        var host = uri.IdnHost;
+        return (string.Equals(host, "youtube.com", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(host, "www.youtube.com", StringComparison.OrdinalIgnoreCase))
+            && uri.AbsolutePath.StartsWith("/signin", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? QueryValue(string query, string name)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return null;
+        }
+
+        var trimmed = query.StartsWith('?') ? query[1..] : query;
+        foreach (var part in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            var key = eq >= 0 ? part[..eq] : part;
+            if (!TryDecode(key, out var decodedKey)
+                || !string.Equals(decodedKey, name, StringComparison.OrdinalIgnoreCase)
+                || eq < 0
+                || !TryDecode(part[(eq + 1)..], out var value)
+                || string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            return value;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Sign-in is returning to the live chat page. That first load can still show the signed-out login prompt.
     /// </summary>
     internal static bool SignInIsReturningToChat(string? currentSource, string? nextUri) =>

@@ -9,7 +9,7 @@ public class RuntimePrerequisiteTests
     public void VersionFiles_StayOnTheCurrentDisplayVersion()
     {
         var repo = FindRepoRoot();
-        Assert.Equal("v0.4.0.23", AppVersion.Display);
+        Assert.Equal("v0.4.0.24", AppVersion.Display);
         Assert.Equal(AppVersion.Display, File.ReadAllText(Path.Combine(repo, "VERSION")).Trim());
         Assert.Contains("InformationalVersion>" + AppVersion.Display + "<", File.ReadAllText(Path.Combine(repo, "src", "ActiveWallpaperAppForLivestreams", "ActiveWallpaperAppForLivestreams.csproj")), StringComparison.Ordinal);
     }

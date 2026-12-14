@@ -260,6 +260,70 @@ public class LiveChatPolicyTests
     }
 
     [Fact]
+    public void ChatSignIn_FinishesTheYouTubeSessionAfterGoogleSignIn()
+    {
+        var chat = "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1&theme=dark";
+        var signIn = "https://accounts.google.com/v3/signin/speedbump/changepassword/changepasswordnudge"
+            + "?continue=" + Uri.EscapeDataString("https://www.youtube.com/signin?action_handle_signin=true&next=" + Uri.EscapeDataString(chat))
+            + "&service=youtube";
+        var continued = LiveChatPolicy.YouTubeSignInContinueUrl(signIn);
+        Assert.Equal(
+            "https://www.youtube.com/signin?action_handle_signin=true&next=" + Uri.EscapeDataString(chat),
+            continued);
+        Assert.Null(LiveChatPolicy.YouTubeSignInContinueUrl(
+            "https://accounts.google.com/v3/signin/identifier?continue=" + Uri.EscapeDataString("https://myaccount.google.com/")));
+        Assert.Null(LiveChatPolicy.YouTubeSignInContinueUrl(chat));
+
+        var handoff = LiveChatPolicy.YouTubeSignInHandoffUrl(continued, chat);
+        Assert.NotNull(handoff);
+        Assert.StartsWith("https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=", handoff, StringComparison.Ordinal);
+        Assert.Contains(Uri.EscapeDataString(continued!), handoff, StringComparison.Ordinal);
+        Assert.True(LiveChatPolicy.IsAllowedSignInNavigation(handoff));
+        Assert.False(LiveChatPolicy.IsAllowedNavigation(handoff));
+
+        var built = LiveChatPolicy.YouTubeSignInHandoffUrl(null, chat);
+        Assert.NotNull(built);
+        Assert.Contains(Uri.EscapeDataString("https://www.youtube.com/signin?action_handle_signin=true&next="), built, StringComparison.Ordinal);
+        Assert.Null(LiveChatPolicy.YouTubeSignInHandoffUrl(null, "https://www.youtube.com/watch?v=" + VideoId));
+        Assert.Null(LiveChatPolicy.YouTubeSignInHandoffUrl("https://myaccount.google.com/", "about:blank"));
+
+        Assert.True(LiveChatPolicy.ShouldFinishYouTubeSignIn(
+            "https://accounts.google.com/v3/signin/speedbump/changepassword/changepasswordnudge",
+            "https://myaccount.google.com/",
+            chat,
+            handoffAlreadyStarted: false));
+        Assert.False(LiveChatPolicy.ShouldFinishYouTubeSignIn(
+            "https://accounts.google.com/v3/signin/speedbump/changepassword/changepasswordnudge",
+            "https://myaccount.google.com/",
+            chat,
+            handoffAlreadyStarted: true));
+        Assert.False(LiveChatPolicy.ShouldFinishYouTubeSignIn(
+            chat,
+            "https://myaccount.google.com/",
+            chat,
+            handoffAlreadyStarted: false));
+
+        var signInReturn = LiveChatPolicy.YouTubeSignInReturnUrl(continued, chat);
+        Assert.Equal(continued, signInReturn);
+        Assert.True(LiveChatPolicy.IsAllowedSignInNavigation(signInReturn));
+        Assert.True(LiveChatPolicy.ShouldOpenYouTubeSignInReturn(
+            "https://accounts.google.com/ServiceLogin?service=youtube",
+            "https://myaccount.google.com/",
+            chat,
+            handoffStep: 1));
+        Assert.False(LiveChatPolicy.ShouldOpenYouTubeSignInReturn(
+            "https://accounts.google.com/ServiceLogin?service=youtube",
+            "https://myaccount.google.com/",
+            chat,
+            handoffStep: 0));
+        Assert.False(LiveChatPolicy.ShouldOpenYouTubeSignInReturn(
+            "https://accounts.google.com/ServiceLogin?service=youtube",
+            "https://myaccount.google.com/",
+            chat,
+            handoffStep: 2));
+    }
+
+    [Fact]
     public void ChatSignIn_ReloadsChatAfterSignInReturnsToTheChatPage()
     {
         var chat = "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1&theme=dark";

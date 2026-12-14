@@ -1,7 +1,7 @@
 Livestream Desktop Wallpaper
 Privacy Policy
 
-Version: v0.4.0.23
+Version: v0.4.0.24
 Date: 13 December 2026
 
 This policy describes what Livestream Desktop Wallpaper does with information on the computer where it runs.
