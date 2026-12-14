@@ -123,7 +123,14 @@ function Assert-InstallRuntimes {
         [switch]$DesktopRuntimeRequired
     )
 
-    $messages = @(Get-MissingRuntimeMessages -DesktopRuntimeRequired:$DesktopRuntimeRequired)
+    # Get-MissingRuntimeMessages returns one string array. Assign it directly so an empty
+    # result stays empty, and each missing-runtime line stays its own message.
+    $reported = Get-MissingRuntimeMessages -DesktopRuntimeRequired:$DesktopRuntimeRequired
+    $messages = @()
+    if ($null -ne $reported) {
+        $messages = @($reported | ForEach-Object { $_ })
+    }
+
     if ($messages.Count -eq 0) {
         Write-Host "Required runtimes are installed."
         return

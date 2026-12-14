@@ -23,11 +23,20 @@ internal static class DonateMenuEmphasis
     /// <summary>Light blue for the recording-transport row on a dark menu.</summary>
     internal static readonly Color TransportOnDark = Color.FromArgb(158, 206, 255);
 
+    /// <summary>Deep magenta for Show live chat and Hide live chat on a light menu.</summary>
+    internal static readonly Color LiveChatOnLight = Color.FromArgb(112, 0, 88);
+
+    /// <summary>Light magenta for Show live chat and Hide live chat on a dark menu.</summary>
+    internal static readonly Color LiveChatOnDark = Color.FromArgb(255, 170, 220);
+
     internal static Color TextColor(Color menuBackground, bool highContrast, Color highContrastColor) =>
         ChooseTextColor(OnLightBackground, OnDarkBackground, menuBackground, highContrast, highContrastColor);
 
     internal static Color TransportTextColor(Color menuBackground, bool highContrast, Color highContrastColor) =>
         ChooseTextColor(TransportOnLight, TransportOnDark, menuBackground, highContrast, highContrastColor);
+
+    internal static Color LiveChatTextColor(Color menuBackground, bool highContrast, Color highContrastColor) =>
+        ChooseTextColor(LiveChatOnLight, LiveChatOnDark, menuBackground, highContrast, highContrastColor);
 
     internal static Color ChooseTextColor(
         Color onLight,
@@ -108,6 +117,21 @@ internal static class DonateMenuEmphasis
         return true;
     }
 
+    /// <summary>
+    /// True when this paint is the live chat row. That row is bold and underlined, and uses a
+    /// magenta that is not the donate green or the transport blue.
+    /// </summary>
+    internal static bool ApplyLiveChatText(ToolStripItemTextRenderEventArgs e, ToolStripItem? liveChatItem)
+    {
+        if (!ReferenceEquals(e.Item, liveChatItem) || !e.Item.Enabled)
+        {
+            return false;
+        }
+
+        PaintEmphasis(e, LiveChatTextColor);
+        return true;
+    }
+
     private static void PaintEmphasis(
         ToolStripItemTextRenderEventArgs e,
         Func<Color, bool, Color, Color> colorFor)
@@ -141,17 +165,22 @@ internal static class DonateMenuEmphasis
     internal sealed class ProfessionalRenderer : ToolStripProfessionalRenderer
     {
         private readonly ToolStripItem? _transportItem;
+        private readonly ToolStripItem? _liveChatItem;
         private readonly ToolStripItem[] _projectItems;
 
-        internal ProfessionalRenderer(ToolStripItem? transportItem, params ToolStripItem[] projectItems)
+        internal ProfessionalRenderer(
+            ToolStripItem? transportItem,
+            ToolStripItem? liveChatItem,
+            params ToolStripItem[] projectItems)
         {
             _transportItem = transportItem;
+            _liveChatItem = liveChatItem;
             _projectItems = projectItems;
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            if (!ApplyTransportText(e, _transportItem))
+            if (!ApplyTransportText(e, _transportItem) && !ApplyLiveChatText(e, _liveChatItem))
             {
                 ApplyToText(e, _projectItems);
             }
@@ -163,17 +192,22 @@ internal static class DonateMenuEmphasis
     internal sealed class SystemRenderer : ToolStripSystemRenderer
     {
         private readonly ToolStripItem? _transportItem;
+        private readonly ToolStripItem? _liveChatItem;
         private readonly ToolStripItem[] _projectItems;
 
-        internal SystemRenderer(ToolStripItem? transportItem, params ToolStripItem[] projectItems)
+        internal SystemRenderer(
+            ToolStripItem? transportItem,
+            ToolStripItem? liveChatItem,
+            params ToolStripItem[] projectItems)
         {
             _transportItem = transportItem;
+            _liveChatItem = liveChatItem;
             _projectItems = projectItems;
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            if (!ApplyTransportText(e, _transportItem))
+            if (!ApplyTransportText(e, _transportItem) && !ApplyLiveChatText(e, _liveChatItem))
             {
                 ApplyToText(e, _projectItems);
             }

@@ -118,6 +118,19 @@ public class LiveChatPolicyTests
         Assert.Contains(LiveChatPolicy.MenuCaption, tray.MainMenuCaptions());
         Assert.DoesNotContain(LiveChatPolicy.HideMenuCaption, tray.MainMenuCaptions());
         Assert.Contains(DonationLinks.UnexpectedHostOverrideCaption, tray.MainMenuCaptions());
+
+        var closed = tray.LiveChatMenuAppearance();
+        Assert.Equal(LiveChatPolicy.MenuCaption, closed.Text);
+        Assert.True(closed.Bold);
+        Assert.True(closed.Underline);
+        Assert.False(closed.NeighborBold);
+        tray.UpdateLiveChat(true);
+        var open = tray.LiveChatMenuAppearance();
+        Assert.Equal(LiveChatPolicy.HideMenuCaption, open.Text);
+        Assert.True(open.Bold);
+        Assert.True(open.Underline);
+        Assert.Equal(closed.ForeColor, open.ForeColor);
+        tray.UpdateLiveChat(false);
     }
 
     [Fact]
@@ -160,6 +173,57 @@ public class LiveChatPolicyTests
         Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(false, null));
         Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(true, "https://www.youtube.com/live_chat?v=" + VideoId));
         Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(true, "about:blank"));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(
+            true,
+            "https://accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin"));
+        Assert.False(LiveChatPolicy.ShouldBlankAfterNavigation(true, "https://www.youtube.com/signin?action_handle_signin=true"));
+    }
+
+    [Fact]
+    public void ChatSignIn_OpensTheGoogleSignInPageAndTheYouTubeReturn()
+    {
+        Assert.True(LiveChatPolicy.IsAllowedSignInNavigation(
+            "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/signin"));
+        Assert.True(LiveChatPolicy.IsAllowedChatDocumentNavigation(
+            "https://accounts.google.com/v3/signin/identifier?service=youtube"));
+        Assert.True(LiveChatPolicy.IsAllowedSignInNavigation("https://accounts.youtube.com/accounts/CheckConnection"));
+        Assert.True(LiveChatPolicy.IsAllowedSignInNavigation("https://consent.google.com/"));
+        Assert.True(LiveChatPolicy.IsAllowedSignInNavigation("https://www.youtube.com/signin?action_handle_signin=true"));
+        Assert.True(LiveChatPolicy.IsAllowedSignInFrame("https://accounts.youtube.com/accounts/CheckConnection"));
+        Assert.True(LiveChatPolicy.IsAllowedSignInFrame("about:blank"));
+        Assert.True(LiveChatPolicy.IsAllowedChatDocumentNavigation("https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.False(LiveChatPolicy.IsAllowedNavigation("https://accounts.google.com/ServiceLogin?service=youtube"));
+        Assert.False(LiveChatPolicy.IsAllowedFrameNavigation("https://accounts.google.com/"));
+        Assert.False(LiveChatPolicy.IsAllowedSignInNavigation("https://www.youtube.com/watch?v=" + VideoId));
+        Assert.False(LiveChatPolicy.IsAllowedSignInNavigation("https://www.youtube.com/embed/" + VideoId));
+        Assert.False(LiveChatPolicy.IsAllowedSignInNavigation("http://accounts.google.com/ServiceLogin"));
+        Assert.False(LiveChatPolicy.IsAllowedSignInNavigation("https://evil.example/ServiceLogin"));
+        Assert.False(LiveChatPolicy.IsAllowedSignInNavigation("https://accounts.google.com:444/ServiceLogin"));
+        Assert.False(LiveChatPolicy.IsAllowedChatDocumentNavigation("https://www.youtube.com/watch?v=" + VideoId));
+    }
+
+    [Fact]
+    public void ChatSignIn_ReturnsToChatWhenTheSignInPageAsksToClose()
+    {
+        var chat = "https://www.youtube.com/live_chat?v=" + VideoId + "&is_popout=1";
+        Assert.True(LiveChatPolicy.ShouldReturnToChatAfterWindowClose(
+            "https://accounts.google.com/v3/signin/speedbump/passkeyenrollment",
+            chat));
+        Assert.True(LiveChatPolicy.ShouldReturnToChatAfterWindowClose(
+            "https://www.youtube.com/signin?action_handle_signin=true",
+            chat));
+        Assert.False(LiveChatPolicy.ShouldReturnToChatAfterWindowClose(chat, chat));
+        Assert.False(LiveChatPolicy.ShouldReturnToChatAfterWindowClose(
+            "https://accounts.google.com/v3/signin/identifier",
+            "https://www.youtube.com/watch?v=" + VideoId));
+        Assert.False(LiveChatPolicy.ShouldReturnToChatAfterWindowClose(
+            "https://accounts.google.com/v3/signin/identifier",
+            "about:blank"));
+        Assert.Equal(chat, LiveChatPolicy.ChatUrlAfterSignInClose(chat, "https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.Equal(
+            "https://www.youtube.com/live_chat?v=" + VideoId,
+            LiveChatPolicy.ChatUrlAfterSignInClose(null, "https://www.youtube.com/live_chat?v=" + VideoId));
+        Assert.Null(LiveChatPolicy.ChatUrlAfterSignInClose("about:blank", "https://www.youtube.com/watch?v=" + VideoId));
     }
 
     [Fact]

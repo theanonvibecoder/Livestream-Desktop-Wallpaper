@@ -122,6 +122,24 @@ public class TrayMenuTextTests
     }
 
     [Fact]
+    public void LiveChatMenu_UsesAReadableColorDistinctFromDonateAndTransport()
+    {
+        var light = Color.White;
+        var dark = Color.FromArgb(32, 32, 32);
+        var chatLight = DonateMenuEmphasis.LiveChatTextColor(light, highContrast: false, Color.Blue);
+        var chatDark = DonateMenuEmphasis.LiveChatTextColor(dark, highContrast: false, Color.Blue);
+        Assert.Equal(DonateMenuEmphasis.LiveChatOnLight, chatLight);
+        Assert.Equal(DonateMenuEmphasis.LiveChatOnDark, chatDark);
+        Assert.NotEqual(DonateMenuEmphasis.TextColor(light, false, Color.Blue), chatLight);
+        Assert.NotEqual(DonateMenuEmphasis.TransportTextColor(light, false, Color.Blue), chatLight);
+        Assert.NotEqual(DonateMenuEmphasis.TextColor(dark, false, Color.Blue), chatDark);
+        Assert.NotEqual(DonateMenuEmphasis.TransportTextColor(dark, false, Color.Blue), chatDark);
+        Assert.True(DonateMenuEmphasis.Contrast(chatLight, light) >= DonateMenuEmphasis.MinimumContrast);
+        Assert.True(DonateMenuEmphasis.Contrast(chatDark, dark) >= DonateMenuEmphasis.MinimumContrast);
+        Assert.Equal(Color.Blue, DonateMenuEmphasis.LiveChatTextColor(light, highContrast: true, Color.Blue));
+    }
+
+    [Fact]
     public void Tooltip_NamesSleepGameAndQuietHoursWithoutChangingThePauseWord()
     {
         var sleep = TrayIconService.FormatTooltip(

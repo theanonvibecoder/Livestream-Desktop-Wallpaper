@@ -9,7 +9,7 @@ public class RuntimePrerequisiteTests
     public void VersionFiles_StayOnTheCurrentDisplayVersion()
     {
         var repo = FindRepoRoot();
-        Assert.Equal("v0.4.0.19", AppVersion.Display);
+        Assert.Equal("v0.4.0.20", AppVersion.Display);
         Assert.Equal(AppVersion.Display, File.ReadAllText(Path.Combine(repo, "VERSION")).Trim());
         Assert.Contains("InformationalVersion>" + AppVersion.Display + "<", File.ReadAllText(Path.Combine(repo, "src", "ActiveWallpaperAppForLivestreams", "ActiveWallpaperAppForLivestreams.csproj")), StringComparison.Ordinal);
     }
@@ -83,7 +83,8 @@ public class RuntimePrerequisiteTests
             "$both = Get-MissingRuntimeMessages -DesktopRuntimePresent $false -WebView2Present $false -DesktopRuntimeRequired; " +
             "$web = Get-MissingRuntimeMessages -DesktopRuntimePresent $true -WebView2Present $false -DesktopRuntimeRequired; " +
             "$none = Get-MissingRuntimeMessages -DesktopRuntimePresent $true -WebView2Present $true -DesktopRuntimeRequired; " +
-            "$both; '---'; $web; '---'; $none.Count";
+            "$both; '---'; $web; '---'; $none.Count; '---'; " +
+            "try { Assert-InstallRuntimes -DesktopRuntimeRequired; 'assert-present' } catch { 'assert-failed ' + $_.Exception.Message }";
 
         var start = new System.Diagnostics.ProcessStartInfo
         {
@@ -110,6 +111,9 @@ public class RuntimePrerequisiteTests
         Assert.DoesNotContain(".NET 8 Desktop Runtime is missing", parts[1], StringComparison.Ordinal);
         Assert.Contains("WebView2 Runtime is missing", parts[1], StringComparison.Ordinal);
         Assert.Contains("0", parts[2], StringComparison.Ordinal);
+        Assert.True(parts.Length >= 4, output);
+        Assert.Contains("assert-present", parts[3], StringComparison.Ordinal);
+        Assert.DoesNotContain("System.String[]", output, StringComparison.Ordinal);
     }
 
     [Fact]

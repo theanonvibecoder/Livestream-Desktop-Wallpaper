@@ -365,6 +365,7 @@ public partial class LiveChatWindow : Window
         core.NavigationStarting += OnChatNavigationStarting;
         core.FrameNavigationStarting += OnFrameNavigationStarting;
         core.NewWindowRequested += OnNewWindowRequested;
+        core.WindowCloseRequested += OnWindowCloseRequested;
         core.PermissionRequested += OnPermissionRequested;
         core.DownloadStarting += OnDownloadStarting;
         core.ContextMenuRequested += OnContextMenuRequested;
@@ -379,7 +380,7 @@ public partial class LiveChatWindow : Window
 
     private static void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!LiveChatPolicy.IsAllowedNavigation(e.Uri))
+        if (!LiveChatPolicy.IsAllowedChatDocumentNavigation(e.Uri))
         {
             e.Cancel = true;
             AppLog.Warn("Blocked live chat navigation to " + YouTubeUrlHelper.HostForLog(e.Uri) + ".");
@@ -398,19 +399,50 @@ public partial class LiveChatWindow : Window
         }
     }
 
-    private static void OnFrameNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    private void OnFrameNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!LiveChatPolicy.IsAllowedFrameNavigation(e.Uri))
+        if (LiveChatPolicy.IsAllowedFrameNavigation(e.Uri))
         {
-            e.Cancel = true;
-            AppLog.Warn("Blocked live chat frame navigation to " + YouTubeUrlHelper.HostForLog(e.Uri) + ".");
+            return;
         }
+
+        var top = ChatView.CoreWebView2?.Source;
+        if (LiveChatPolicy.IsAllowedSignInNavigation(top) && LiveChatPolicy.IsAllowedSignInFrame(e.Uri))
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        AppLog.Warn("Blocked live chat frame navigation to " + YouTubeUrlHelper.HostForLog(e.Uri) + ".");
     }
 
-    private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
+        if (ChatView.CoreWebView2 is not null
+            && (LiveChatPolicy.IsAllowedSignInNavigation(e.Uri) || LiveChatPolicy.IsAllowedNavigation(e.Uri)))
+        {
+            ChatView.CoreWebView2.Navigate(e.Uri);
+            return;
+        }
+
         AppLog.Warn("Blocked a live chat new window on " + YouTubeUrlHelper.HostForLog(e.Uri) + ".");
+    }
+
+    /// <summary>
+    /// Sign-in can finish by asking to close the window that created the passkey.
+    /// Return to the chat page and leave the chat window open.
+    /// </summary>
+    private void OnWindowCloseRequested(object? sender, object e)
+    {
+        var chatUrl = LiveChatPolicy.ChatUrlAfterSignInClose(_shownUrl, _pendingUrl);
+        var current = ChatView.CoreWebView2?.Source;
+        if (!LiveChatPolicy.ShouldReturnToChatAfterWindowClose(current, chatUrl) || ChatView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        ChatView.CoreWebView2.Navigate(chatUrl);
     }
 
     private static void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)

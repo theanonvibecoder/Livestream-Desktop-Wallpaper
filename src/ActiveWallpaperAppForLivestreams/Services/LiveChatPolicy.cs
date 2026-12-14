@@ -278,7 +278,117 @@ internal static partial class LiveChatPolicy
             return false;
         }
 
+        if (IsAllowedSignInNavigation(source))
+        {
+            return false;
+        }
+
         return !IsAllowedNavigation(source);
+    }
+
+    /// <summary>
+    /// The chat document may open Google sign-in, and the YouTube page that returns from it.
+    /// Other YouTube pages stay closed.
+    /// </summary>
+    internal static bool IsAllowedChatDocumentNavigation(string? uriString) =>
+        IsAllowedNavigation(uriString) || IsAllowedSignInNavigation(uriString);
+
+    /// <summary>
+    /// HTTPS sign-in pages used by the Sign in to chat link.
+    /// </summary>
+    internal static bool IsAllowedSignInNavigation(string? uriString)
+    {
+        if (!TryCreateSecureUri(uriString, out var uri))
+        {
+            return false;
+        }
+
+        var host = uri.IdnHost;
+        if (host.EndsWith(".", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (string.Equals(host, "accounts.google.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "accounts.youtube.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "consent.google.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.Equals(host, "youtube.com", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(host, "www.youtube.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var path = uri.AbsolutePath;
+        return path.StartsWith("/signin", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/accounts/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A sign-in page that asks to close its window should return to the chat page.
+    /// The chat window itself stays open. Other pages do not reload chat this way.
+    /// </summary>
+    internal static bool ShouldReturnToChatAfterWindowClose(string? currentSource, string? chatUrl) =>
+        IsAllowedSignInNavigation(currentSource)
+        && IsAllowedNavigation(chatUrl)
+        && !string.Equals(chatUrl, "about:blank", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The chat URL to show again after sign-in asks to close. The shown chat URL is preferred.
+    /// </summary>
+    internal static string? ChatUrlAfterSignInClose(string? shownUrl, string? pendingUrl)
+    {
+        if (IsAllowedNavigation(shownUrl)
+            && !string.Equals(shownUrl, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return shownUrl;
+        }
+
+        if (IsAllowedNavigation(pendingUrl)
+            && !string.Equals(pendingUrl, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return pendingUrl;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Frames on the sign-in page may load the Google sign-in hosts.
+    /// </summary>
+    internal static bool IsAllowedSignInFrame(string? uriString)
+    {
+        if (string.Equals(uriString, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IsAllowedSignInNavigation(uriString);
+    }
+
+    private static bool TryCreateSecureUri(string? uriString, out Uri uri)
+    {
+        uri = null!;
+        if (string.IsNullOrWhiteSpace(uriString)
+            || uriString.Contains('\\', StringComparison.Ordinal)
+            || uriString.Contains('\0', StringComparison.Ordinal)
+            || !Uri.TryCreate(uriString, UriKind.Absolute, out var parsed))
+        {
+            return false;
+        }
+
+        if (!string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(parsed.UserInfo)
+            || (!parsed.IsDefaultPort && parsed.Port != 443))
+        {
+            return false;
+        }
+
+        uri = parsed;
+        return true;
     }
 
     /// <summary>

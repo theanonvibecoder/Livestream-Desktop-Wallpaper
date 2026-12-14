@@ -71,6 +71,7 @@ public sealed class TrayIconService : IDisposable
     private bool _brightnessInternal;
     private PlaybackHold.Kind _hold;
     private Font? _donateFont;
+    private Font? _liveChatFont;
     private System.Windows.Forms.Timer? _balloonTimer;
     private int _balloonToken;
     private bool _screensDeferred;
@@ -409,15 +410,17 @@ public sealed class TrayIconService : IDisposable
         _catalogRoot.DropDown.KeyDown += (_, e) => MoveSelectedSlider(e);
         _catalogRoot.DropDown.KeyDown += OnCatalogTypeAhead;
         _menu.Renderer = Application.RenderWithVisualStyles
-            ? new DonateMenuEmphasis.ProfessionalRenderer(_transportItem, _donateItem, _aboutProjectItem)
-            : new DonateMenuEmphasis.SystemRenderer(_transportItem, _donateItem, _aboutProjectItem);
+            ? new DonateMenuEmphasis.ProfessionalRenderer(_transportItem, _liveChatItem, _donateItem, _aboutProjectItem)
+            : new DonateMenuEmphasis.SystemRenderer(_transportItem, _liveChatItem, _donateItem, _aboutProjectItem);
         _menu.Opening += (_, _) =>
         {
             ApplyDonateEmphasis();
+            ApplyLiveChatEmphasis();
             ApplyMenuAccessibleDescriptions();
             ApplySliderAccessibility();
         };
         ApplyDonateEmphasis();
+        ApplyLiveChatEmphasis();
 
         ApplyMutePauseLabels();
         ApplyUnavailableNoticeLabel();
@@ -957,6 +960,13 @@ public sealed class TrayIconService : IDisposable
                 _donateFont = null;
             }
 
+            if (_liveChatFont is not null)
+            {
+                _liveChatItem.Font = _menu.Font;
+                _liveChatFont.Dispose();
+                _liveChatFont = null;
+            }
+
             _menu.Dispose();
         }
         catch
@@ -1351,7 +1361,23 @@ public sealed class TrayIconService : IDisposable
 
         _liveChatItem.Checked = shown;
         _liveChatItem.Text = LiveChatPolicy.MenuCaptionFor(shown);
+        ApplyLiveChatEmphasis();
         DescribeFromToolTip(_liveChatItem);
+    }
+
+    /// <summary>
+    /// How the live chat row is drawn: caption, bold, underline, and text color.
+    /// </summary>
+    internal (string Text, bool Bold, bool Underline, Color ForeColor, bool NeighborBold) LiveChatMenuAppearance()
+    {
+        ApplyLiveChatEmphasis();
+        var neighborBold = _clearWebViewDataItem.Font?.Bold == true;
+        return (
+            _liveChatItem.Text ?? string.Empty,
+            _liveChatItem.Font?.Bold == true,
+            _liveChatItem.Font?.Underline == true,
+            _liveChatItem.ForeColor,
+            neighborBold);
     }
 
     internal IReadOnlyList<string> MainMenuCaptions()
@@ -1729,6 +1755,38 @@ public sealed class TrayIconService : IDisposable
         _donateItem.ForeColor = color;
         _aboutProjectItem.ForeColor = color;
         _transportItem.ForeColor = DonateMenuEmphasis.TransportTextColor(
+            surface,
+            SystemInformation.HighContrast,
+            SystemColors.HotTrack);
+    }
+
+    /// <summary>
+    /// Bold, underlined live chat text in a color chosen for the menu surface.
+    /// The caption stays Show live chat, or Hide live chat while chat is open.
+    /// </summary>
+    private void ApplyLiveChatEmphasis()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var source = _menu.Font;
+        const FontStyle style = FontStyle.Bold | FontStyle.Underline;
+        if (_liveChatFont is null
+            || _liveChatFont.Style != style
+            || !string.Equals(_liveChatFont.FontFamily.Name, source.FontFamily.Name, StringComparison.Ordinal)
+            || Math.Abs(_liveChatFont.SizeInPoints - source.SizeInPoints) > 0.1f)
+        {
+            var next = new Font(source, style);
+            var previous = _liveChatFont;
+            _liveChatFont = next;
+            _liveChatItem.Font = next;
+            previous?.Dispose();
+        }
+
+        var surface = DonateMenuEmphasis.MenuSurface(_menu);
+        _liveChatItem.ForeColor = DonateMenuEmphasis.LiveChatTextColor(
             surface,
             SystemInformation.HighContrast,
             SystemColors.HotTrack);
