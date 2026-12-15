@@ -5,7 +5,7 @@ public static class AppVersion
 {
     public const string ProductName = "Livestream Desktop Wallpaper";
 
-    public const string Display = "v0.4.0.24";
+    public const string Display = "v0.4.0.25";
 
     public const string PriceLine = "This app is free.";
 

@@ -32,6 +32,12 @@ public class RecordedBroadcastTests
         var video = Assert.Single(parsed.Videos);
         Assert.Equal("ccccccccccc", video.VideoId);
         Assert.Equal("SafariLIVE Sunrise & repeat", video.Title);
+
+        var lives = RecordedBroadcasts.ReadLive(html);
+        Assert.True(lives.Completed);
+        var live = Assert.Single(lives.Videos);
+        Assert.Equal("abcdefghijk", live.VideoId);
+        Assert.Equal("Live now cam", live.Title);
     }
 
     [Fact]

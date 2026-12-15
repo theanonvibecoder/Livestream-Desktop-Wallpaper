@@ -343,6 +343,14 @@ public static partial class YouTubeUrlHelper
     /// <summary>A completed lookup with a null video id means the channel is not live. Completed false means the request failed.</summary>
     internal readonly record struct LiveBroadcastLookup(bool Completed, string? VideoId);
 
+    /// <summary>Desktop wallpaper prefers landscape Dustups lives over portrait phone cams.</summary>
+    internal enum PlaybackOrientation
+    {
+        Unknown,
+        Landscape,
+        Portrait
+    }
+
     /// <summary>
     /// /embed/live_stream?channel= stays on "This video is unavailable" even while the channel is live.
     /// The channel /live page names the broadcast that actually plays.
@@ -377,13 +385,111 @@ public static partial class YouTubeUrlHelper
             }
 
             var html = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            return ClassifyLiveDocument(html);
+            var lookup = ClassifyLiveDocument(html);
+            if (!IsDustupsRanchChannel(channelId)
+                || !lookup.Completed
+                || string.IsNullOrEmpty(lookup.VideoId)
+                || ReadPlaybackOrientation(html) != PlaybackOrientation.Portrait)
+            {
+                return lookup;
+            }
+
+            // A fresh budget: the /live fetch already used the first timeout window.
+            var landscape = await TryFindLandscapeDustupsLiveAsync(
+                channelId!,
+                lookup.VideoId,
+                cancellationToken).ConfigureAwait(false);
+            return landscape is null ? lookup : new LiveBroadcastLookup(true, landscape);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
         {
             return new LiveBroadcastLookup(false, null);
         }
     }
+
+    /// <summary>
+    /// When a Dustups Ranch live is portrait, prefer another Dustups live that is landscape.
+    /// Returns the same id when the current video is not a portrait live, or when no landscape live is found.
+    /// </summary>
+    internal static async Task<string?> TryPreferLandscapeDustupsLiveAsync(
+        string? channelId,
+        string? videoId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsDustupsRanchChannel(channelId) || !IsPlayableVideoId(videoId))
+        {
+            return videoId;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(LiveLookupTimeout);
+            var html = await TryFetchDocumentAsync(
+                "https://www.youtube.com/watch?v=" + videoId,
+                timeout.Token).ConfigureAwait(false);
+            if (html is null
+                || !string.Equals(ReadActiveLiveVideoId(html), videoId, StringComparison.Ordinal)
+                || ReadPlaybackOrientation(html) != PlaybackOrientation.Portrait)
+            {
+                return videoId;
+            }
+
+            return await TryFindLandscapeDustupsLiveAsync(channelId!, videoId, timeout.Token).ConfigureAwait(false)
+                ?? videoId;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or System.IO.IOException)
+        {
+            return videoId;
+        }
+    }
+
+    /// <summary>
+    /// Pick a landscape Dustups live when the current live is portrait. Keeps the current id otherwise.
+    /// </summary>
+    internal static string? ChooseLandscapeDustupsLive(
+        string? currentVideoId,
+        PlaybackOrientation currentOrientation,
+        IReadOnlyList<(string VideoId, PlaybackOrientation Orientation)> liveAlternatives)
+    {
+        if (!IsPlayableVideoId(currentVideoId) || currentOrientation != PlaybackOrientation.Portrait)
+        {
+            return currentVideoId;
+        }
+
+        foreach (var candidate in liveAlternatives)
+        {
+            if (candidate.Orientation != PlaybackOrientation.Landscape
+                || !IsPlayableVideoId(candidate.VideoId)
+                || string.Equals(candidate.VideoId, currentVideoId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            return candidate.VideoId;
+        }
+
+        return currentVideoId;
+    }
+
+    /// <summary>
+    /// Player microformat width/height when present. Unknown when the page does not name both sizes.
+    /// </summary>
+    internal static PlaybackOrientation ReadPlaybackOrientation(string? html)
+    {
+        if (string.IsNullOrEmpty(html)
+            || !TryReadPlayerPixels(html, out var width, out var height)
+            || width <= 0
+            || height <= 0)
+        {
+            return PlaybackOrientation.Unknown;
+        }
+
+        return width >= height ? PlaybackOrientation.Landscape : PlaybackOrientation.Portrait;
+    }
+
+    internal static bool IsDustupsRanchChannel(string? channelId) =>
+        string.Equals(channelId, RecordedBroadcasts.DustupsRanchChannelId, StringComparison.Ordinal);
 
     /// <summary>
     /// The channel Streams page, when it is a real YouTube document. Null when the request failed
@@ -662,6 +768,92 @@ public static partial class YouTubeUrlHelper
         }
 
         return id;
+    }
+
+    private static async Task<string?> TryFindLandscapeDustupsLiveAsync(
+        string channelId,
+        string? currentVideoId,
+        CancellationToken cancellationToken)
+    {
+        var streamsHtml = await TryFetchDocumentAsync(
+            RecordedBroadcasts.StreamsPageUrl(channelId),
+            cancellationToken).ConfigureAwait(false);
+        var lives = RecordedBroadcasts.ReadLive(streamsHtml);
+        if (!lives.Completed || lives.Videos.Count == 0)
+        {
+            return null;
+        }
+
+        var alternatives = new List<(string VideoId, PlaybackOrientation Orientation)>();
+        foreach (var live in lives.Videos)
+        {
+            if (string.Equals(live.VideoId, currentVideoId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Cap how many other lives we probe so a busy Streams page cannot stall wallpaper.
+            if (alternatives.Count >= 4)
+            {
+                break;
+            }
+
+            var page = await TryFetchDocumentAsync(
+                "https://www.youtube.com/watch?v=" + live.VideoId,
+                cancellationToken).ConfigureAwait(false);
+            if (page is null
+                || !string.Equals(ReadActiveLiveVideoId(page), live.VideoId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var orientation = ReadPlaybackOrientation(page);
+            alternatives.Add((live.VideoId, orientation));
+            if (orientation == PlaybackOrientation.Landscape)
+            {
+                break;
+            }
+        }
+
+        var preferred = ChooseLandscapeDustupsLive(
+            currentVideoId,
+            PlaybackOrientation.Portrait,
+            alternatives);
+        return string.Equals(preferred, currentVideoId, StringComparison.Ordinal) ? null : preferred;
+    }
+
+    private static bool TryReadPlayerPixels(string html, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        var widthAt = html.IndexOf("\"widthPixels\":", StringComparison.Ordinal);
+        var heightAt = html.IndexOf("\"heightPixels\":", StringComparison.Ordinal);
+        if (widthAt < 0 || heightAt < 0)
+        {
+            return false;
+        }
+
+        return TryReadJsonInt(html, widthAt + "\"widthPixels\":".Length, out width)
+            && TryReadJsonInt(html, heightAt + "\"heightPixels\":".Length, out height);
+    }
+
+    private static bool TryReadJsonInt(string html, int start, out int value)
+    {
+        value = 0;
+        var i = start;
+        while (i < html.Length && char.IsWhiteSpace(html[i]))
+        {
+            i++;
+        }
+
+        var end = i;
+        while (end < html.Length && char.IsDigit(html[end]))
+        {
+            end++;
+        }
+
+        return end > i
+            && int.TryParse(html.AsSpan(i, end - i), NumberStyles.None, CultureInfo.InvariantCulture, out value);
     }
 
     internal static string? ExtractEmbedChannelId(string? url)

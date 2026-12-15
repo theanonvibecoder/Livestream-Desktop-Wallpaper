@@ -337,6 +337,63 @@ public class YouTubeUrlHelperTests
     }
 
     [Fact]
+    public void ReadPlaybackOrientation_UsesPlayerMicroformatPixels()
+    {
+        Assert.Equal(
+            YouTubeUrlHelper.PlaybackOrientation.Landscape,
+            YouTubeUrlHelper.ReadPlaybackOrientation(
+                "ytInitialPlayerResponse{\"widthPixels\":1920,\"heightPixels\":1080}"));
+        Assert.Equal(
+            YouTubeUrlHelper.PlaybackOrientation.Portrait,
+            YouTubeUrlHelper.ReadPlaybackOrientation(
+                "ytInitialPlayerResponse{\"widthPixels\":1080,\"heightPixels\":1920}"));
+        Assert.Equal(
+            YouTubeUrlHelper.PlaybackOrientation.Landscape,
+            YouTubeUrlHelper.ReadPlaybackOrientation(
+                "ytInitialPlayerResponse{\"widthPixels\":1080,\"heightPixels\":1080}"));
+        Assert.Equal(
+            YouTubeUrlHelper.PlaybackOrientation.Unknown,
+            YouTubeUrlHelper.ReadPlaybackOrientation("ytInitialPlayerResponse without sizes"));
+        Assert.Equal(
+            YouTubeUrlHelper.PlaybackOrientation.Unknown,
+            YouTubeUrlHelper.ReadPlaybackOrientation(null));
+    }
+
+    [Fact]
+    public void ChooseLandscapeDustupsLive_PrefersLandscapeWhenCurrentIsPortrait()
+    {
+        const string portrait = "portrait000";
+        const string landscape = "landscape00";
+        var alternatives = new (string VideoId, YouTubeUrlHelper.PlaybackOrientation Orientation)[]
+        {
+            (portrait, YouTubeUrlHelper.PlaybackOrientation.Portrait),
+            ("upcoming000", YouTubeUrlHelper.PlaybackOrientation.Unknown),
+            (landscape, YouTubeUrlHelper.PlaybackOrientation.Landscape)
+        };
+
+        Assert.Equal(
+            landscape,
+            YouTubeUrlHelper.ChooseLandscapeDustupsLive(
+                portrait,
+                YouTubeUrlHelper.PlaybackOrientation.Portrait,
+                alternatives));
+        Assert.Equal(
+            portrait,
+            YouTubeUrlHelper.ChooseLandscapeDustupsLive(
+                portrait,
+                YouTubeUrlHelper.PlaybackOrientation.Landscape,
+                alternatives));
+        Assert.Equal(
+            portrait,
+            YouTubeUrlHelper.ChooseLandscapeDustupsLive(
+                portrait,
+                YouTubeUrlHelper.PlaybackOrientation.Portrait,
+                Array.Empty<(string, YouTubeUrlHelper.PlaybackOrientation)>()));
+        Assert.True(YouTubeUrlHelper.IsDustupsRanchChannel(RecordedBroadcasts.DustupsRanchChannelId));
+        Assert.False(YouTubeUrlHelper.IsDustupsRanchChannel("UC8NnosPOvXnm0O1u5YnLQiw"));
+    }
+
+    [Fact]
     public void ReadActiveLiveVideoId_RequiresTheCanonicalVideoToBeOnAir()
     {
         const string id = "ngoZMdZ_jeA";

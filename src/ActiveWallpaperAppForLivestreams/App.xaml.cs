@@ -1043,6 +1043,28 @@ public partial class App : System.Windows.Application
                 AppLog.Info($"Live lookup failed for channel {channelId}; using the live embed.");
             }
         }
+        else if (string.Equals(target.Kind, "video-embed", StringComparison.Ordinal)
+            && YouTubeUrlHelper.IsDustupsRanchChannel(_channelIdHint)
+            && Uri.TryCreate(url, UriKind.Absolute, out var fixedUri)
+            && YouTubeUrlHelper.TryExtractVideoId(fixedUri, out var fixedVideoId))
+        {
+            _followedChannelId = null;
+            _followedVideoId = null;
+            var preferred = await YouTubeUrlHelper.TryPreferLandscapeDustupsLiveAsync(
+                _channelIdHint,
+                fixedVideoId,
+                _liveLookupCts.Token);
+            if (preferred is not null
+                && !string.Equals(preferred, fixedVideoId, StringComparison.Ordinal)
+                && TryResolveVideo(preferred, out var landscapeTarget))
+            {
+                AppLog.Info(
+                    $"Dustups live {fixedVideoId} is portrait; playing landscape live {preferred}.");
+                _followedChannelId = _channelIdHint;
+                _followedVideoId = preferred;
+                target = landscapeTarget;
+            }
+        }
         else
         {
             _followedChannelId = null;

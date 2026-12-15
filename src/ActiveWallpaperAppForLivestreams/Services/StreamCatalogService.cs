@@ -7,7 +7,7 @@ namespace ActiveWallpaperAppForLivestreams.Services;
 
 public sealed class StreamCatalogService
 {
-    public const string DefaultLiveUrl = "https://www.youtube.com/@dustupstexas/live";
+    public const string DefaultLiveUrl = "https://www.youtube.com/watch?v=OKsSl9Rs4Cg";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

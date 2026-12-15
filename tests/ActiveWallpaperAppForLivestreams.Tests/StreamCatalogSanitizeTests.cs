@@ -7,7 +7,7 @@ namespace ActiveWallpaperAppForLivestreams.Tests;
 public class StreamCatalogSanitizeTests
 {
     private const string ValidChannelId = "UCuH95ifiMkXSCEj5TEdc_Cw";
-    private const string ValidLiveUrl = "https://www.youtube.com/@dustupstexas/live";
+    private const string ValidLiveUrl = "https://www.youtube.com/watch?v=OKsSl9Rs4Cg";
 
     [Fact]
     public void Sanitize_DropsNonFamilyFriendlyCategories()
@@ -213,7 +213,7 @@ public class StreamCatalogSanitizeTests
             new AppSettings
             {
                 NoLiveStream = true,
-                LastUrl = "https://www.youtube.com/@dustupstexas/live",
+                LastUrl = "https://www.youtube.com/watch?v=OKsSl9Rs4Cg",
                 SelectedStreamId = "dustups-texas"
             },
             out var matched);
@@ -224,11 +224,12 @@ public class StreamCatalogSanitizeTests
             new AppSettings { LastUrl = "https://www.youtube.com/watch?v=%ZZ" },
             out var fallbackMatch);
         Assert.Equal("dustups-texas", fallbackMatch?.Id);
-        Assert.Contains("dustupstexas", fallback, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("OKsSl9Rs4Cg", fallback, StringComparison.Ordinal);
+        Assert.Equal(StreamCatalogService.DefaultLiveUrl, service.GetDefaultStream()?.Url);
     }
 
     [Theory]
-    [InlineData("https://m.youtube.com/@DustUpsTexas/live?si=abc123", "dustups-texas")]
+    [InlineData("https://www.youtube.com/live/OKsSl9Rs4Cg?si=abc123", "dustups-texas")]
     [InlineData("https://youtu.be/deRE0lmDDu4?feature=share", "international-wolf-center-north")]
     [InlineData("https://www.youtube.com/shorts/OMlf71t2oV0", "monterey-bay-aquarium-jelly")]
     public void FindByUrl_MatchesAliasAndDropsTracking(string url, string expectedId)

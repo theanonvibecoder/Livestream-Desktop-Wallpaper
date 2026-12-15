@@ -71,18 +71,7 @@ internal static partial class RecordedBroadcasts
             return new ParseResult(false, Array.Empty<Video>());
         }
 
-        var badges = new Dictionary<string, (string Text, string Style)>(StringComparer.Ordinal);
-        foreach (Match badge in BadgePattern().Matches(html))
-        {
-            var id = badge.Groups["id"].Value;
-            var text = badge.Groups["text"].Value;
-            var style = badge.Groups["style"].Value;
-            if (!badges.TryGetValue(id, out var existing) || (IsLiveOrUpcoming(text, style) && !IsLiveOrUpcoming(existing.Text, existing.Style)))
-            {
-                badges[id] = (text, style);
-            }
-        }
-
+        var badges = ReadBadges(html);
         var videos = new List<Video>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var start = 0;
@@ -99,25 +88,7 @@ internal static partial class RecordedBroadcasts
                 continue;
             }
 
-            var window = html.Substring(windowStart, item.Index - windowStart);
-            // The Share button's title is the last "title" before contentId. The video name is the
-            // lockup metadata title earlier in the same item.
-            var titleMatches = TitlePattern().Matches(window);
-            var title = titleMatches.Count == 0
-                ? "Pre-recorded stream"
-                : UnescapeJson(titleMatches[titleMatches.Count - 1].Groups["title"].Value);
-            if (string.IsNullOrWhiteSpace(title))
-            {
-                title = "Pre-recorded stream";
-            }
-
-            title = title.Trim();
-            if (title.Length > 180)
-            {
-                title = title[..177] + "…";
-            }
-
-            videos.Add(new Video(id, title));
+            videos.Add(new Video(id, ReadTitle(html, windowStart, item.Index)));
             if (videos.Count == MaxPerChannel)
             {
                 break;
@@ -125,6 +96,83 @@ internal static partial class RecordedBroadcasts
         }
 
         return new ParseResult(true, videos);
+    }
+
+    /// <summary>
+    /// Video ids marked LIVE on the Streams page. Upcoming and premiere rows are skipped.
+    /// Completed is false when the body is not a YouTube document.
+    /// </summary>
+    internal static ParseResult ReadLive(string? html)
+    {
+        if (html is null || !YouTubeUrlHelper.IsYouTubeDocument(html))
+        {
+            return new ParseResult(false, Array.Empty<Video>());
+        }
+
+        var badges = ReadBadges(html);
+        var videos = new List<Video>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var start = 0;
+        foreach (Match item in ContentPattern().Matches(html))
+        {
+            var id = item.Groups["id"].Value;
+            var windowStart = start;
+            start = item.Index + item.Length;
+            if (!seen.Add(id)
+                || !badges.TryGetValue(id, out var badge)
+                || !IsLiveBadge(badge.Text, badge.Style))
+            {
+                continue;
+            }
+
+            videos.Add(new Video(id, ReadTitle(html, windowStart, item.Index)));
+            if (videos.Count == MaxPerChannel)
+            {
+                break;
+            }
+        }
+
+        return new ParseResult(true, videos);
+    }
+
+    private static Dictionary<string, (string Text, string Style)> ReadBadges(string html)
+    {
+        var badges = new Dictionary<string, (string Text, string Style)>(StringComparer.Ordinal);
+        foreach (Match badge in BadgePattern().Matches(html))
+        {
+            var id = badge.Groups["id"].Value;
+            var text = badge.Groups["text"].Value;
+            var style = badge.Groups["style"].Value;
+            if (!badges.TryGetValue(id, out var existing) || (IsLiveOrUpcoming(text, style) && !IsLiveOrUpcoming(existing.Text, existing.Style)))
+            {
+                badges[id] = (text, style);
+            }
+        }
+
+        return badges;
+    }
+
+    private static string ReadTitle(string html, int windowStart, int itemIndex)
+    {
+        var window = html.Substring(windowStart, itemIndex - windowStart);
+        // The Share button's title is the last "title" before contentId. The video name is the
+        // lockup metadata title earlier in the same item.
+        var titleMatches = TitlePattern().Matches(window);
+        var title = titleMatches.Count == 0
+            ? "Pre-recorded stream"
+            : UnescapeJson(titleMatches[titleMatches.Count - 1].Groups["title"].Value);
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            title = "Pre-recorded stream";
+        }
+
+        title = title.Trim();
+        if (title.Length > 180)
+        {
+            title = title[..177] + "…";
+        }
+
+        return title;
     }
 
     /// <summary>
@@ -303,10 +351,13 @@ internal static partial class RecordedBroadcasts
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && YouTubeUrlHelper.TryExtractVideoId(uri, out _);
 
     private static bool IsLiveOrUpcoming(string text, string style) =>
-        style.Contains("LIVE", StringComparison.OrdinalIgnoreCase)
-        || text.Equals("LIVE", StringComparison.OrdinalIgnoreCase)
+        IsLiveBadge(text, style)
         || text.Equals("Upcoming", StringComparison.OrdinalIgnoreCase)
         || text.Equals("Premiere", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLiveBadge(string text, string style) =>
+        style.Contains("LIVE", StringComparison.OrdinalIgnoreCase)
+        || text.Equals("LIVE", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsDuration(string text) => DurationPattern().IsMatch(text);
 

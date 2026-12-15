@@ -2,15 +2,15 @@
 
 Developer checklist of every stream in `src/ActiveWallpaperAppForLivestreams/Catalog/stream-catalog.json`. The app does not show this file.
 
-Open a link to check that stream by hand. A channel `/live` link opens whatever that channel is broadcasting now. Three entries point at a specific video instead: International Wolf Center (North Cam), Monterey Bay Aquarium — Jelly Cam, and Northern Royal Albatross (Taiaroa Head).
+Open a link to check that stream by hand. A channel `/live` link opens whatever that channel is broadcasting now. Four entries point at a specific video instead: Dustups Ranch (default landscape live), International Wolf Center (North Cam), Monterey Bay Aquarium — Jelly Cam, and Northern Royal Albatross (Taiaroa Head).
 
-Default stream: Dustups Ranch (Sierra Blanca, TX, USA).
+Default stream: Dustups Ranch (Sierra Blanca, TX, USA) at https://www.youtube.com/watch?v=OKsSl9Rs4Cg. When a Dustups live is portrait, the app searches that channel's other lives and prefers a landscape one.
 
-The tray **Pre-recorded** folder lists recent completed livestreams from Dustups Ranch only (`dustups-texas`, channel `UCuH95ifiMkXSCEj5TEdc_Cw`, https://www.youtube.com/@dustupstexas/live). Every other catalog channel is a live stream only. Do not add another pre-recorded channel without an explicit request.
+The tray **Pre-recorded** folder lists recent completed livestreams from Dustups Ranch only (`dustups-texas`, channel `UCuH95ifiMkXSCEj5TEdc_Cw`, https://www.youtube.com/@dustupstexas). Every other catalog channel is a live stream only. Do not add another pre-recorded channel without an explicit request.
 
 ## Wildlife & Habitat Restoration
 
-- Dustups Ranch (Sierra Blanca, TX, USA) (`dustups-texas`) — https://www.youtube.com/@dustupstexas/live (Shaun Overton, Dustups Ranch)
+- Dustups Ranch (Sierra Blanca, TX, USA) (`dustups-texas`) — https://www.youtube.com/watch?v=OKsSl9Rs4Cg (Shaun Overton, Dustups Ranch; landscape default)
 - explore.org (`explore-org`) — https://www.youtube.com/@explore/live
 - Explore Africa (wildlife cams) (`explore-africa`) — https://www.youtube.com/@ExploreAfrica/live
 - Explore Live Nature Cams (`explore-live-nature-cams`) — https://www.youtube.com/@ExploreLiveNatureCams/live
